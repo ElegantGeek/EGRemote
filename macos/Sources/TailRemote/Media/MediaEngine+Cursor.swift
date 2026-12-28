@@ -210,7 +210,7 @@ extension MediaEngine {
     }
 
     private static let knownCursorShapes: [UInt64: String] = {
-        let pairs: [(NSCursor, String)] = [
+        var pairs: [(NSCursor, String)] = [
             (.arrow, "default"),
             (.iBeam, "text"),
             (.iBeamCursorForVerticalLayout, "text"),
@@ -225,7 +225,30 @@ extension MediaEngine {
             (.resizeDown, "ns-resize"),
             (.crosshair, "crosshair"),
             (.operationNotAllowed, "not-allowed"),
+            (.contextualMenu, "context-menu"),
+            (.dragCopy, "copy"),
+            (.dragLink, "alias"),
         ]
+        if #available(macOS 15.0, *) {
+            pairs.append((.zoomIn, "zoom-in"))
+            pairs.append((.zoomOut, "zoom-out"))
+            let framePositions: [(NSCursor.FrameResizePosition, String)] = [
+                (.left, "ew-resize"),
+                (.right, "ew-resize"),
+                (.top, "ns-resize"),
+                (.bottom, "ns-resize"),
+                (.topLeft, "nwse-resize"),
+                (.bottomRight, "nwse-resize"),
+                (.topRight, "nesw-resize"),
+                (.bottomLeft, "nesw-resize"),
+            ]
+            let frameDirections: [NSCursor.FrameResizeDirection.Set] = [.all, .inward, .outward]
+            for (position, cssName) in framePositions {
+                for directions in frameDirections {
+                    pairs.append((.frameResize(position: position, directions: directions), cssName))
+                }
+            }
+        }
         var table: [UInt64: String] = [:]
         table.reserveCapacity(pairs.count)
         for (cursor, name) in pairs {
