@@ -111,7 +111,8 @@ static void panel_apply_clip_result(tr_wl_panel_t *p, int kind, uint32_t gen,
     } else if (kind == TR_CLIP_OP_PEER_URL) {
         if (peer_id && peer_id[0]) {
             for (size_t i = 0; i < p->state.peer_count; ++i) {
-                if (strcmp(p->state.peers[i].id, peer_id) == 0) {
+                if (p->state.peers[i].online && p->state.peers[i].url[0] &&
+                    strcmp(p->state.peers[i].id, peer_id) == 0) {
                     p->state.peers[i].copied_until_ms = now + 1600;
                     p->dirty = true;
                     break;

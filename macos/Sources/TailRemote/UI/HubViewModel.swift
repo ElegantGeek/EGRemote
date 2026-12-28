@@ -123,7 +123,14 @@ final class HubViewModel {
         didSet { if connections != oldValue { notifyChange() } }
     }
     var peers: [DesktopPeer] = [] {
-        didSet { if peers != oldValue { notifyChange() } }
+        didSet {
+            guard peers != oldValue else { return }
+            if let id = copiedPeerID, !peers.contains(where: { $0.id == id && $0.available && $0.url != nil }) {
+                copiedPeerID = nil
+            } else {
+                notifyChange()
+            }
+        }
     }
     var connectingPeerIDs: [String] = [] {
         didSet { if connectingPeerIDs != oldValue { notifyChange() } }

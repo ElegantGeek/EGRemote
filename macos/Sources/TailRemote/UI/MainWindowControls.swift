@@ -293,10 +293,21 @@ class HubActionControl: NSControl {
         )
         addTrackingArea(area)
         hoverTrackingArea = area
+        syncHover()
+    }
+
+    func syncHover() {
+        let inside = isEnabled && window.map {
+            $0.isKeyWindow && visibleRect.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil))
+        } == true
+        if isHovering != inside {
+            isHovering = inside
+            refreshAppearance()
+        }
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard tracksHover else { return }
+        guard tracksHover, isEnabled else { return }
         if !isHovering {
             isHovering = true
             refreshAppearance()
