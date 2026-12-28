@@ -334,8 +334,12 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_wgc_bridge PRIVATE media)
   add_test(NAME test_wgc_bridge COMMAND test_wgc_bridge)
 
+  add_executable(test_desktop_rotation tests/test_desktop_rotation.cpp)
+  target_link_libraries(test_desktop_rotation PRIVATE media)
+  add_test(NAME test_desktop_rotation COMMAND test_desktop_rotation)
+
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_tar_unpack test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_peer_discovery test_wgc_seh test_wgc_bridge)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_tar_unpack test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_peer_discovery test_wgc_seh test_wgc_bridge test_desktop_rotation)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()
