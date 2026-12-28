@@ -185,15 +185,22 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                       check('no duplicate text after Enter', []);
                     }}
                   }}
-                  compose('取消');
-                  field.blur();
-                  await settle();
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertFromComposition', bubbles: true}}));
-                  check('blur cancels committed text', []);
-                  field.focus();
-                  field.value = '\\u200b1';
-                  field.setSelectionRange(2, 2);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: '1', bubbles: true}}));
+                  const edit = (value, inputType, data, caret = value.length) => {{
+                    field.value = value;
+                    field.setSelectionRange(caret, caret);
+                    field.dispatchEvent(new InputEvent('input', {{inputType, data, bubbles: true}}));
+                  }};
+                  for (const value of ['a\\u200bbc', '\\u200ba\\u200bbc', 'abc\\u200b']) {{
+                    field.blur();
+                    field.focus();
+                    edit(value, 'insertText', 'abc', value.lastIndexOf('\\u200b'));
+                    check('strip sentinel in ' + value, [{{op: 7, text: 'abc'}}]);
+                  }}
+                  field.setSelectionRange(4, 4);
+                  field.dispatchEvent(new InputEvent('beforeinput', {{inputType: 'deleteContentBackward', bubbles: true}}));
+                  edit('abc', 'deleteContentBackward');
+                  check('backspace on trailing sentinel', pair('Backspace'));
+                  edit(field.value + '1', 'insertText', '1');
                   if (field.value !== '\\u200b1') failures.push({{name: 'digit buffer preserved', actual: field.value}});
                   field.dispatchEvent(new CompositionEvent('compositionstart', {{bubbles: true}}));
                   field.value = '\\u200b12';
@@ -202,67 +209,38 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   field.dispatchEvent(new InputEvent('input', {{inputType: 'insertCompositionText', data: '123', isComposing: true, bubbles: true}}));
                   field.dispatchEvent(new CompositionEvent('compositionend', {{data: '123', bubbles: true}}));
                   await settle();
-                  field.value = '\\u200b1234';
-                  field.setSelectionRange(5, 5);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: '4', bubbles: true}}));
+                  edit('\\u200b1234', 'insertText', '4');
                   check('predictive digit composition 1234', [{{op: 7, text: '1'}}, {{op: 7, text: '23'}}, {{op: 7, text: '4'}}]);
                   field.blur();
                   field.focus();
-                  for (const ch of ['1', '1', '2', '3']) {{
-                    field.value += ch;
-                    field.setSelectionRange(field.value.length, field.value.length);
-                    field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: ch, bubbles: true}}));
-                  }}
+                  for (const ch of '1123') edit(field.value + ch, 'insertText', ch);
                   check('repeated digit PIN 1123', [{{op: 7, text: '1'}}, {{op: 7, text: '1'}}, {{op: 7, text: '2'}}, {{op: 7, text: '3'}}]);
-                  field.value = '\\u200b112';
-                  field.setSelectionRange(4, 4);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'deleteContentBackward', bubbles: true}}));
-                  field.value = '\\u200b11';
-                  field.setSelectionRange(3, 3);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'deleteContentBackward', bubbles: true}}));
-                  field.value = '\\u200b';
-                  field.setSelectionRange(1, 1);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'deleteContentBackward', bubbles: true}}));
+                  edit('\\u200b112', 'deleteContentBackward');
+                  edit('\\u200b11', 'deleteContentBackward');
+                  edit('\\u200b', 'deleteContentBackward');
                   field.dispatchEvent(new InputEvent('beforeinput', {{inputType: 'deleteContentBackward', bubbles: true, cancelable: true}}));
                   check('backspace across buffer and empty spacer', [
                     ...pair('Backspace'), ...pair('Backspace'), ...pair('Backspace'), ...pair('Backspace'), ...pair('Backspace'),
                   ]);
-                  field.value = '\\u200bteh';
-                  field.setSelectionRange(4, 4);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: 'teh', bubbles: true}}));
-                  field.value = '\\u200bthe ';
-                  field.setSelectionRange(5, 5);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: ' ', bubbles: true}}));
+                  edit('\\u200bteh', 'insertText', 'teh');
+                  edit('\\u200bthe ', 'insertText', ' ');
                   check('post-commit autocorrect diff', [
                     {{op: 7, text: 'teh'}}, ...pair('Backspace'), ...pair('Backspace'), {{op: 7, text: 'he '}},
                   ]);
                   field.blur();
                   field.focus();
-                  field.value = '\\u200bhello\\n';
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertLineBreak', bubbles: true}}));
+                  edit('\\u200bhello\\n', 'insertLineBreak');
                   check('non-cancelable line break flushes text then Enter', [{{op: 7, text: 'hello'}}, ...pair('Enter')]);
                   if (field.value !== '\\u200b') failures.push({{name: 'line break resets buffer', actual: field.value}});
-                  field.value = '\\u200ba\\u{{1f469}}\\u200d\\u{{1f4bb}}';
-                  field.setSelectionRange(field.value.length, field.value.length);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: 'a\\u{{1f469}}\\u200d\\u{{1f4bb}}', bubbles: true}}));
-                  field.value = '\\u200ba';
-                  field.setSelectionRange(2, 2);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'deleteContentBackward', bubbles: true}}));
+                  edit('\\u200ba\\u{{1f469}}\\u200d\\u{{1f4bb}}', 'insertText', 'a\\u{{1f469}}\\u200d\\u{{1f4bb}}');
+                  edit('\\u200ba', 'deleteContentBackward');
                   check('grapheme cluster deletion sends single Backspace', [
                     {{op: 7, text: 'a\\u{{1f469}}\\u200d\\u{{1f4bb}}'}}, ...pair('Backspace'),
                   ]);
                   field.blur();
                   field.focus();
-                  field.value = '\\u200bhello\\nworld';
-                  field.setSelectionRange(field.value.length, field.value.length);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertFromPaste', data: 'hello\\nworld', bubbles: true}}));
+                  edit('\\u200bhello\\nworld', 'insertFromPaste', 'hello\\nworld');
                   check('multiline insertion keeps embedded newline as text', [{{op: 7, text: 'hello\\nworld'}}]);
-                  field.blur();
-                  field.focus();
-                  field.value = '\\u200babc\\u200bdef';
-                  field.setSelectionRange(field.value.length, field.value.length);
-                  field.dispatchEvent(new InputEvent('input', {{inputType: 'insertText', data: 'abc\\u200bdef', bubbles: true}}));
-                  check('embedded ZWSP preserved while leading sentinel stripped', [{{op: 7, text: 'abc\\u200bdef'}}]);
                   stage.focus();
                   return failures;
                 }})()""",
@@ -647,20 +625,24 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             ]
             if plain_comp_frames != expected_plain_comp:
                 raise RuntimeError(f"Shift/Latin/CJK composition regressed: expected={expected_plain_comp!r} actual={plain_comp_frames!r}")
+
+            def finish_android_composition():
+                cdp.evaluate(
+                    """(async () => {
+                      const field = document.getElementById('softKeyboard');
+                      field.value = '\\u200bthe';
+                      field.dispatchEvent(new CompositionEvent('compositionend', {data: 'the', bubbles: true}));
+                      field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'the', bubbles: true}));
+                      await new Promise(resolve => setTimeout(resolve, 10));
+                    })()""",
+                    android_sid,
+                )
+
             cdp.call("Input.insertText", {"text": "teh"}, session_id=android_sid)
             cdp.call("Input.imeSetComposition", {"text": "the", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
             cdp.evaluate("window.__androidFrames.length = 0", android_sid)
             cdp.call("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Control", "code": "ControlLeft", "windowsVirtualKeyCode": 17, "modifiers": 2}, session_id=android_sid)
-            cdp.evaluate(
-                """(async () => {
-                  const field = document.getElementById('softKeyboard');
-                  field.value = '\\u200bthe';
-                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'the', bubbles: true}));
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'the', bubbles: true}));
-                  await new Promise(resolve => setTimeout(resolve, 10));
-                })()""",
-                android_sid,
-            )
+            finish_android_composition()
             cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Control", "code": "ControlLeft", "windowsVirtualKeyCode": 17, "modifiers": 0}, session_id=android_sid)
             hw_ctrl_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             expected_hw_ctrl = [
@@ -676,16 +658,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.call("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2}, session_id=android_sid)
             cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2}, session_id=android_sid)
             cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Control", "code": "ControlLeft", "windowsVirtualKeyCode": 17, "modifiers": 0}, session_id=android_sid)
-            cdp.evaluate(
-                """(async () => {
-                  const field = document.getElementById('softKeyboard');
-                  field.value = '\\u200bthe';
-                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'the', bubbles: true}));
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'the', bubbles: true}));
-                  await new Promise(resolve => setTimeout(resolve, 10));
-                })()""",
-                android_sid,
-            )
+            finish_android_composition()
             hw_ctrla_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
             expected_hw_ctrla = [
                 {"op": 5, "mods": 2, "code": "KeyA"},
@@ -721,68 +694,80 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   const field = document.getElementById('softKeyboard');
                   const keyBtn = (label) => [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === label);
                   const shiftBtn = keyBtn('Shift');
-                  const ctrlBtn = keyBtn('Ctrl');
                   const settle = () => new Promise(resolve => setTimeout(resolve, 15));
                   const failures = [];
+                  const check = (name, expected, button) => {
+                    const actual = window.__androidFrames.splice(0);
+                    const pressed = button.getAttribute('aria-pressed');
+                    if (pressed !== 'false' || JSON.stringify(actual) !== JSON.stringify(expected)) {
+                      failures.push({name, pressed, expected, actual});
+                    }
+                  };
+                  const preedit = (text, data = text) => {
+                    field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                    field.value = '\\u200b' + text;
+                    field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data, isComposing: true, bubbles: true}));
+                  };
                   field.blur();
                   field.focus();
                   window.__androidFrames.length = 0;
-                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-                  field.value = '\\u200ba';
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'a', isComposing: true, bubbles: true}));
+                  preedit('a');
                   field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));
-                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-                  field.value = '\\u200bab';
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'b', isComposing: true, bubbles: true}));
+                  preedit('ab', 'b');
                   shiftBtn.click();
                   field.dispatchEvent(new CompositionEvent('compositionend', {data: 'b', bubbles: true}));
                   field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'b', bubbles: true}));
                   await settle();
                   shiftBtn.click();
-                  const p1Expected = [
+                  check('compositionend->compositionstart->Shift', [
                     {op: 7, text: 'a'},
                     {op: 5, mods: 1, code: 'ShiftLeft'},
                     {op: 6, mods: 0, code: 'ShiftLeft'},
-                  ];
-                  if (JSON.stringify(window.__androidFrames) !== JSON.stringify(p1Expected)) {
-                    failures.push({name: 'P1 compositionend->compositionstart->Shift', expected: p1Expected, actual: window.__androidFrames.slice()});
-                  }
-                  window.__androidFrames.length = 0;
-                  shiftBtn.click();
-                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-                  field.value = '\\u200ba';
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'a', isComposing: true, bubbles: true}));
-                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));
-                  shiftBtn.click();
-                  await settle();
-                  const p2Expected = [
-                    {op: 5, mods: 1, code: 'ShiftLeft'},
-                    {op: 5, mods: 1, code: 'KeyA'},
-                    {op: 6, mods: 1, code: 'KeyA'},
-                    {op: 6, mods: 0, code: 'ShiftLeft'},
-                  ];
-                  if (shiftBtn.getAttribute('aria-pressed') !== 'false' || JSON.stringify(window.__androidFrames) !== JSON.stringify(p2Expected)) {
-                    failures.push({name: 'P2 Shift unlatch TOCTOU', pressed: shiftBtn.getAttribute('aria-pressed'), expected: p2Expected, actual: window.__androidFrames.slice()});
-                  }
-                  window.__androidFrames.length = 0;
+                  ], shiftBtn);
+                  const ctrlBtn = keyBtn('Ctrl');
                   ctrlBtn.click();
-                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-                  field.value = '\\u200bab';
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'ab', isComposing: true, bubbles: true}));
+                  preedit('ab');
                   field.dispatchEvent(new CompositionEvent('compositionend', {data: 'ab', bubbles: true}));
-                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-                  field.value = '\\u200babx';
-                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'x', isComposing: true, bubbles: true}));
+                  preedit('abx', 'x');
                   field.dispatchEvent(new CompositionEvent('compositionend', {data: 'x', bubbles: true}));
                   await settle();
-                  const p1CtrlExpected = [
+                  check('Ctrl+multichar->next composition', [
                     {op: 5, mods: 2, code: 'ControlLeft'},
                     {op: 7, text: 'ab'},
                     {op: 6, mods: 0, code: 'ControlLeft'},
                     {op: 7, text: 'x'},
-                  ];
-                  if (ctrlBtn.getAttribute('aria-pressed') !== 'false' || JSON.stringify(window.__androidFrames) !== JSON.stringify(p1CtrlExpected)) {
-                    failures.push({name: 'P1 Ctrl+multichar->next composition', pressed: ctrlBtn.getAttribute('aria-pressed'), expected: p1CtrlExpected, actual: window.__androidFrames.slice()});
+                  ], ctrlBtn);
+                  for (const [data, commit] of [['테스트', true], ['한', false]]) {
+                    field.focus();
+                    shiftBtn.click();
+                    preedit(data);
+                    if (commit) field.dispatchEvent(new CompositionEvent('compositionend', {data, bubbles: true}));
+                    field.blur();
+                    check('blur ' + data, [
+                      {op: 5, mods: 1, code: 'ShiftLeft'},
+                      ...(commit ? [{op: 7, text: data}] : []),
+                      {op: 6, mods: 0, code: 'ShiftLeft'},
+                    ], shiftBtn);
+                    await settle();
+                    field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data, bubbles: true}));
+                    check('late input ' + data, [], shiftBtn);
+                  }
+                  const dock = document.getElementById('dockKeyboard');
+                  field.focus();
+                  for (const finish of [shiftBtn, dock]) {
+                    if (finish === dock) dock.click();
+                    const shift = keyBtn('Shift');
+                    shift.click();
+                    preedit('a');
+                    field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));
+                    finish.click();
+                    await settle();
+                    check(finish === dock ? 'Shift + A on close' : 'Shift unlatch', [
+                      {op: 5, mods: 1, code: 'ShiftLeft'},
+                      {op: 5, mods: 1, code: 'KeyA'},
+                      {op: 6, mods: 1, code: 'KeyA'},
+                      {op: 6, mods: 0, code: 'ShiftLeft'},
+                    ], shift);
                   }
                   return failures;
                 })()""",

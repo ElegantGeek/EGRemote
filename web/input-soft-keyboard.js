@@ -387,6 +387,7 @@ export function installSoftKeyboard({
   let compositionCancelled = false;
   let composing = false;
   let committed = '';
+  let fieldLength = spacer.length;
   let softKbOpen = false;
   let switchingMode = false;
   let proxyRefocusTimer = 0;
@@ -400,6 +401,7 @@ export function installSoftKeyboard({
 
   function resetField() {
     committed = '';
+    fieldLength = spacer.length;
     if (softKeyboard.value !== spacer) {
       softKeyboard.value = spacer;
     }
@@ -424,8 +426,7 @@ export function installSoftKeyboard({
       : null;
 
   function fieldText() {
-    const val = softKeyboard.value;
-    return val.startsWith(spacer) ? val.slice(1) : val;
+    return softKeyboard.value.replaceAll(spacer, '');
   }
 
   function diffText(prev, next) {
@@ -533,9 +534,15 @@ export function installSoftKeyboard({
     keyTap(code, shift);
   }
 
-  function flushText({ reset = false, lineBreak = false } = {}) {
+  function flushText({ reset = false, inputType } = {}) {
     clearCompositionTimer();
     const current = fieldText();
+    if (inputType === 'deleteContentBackward' && current === committed && softKeyboard.value.length < fieldLength) {
+      keyTap('Backspace');
+      resetField();
+      return;
+    }
+    fieldLength = softKeyboard.value.length;
     const { deletes, added } = diffText(committed, current);
     if (deletes || added) {
       const mods = latched.size ? modifiers() : 0;
@@ -547,6 +554,7 @@ export function installSoftKeyboard({
       }
       for (let i = 0; i < deletes; i++) keyTap('Backspace');
       if (added) {
+        const lineBreak = inputType === 'insertLineBreak' || inputType === 'insertParagraph';
         const isSingleReturn = added === '\n' || added === '\r' || added === '\r\n';
         if (isSingleReturn) {
           keyTap('Enter');
@@ -570,6 +578,11 @@ export function installSoftKeyboard({
     ) {
       resetField();
     }
+  }
+
+  function finishSoftKeyboard() {
+    if (!composing && compositionTimer && !compositionCancelled) flushText({ reset: true });
+    cancelSoftKeyboard();
   }
 
   function resetSoftKeyboardBuffer({ flushComposition = false } = {}) {
@@ -603,9 +616,7 @@ export function installSoftKeyboard({
         typeof softKeyboard.selectionStart === 'number' &&
         softKeyboard.selectionStart === len &&
         softKeyboard.selectionEnd === len;
-      if (atEnd && len > (softKeyboard.value.startsWith(spacer) ? 1 : 0)) {
-        return;
-      }
+      if (atEnd && len && !softKeyboard.value.endsWith(spacer)) return;
     }
     if (event.cancelable) {
       event.preventDefault();
@@ -649,14 +660,7 @@ export function installSoftKeyboard({
       }
       compositionCancelled = false;
     }
-    if (event.inputType === 'deleteContentBackward' && !committed && !softKeyboard.value) {
-      keyTap('Backspace');
-      resetField();
-      return;
-    }
-    flushText({
-      lineBreak: event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph',
-    });
+    flushText({ inputType: event.inputType });
   });
   softKeyboard.addEventListener('compositionend', () => {
     composing = false;
@@ -674,7 +678,7 @@ export function installSoftKeyboard({
   });
   softKeyboard.addEventListener('blur', (event) => {
     if (switchingMode) return;
-    cancelSoftKeyboard();
+    finishSoftKeyboard();
     if (androidProxy) {
       if (softKbOpen) {
         softKbOpen = false;
@@ -754,7 +758,7 @@ export function installSoftKeyboard({
         const wasOpen = softKbOpen;
         softKbOpen = false;
         setInputMode('none');
-        cancelSoftKeyboard();
+        finishSoftKeyboard();
         if (document.activeElement === softKeyboard) {
           switchingMode = true;
           softKeyboard.blur?.();
