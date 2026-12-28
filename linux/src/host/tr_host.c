@@ -402,9 +402,9 @@ static void *reaper_thread_main(void *arg) {
             bool launched = upd.available && tr_update_launch_terminal(upd.latest, upd.pkg_url, upd.sha256);
             const char *err = launched
                 ? ""
-                : (tr_update_platform_key()
+                : (upd.available && upd.sha256[0] && tr_update_platform_key()
                        ? "Could not open a terminal on the host."
-                       : "Automatic updates are not available on this system. Download the latest release from GitHub.");
+                       : "Automatic update unavailable. Download the latest release from GitHub.");
             pthread_mutex_lock(&host->mu);
             host->update_launching = false;
             snprintf(host->update_error, sizeof(host->update_error), "%s", err);

@@ -486,7 +486,7 @@ static void *update_launch_worker(void *arg) {
         } else {
             char cmd[1024];
             if (!tr_update_format_command(job->info.latest, job->info.pkg_url, job->info.sha256, cmd, sizeof(cmd))) {
-                snprintf(toast, sizeof(toast), "No update command available");
+                snprintf(toast, sizeof(toast), "Automatic update unavailable");
             } else if (tr_omarchy_copy_text(cmd)) {
                 snprintf(toast, sizeof(toast), "Copied update command");
             } else {
@@ -656,7 +656,13 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_UPDATE_SHEET_NOW:
         p->state.update_sheet_open = false;
         tr_panel_relayout(p);
-        action_run_update(p, false);
+        if (p->state.update_sha256[0]) {
+            action_run_update(p, false);
+        } else {
+            const char *url = p->state.update_release_url;
+            tr_panel_open_default_browser(tr_update_is_safe_url(url)
+                ? url : "https://github.com/LewisOrton/tailremote/releases");
+        }
         break;
     case TR_HIT_UPDATE_SHEET_LATER:
     case TR_HIT_UPDATE_SHEET_BACKDROP:

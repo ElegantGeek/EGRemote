@@ -460,12 +460,11 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
         if (!pkg || !pkg[0]) {
             pkg = tr_jv_str(tr_jv_get(linux_plat, "url"), NULL);
         }
-        if (pkg && tr_update_is_safe_url(pkg)) {
-            snprintf(out->pkg_url, sizeof(out->pkg_url), "%s", pkg);
-        }
         const char *sha = tr_jv_str(tr_jv_get(linux_plat, "sha256"), NULL);
-        if (sha) {
-            (void)normalize_sha256_hex(sha, out->sha256);
+        if (!normalize_sha256_hex(sha, out->sha256)) {
+            out->sha256[0] = '\0';
+        } else if (tr_update_is_safe_url(pkg)) {
+            snprintf(out->pkg_url, sizeof(out->pkg_url), "%s", pkg);
         }
     }
 
@@ -485,6 +484,11 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
                                            char *out, size_t cap) {
     if (!out || cap == 0) return false;
     out[0] = '\0';
+
+    char sha_norm[65];
+    if (!sha256 || !normalize_sha256_hex(sha256, sha_norm)) {
+        return false;
+    }
 
     if (!is_supported_platform(platform_key)) {
         return false;
@@ -513,36 +517,30 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
                  norm_ver, norm_ver);
     }
 
-    char sha_norm[65];
-    char sha_clause[144] = { 0 };
-    if (sha256 && normalize_sha256_hex(sha256, sha_norm)) {
-        snprintf(sha_clause, sizeof(sha_clause),
-                 "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && ",
-                 sha_norm);
-    }
-
     int n = 0;
     if (is_deb) {
         const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
                      "f=\"$d/tailremote-%s-%s.deb\"; curl -fsSL -o \"$f\" '%s' && "
-                     "%ssudo apt-get install -y \"$f\" && "
+                     "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && "
+                     "sudo apt-get install -y \"$f\" && "
                      "systemctl --user daemon-reload && "
                      "(! systemctl --user is-enabled --quiet tailremote-host.service || "
                      "systemctl --user reenable tailremote-host.service) && "
                      "systemctl --user restart tailremote-host.service)",
-                     norm_ver, deb_arch, url_buf, sha_clause);
+                     norm_ver, deb_arch, url_buf, sha_norm);
     } else {
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
                      "f=\"$d/tailremote-%s-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" '%s' && "
-                     "%ssudo pacman -U \"$f\" && "
+                     "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && "
+                     "sudo pacman -U \"$f\" && "
                      "systemctl --user daemon-reload && "
                      "(! systemctl --user is-enabled --quiet tailremote-host.service || "
                      "systemctl --user reenable tailremote-host.service) && "
                      "systemctl --user restart tailremote-host.service)",
-                     norm_ver, url_buf, sha_clause);
+                     norm_ver, url_buf, sha_norm);
     }
     return n > 0 && (size_t)n < cap;
 }
