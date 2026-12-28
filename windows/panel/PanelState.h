@@ -22,6 +22,7 @@ extern float tabAnim;
 extern HWND tooltipHwnd;
 void invalidateControl(int id);
 void applyTextRenderingParams();
+void refreshPeerPointerState();
 void activate(int id);
 void connectPeer(size_t i);
 void wakePeerAt(size_t i);
@@ -55,6 +56,9 @@ struct WakeDonePayload {
 };
 extern tv::FlatMap<std::wstring, bool> wakingPeers;
 extern tv::FlatMap<std::wstring, PeerWakeFeedback> peerWakeFeedback;
+inline bool peerHasAction(const Peer &peer) {
+    return peer.available || peer.canWake;
+}
 inline std::wstring peerFeedbackKey(const Peer &p) {
     return !p.dns.empty() ? p.dns : tv::i18n::toWide(p.id);
 }
@@ -133,6 +137,7 @@ float peerActionButtonWidth(int rowWidthPx);
 bool peerRelayInfo(const Peer &peer, std::string &regionOut);
 std::wstring peerRelaySubtitle(const Peer &peer, std::string &relayTagOut);
 RECT peerRelayLinkRect(size_t index);
+RECT peerActionButtonRect(size_t index);
 RECT peerNameRect(size_t index);
 void openTroubleshootingDocs();
 

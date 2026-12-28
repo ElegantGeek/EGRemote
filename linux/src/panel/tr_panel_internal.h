@@ -222,6 +222,7 @@ void tr_panel_compute_buffer_size(int logical_w, int logical_h,
                                   double *out_sx, double *out_sy,
                                   bool *out_use_viewport);
 int tr_panel_cursor_applied_scale(uint32_t img_w, uint32_t img_h, int desired_scale);
+void tr_panel_refresh_cursor(tr_wl_panel_t *p);
 void tr_panel_fractional_attach(tr_wl_panel_t *p);
 void tr_panel_fractional_detach(tr_wl_panel_t *p);
 void tr_panel_fractional_disconnect(tr_wl_panel_t *p);

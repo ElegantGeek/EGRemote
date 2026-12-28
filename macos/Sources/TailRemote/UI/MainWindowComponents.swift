@@ -580,15 +580,16 @@ final class PeerRow {
             symbol: peer.deviceType == "desktop" ? "desktopcomputer" : "laptopcomputer",
             tone: peer.available ? .accent : .muted
         )
+        let canCopyURL = peer.available && peer.url != nil
         nameLabel.stringValue = peer.name
-        nameButton.isEnabled = peer.url != nil
-        nameButton.pointingHandCursor = peer.url != nil
-        nameButton.toolTip = peer.url?.absoluteString
+        nameButton.isEnabled = canCopyURL
+        nameButton.pointingHandCursor = canCopyURL
+        nameButton.toolTip = canCopyURL ? peer.url?.absoluteString : nil
         nameButton.customAccessibilityLabel = peer.name
 
         var activeSubtitle: NSView = statusSubtitleStack
         var statusToolTip: String?
-        if copiedURL {
+        if copiedURL && peer.available {
             statusDot.style = .fill(HubTheme.successGreen)
             statusLabel.textColor = HubTheme.successGreen
             statusLabel.stringValue = lang.t("share.copied")

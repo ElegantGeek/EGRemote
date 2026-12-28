@@ -260,7 +260,10 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
     double max_sc = tr_panel_max_content_scroll(&p->layout);
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
     if (max_sc <= 0.0 || p->state.update_sheet_open) p->scroll_dragging = false;
-    p->hovered = tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, p->ptr_x, p->ptr_y);
+    p->hovered = p->ptr_inside
+        ? tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, p->ptr_x, p->ptr_y)
+        : (tr_hit_t){ TR_HIT_NONE, -1 };
+    tr_panel_refresh_cursor(p);
     p->dirty = true;
 }
 
@@ -585,7 +588,7 @@ static void action_run_update(tr_wl_panel_t *p, bool show_sheet) {
 static void action_peer_copy_url(tr_wl_panel_t *p, int idx) {
     if (idx < 0 || (size_t)idx >= p->state.peer_count) return;
     tr_panel_peer_t *peer = &p->state.peers[idx];
-    if (!peer->url[0]) return;
+    if (!peer->online || !peer->url[0]) return;
     pid_t pid = tr_omarchy_copy_text_spawn(peer->url);
     if (pid > 0) {
         panel_track_clip_copy(p, pid, TR_CLIP_OP_PEER_URL, 0, peer->id);

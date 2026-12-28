@@ -522,7 +522,7 @@ final class HubViewModel {
     }
 
     func copyPeerURL(_ peer: DesktopPeer) {
-        guard let url = peer.url else { return }
+        guard peer.available, let url = peer.url else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
         copiedPeerID = peer.id

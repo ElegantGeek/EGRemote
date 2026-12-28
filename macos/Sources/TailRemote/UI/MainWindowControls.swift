@@ -239,7 +239,13 @@ class HubActionControl: NSControl {
     var customAccessibilityValue: Any?
     var focusRingCornerRadius: CGFloat = 8
     var isPill = false
-    var pointingHandCursor = false
+    var pointingHandCursor = false {
+        didSet {
+            if pointingHandCursor != oldValue {
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+    }
     var tracksHover = false
     var hoverFill: (color: NSColor, restAlpha: CGFloat, hoverAlpha: CGFloat)? {
         didSet { refreshAppearance() }

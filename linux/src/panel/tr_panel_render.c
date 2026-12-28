@@ -386,7 +386,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             tr_panel_draw_text_box(g, cr, peer->hostname, text_x, row.y + 9.0, text_w, 21.0,
                                    &f_peer, peer->online ? pal->fg : pal->fg_secondary);
 
-            bool peer_copied = (now_ms < peer->copied_until_ms);
+            bool peer_copied = (peer->online && now_ms < peer->copied_until_ms);
             bool has_wake_fb = (!peer->online && peer->wake_feedback[0] && now_ms < peer->wake_feedback_until_ms);
 
             if (peer_copied) {

@@ -87,6 +87,11 @@ static void update_cursor_shape(tr_wl_panel_t *p, bool pointer_hand) {
     wl_surface_commit(p->cursor_surface);
 }
 
+void tr_panel_refresh_cursor(tr_wl_panel_t *p) {
+    if (!p || !p->ptr_inside) return;
+    update_cursor_shape(p, hit_is_interactive(p->hovered));
+}
+
 void tr_panel_compute_buffer_size(int logical_w, int logical_h,
                                   int int_scale, uint32_t scale_120,
                                   bool has_viewport,
@@ -773,27 +778,22 @@ static void on_registry_remove(void *data, struct wl_registry *reg, uint32_t nam
 }
 
 const struct wl_registry_listener tr_panel_registry_listener = {
-    .global = on_registry_global,
-    .global_remove = on_registry_remove,
+    .global = on_registry_global, .global_remove = on_registry_remove,
 };
 
 void tr_panel_inject_pointer_motion(tr_wl_panel_t *p, double sx, double sy) {
     on_pointer_motion(p, p->pointer, 0, wl_fixed_from_double(sx), wl_fixed_from_double(sy));
 }
-
 void tr_panel_inject_pointer_button(tr_wl_panel_t *p, bool pressed) {
     on_pointer_button(p, p->pointer, 0, 0, BTN_LEFT,
                       pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
 }
-
 void tr_panel_inject_pointer_axis(tr_wl_panel_t *p, double delta) {
     on_pointer_axis(p, p->pointer, 0, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_double(delta));
 }
-
 void tr_panel_inject_keyboard_key(tr_wl_panel_t *p, uint32_t key) {
     on_keyboard_key(p, p->keyboard, 0, 0, key, WL_KEYBOARD_KEY_STATE_PRESSED);
 }
-
 void tr_panel_inject_toplevel_configure(tr_wl_panel_t *p, int32_t width, int32_t height) {
     on_xdg_toplevel_configure(p, p->xdg_toplevel, width, height, NULL);
 }
