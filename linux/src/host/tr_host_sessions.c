@@ -18,7 +18,7 @@ bool tr_host_parse_valid_fps(const tr_jv_t *v, int *out) {
     return false;
 }
 
-bool tr_host_parse_bitrate_limit(const tr_jv_t *obj, uint32_t *out) {
+static bool parse_bitrate_limit(const tr_jv_t *obj, uint32_t *out) {
     const tr_jv_t *v = tr_jv_get(obj, "maxBitrateMbps");
     if (!v || v->type == TR_JV_NULL) {
         *out = 50000000u;
@@ -30,6 +30,27 @@ bool tr_host_parse_bitrate_limit(const tr_jv_t *obj, uint32_t *out) {
     if (mbps > 50.0) mbps = 50.0;
     *out = (uint32_t)(mbps * 1000000.0);
     return true;
+}
+
+bool tr_host_parse_budget(const tr_jv_t *body, bool enabled, tr_video_budget_t *budget) {
+    const tr_jv_t *mode = enabled ? tr_jv_get(body, "dataSaver") : NULL;
+    if (mode && mode->type != TR_JV_NULL) {
+        if (!tr_jv_is_bool(mode)) return false;
+        budget->data_saver = tr_jv_bool(mode, false);
+    }
+    if (!budget->maximum_bps || tr_jv_is_bool(mode) || tr_jv_bool(tr_jv_get(body, "updateBitrate"), false))
+        return parse_bitrate_limit(body, &budget->maximum_bps);
+    return true;
+}
+
+static void set_budget(tr_session_t *s, tr_video_budget_t budget) {
+    bool switched = s->budget.data_saver != budget.data_saver;
+    if (switched) s->last_content_us = 0;
+    uint32_t target = s->target_bitrate_bps;
+    s->budget = budget;
+    tr_host_update_limit(s, s->frame_width, s->frame_height);
+    if (s->enc && !budget.data_saver && (switched || target != s->target_bitrate_bps))
+        tr_encoder_set_bitrate(s->enc, s->target_bitrate_bps);
 }
 
 void tr_host_handle_control_state(tr_host_t *host, tailhttp_conn_t *conn,
@@ -208,6 +229,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         tr_jb_kv_uint(&jb, "targetBitrate",
                       rstats.target_bitrate_bps ? rstats.target_bitrate_bps : target_bitrate_bps);
         tr_jb_kv_uint(&jb, "maxBitrate", max_bitrate_bps);
+        if (host->tailvision) tr_jb_kv_bool(&jb, "dataSaver", s->budget.data_saver);
         tr_jb_kv_int(&jb, "captureFps", capture_fps);
         tr_jb_kv_double(&jb, "totalEncodeTime", total_encode_sec);
         tr_jb_kv_bool(&jb, "hdr", hdr);
@@ -306,9 +328,13 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         const tr_jv_t *fv = tr_jv_get(body, "fps");
         bool has_fps = fv && tr_host_parse_valid_fps(fv, &new_fps);
 
-        uint32_t new_cap = 0;
-        bool has_bitrate = tr_jv_bool(tr_jv_get(body, "updateBitrate"), false) &&
-                           tr_host_parse_bitrate_limit(body, &new_cap);
+        tr_video_budget_t budget = s->budget;
+        if (!tr_host_parse_budget(body, host->tailvision, &budget)) {
+            pthread_mutex_unlock(&host->mu);
+            tr_json_free(body);
+            tailhttp_send_error(conn, 400, "Invalid video settings", NULL, false);
+            return;
+        }
 
         const tr_jv_t *sc = tr_jv_get(body, "showCursor");
         bool has_cursor = tr_jv_is_bool(sc);
@@ -327,7 +353,8 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         }
         tr_capture_t *cap = NULL;
         bool show_cursor = false;
-        if (has_fps || has_bitrate || has_cursor || update_size) {
+        if (has_fps || has_cursor || update_size || budget.maximum_bps != s->budget.maximum_bps ||
+            budget.data_saver != s->budget.data_saver) {
             pthread_mutex_lock(&s->media_mu);
             if (update_size) {
                 s->max_capture_width = (uint32_t)width;
@@ -335,13 +362,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
                 atomic_store(&s->force_idr, true);
             }
             if (has_fps) s->fps = new_fps;
-            if (has_bitrate) {
-                s->max_bitrate_bps = new_cap;
-                if (s->target_bitrate_bps > new_cap) {
-                    s->target_bitrate_bps = new_cap;
-                    if (s->enc) tr_encoder_set_bitrate(s->enc, new_cap);
-                }
-            }
+            set_budget(s, budget);
             if (has_cursor) {
                 s->show_cursor = tr_jv_bool(sc, s->show_cursor);
             }
@@ -353,9 +374,6 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             if (has_cursor) tr_capture_set_show_cursor(cap, show_cursor);
             if (has_fps) tr_capture_set_fps(cap, new_fps);
             if (update_size) tr_capture_request_settle(cap);
-        }
-        if (has_bitrate && s->rtc) {
-            tailrtc_set_bitrate_limits(s->rtc, 300000u, new_cap);
         }
         pthread_mutex_unlock(&host->mu);
         tr_json_free(body);
@@ -413,9 +431,13 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             tailhttp_send_error(conn, 404, "Display not found", NULL, false);
             return;
         }
-        uint32_t new_limit = 0;
-        bool has_bitrate = tr_jv_bool(tr_jv_get(body, "updateBitrate"), false) &&
-                           tr_host_parse_bitrate_limit(body, &new_limit);
+        tr_video_budget_t budget = s->budget;
+        if (!tr_host_parse_budget(body, host->tailvision, &budget)) {
+            pthread_mutex_unlock(&host->mu);
+            tr_json_free(body);
+            tailhttp_send_error(conn, 400, "Invalid video settings", NULL, false);
+            return;
+        }
         const tr_jv_t *cursor = tr_jv_get(body, "showCursor");
         char old_display[sizeof(s->display_id)];
         memcpy(old_display, s->display_id, sizeof(old_display));
@@ -444,13 +466,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         snprintf(s->display_id, sizeof(s->display_id), "%s", disp_id);
         if (has_fps) s->fps = new_fps;
         if (tr_jv_is_bool(cursor)) s->show_cursor = tr_jv_bool(cursor, false);
-        if (has_bitrate) {
-            s->max_bitrate_bps = new_limit;
-            if (s->target_bitrate_bps > new_limit) {
-                s->target_bitrate_bps = new_limit;
-                if (s->enc) tr_encoder_set_bitrate(s->enc, new_limit);
-            }
-        }
+        set_budget(s, budget);
         pthread_mutex_unlock(&s->media_mu);
         tr_stylus_uinput_release(&s->stylus, s->input ? s->input : host->input);
         tr_stylus_uinput_set_display(&s->stylus, s->display_id);
@@ -461,7 +477,6 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         } else if (host->input) {
             tr_input_release_all(host->input);
         }
-        if (has_bitrate && s->rtc) tailrtc_set_bitrate_limits(s->rtc, 300000u, new_limit);
         atomic_store(&s->force_idr, true);
         tr_capture_request_settle(new_cap);
         pthread_mutex_unlock(&host->mu);

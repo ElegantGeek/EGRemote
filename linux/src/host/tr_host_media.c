@@ -7,6 +7,14 @@
 #include <string.h>
 #include <time.h>
 
+void tr_host_update_limit(tr_session_t *s, uint32_t width, uint32_t height) {
+    uint32_t limit = tr_video_limit(s->budget, width, height, (uint16_t)s->fps);
+    if (s->max_bitrate_bps == limit) return;
+    s->max_bitrate_bps = limit;
+    if (s->target_bitrate_bps > limit) s->target_bitrate_bps = limit;
+    if (s->rtc) tailrtc_set_bitrate_limits(s->rtc, 300000u, limit);
+}
+
 static void on_encoded_packet(const tr_encoded_pkt_t *pkt, void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s || !s->rtc || !pkt || !pkt->data || pkt->size == 0) return;
@@ -80,6 +88,7 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
             tr_encoder_destroy(s->enc);
             s->enc = NULL;
         }
+        if (s->budget.data_saver) tr_host_update_limit(s, enc_w, enc_h);
         tr_encoder_cfg_t ecfg;
         memset(&ecfg, 0, sizeof(ecfg));
         ecfg.codec = s->codec;
@@ -110,10 +119,11 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
         s->frame_width = enc_w;
         s->frame_height = enc_h;
         s->enc_fps = cur_fps;
+        s->last_content_us = 0;
         const char *bname = tr_encoder_backend_name(s->enc);
         snprintf(s->backend, sizeof(s->backend), "%s", bname ? bname : "sw_h264");
         atomic_store(&s->force_idr, true);
-    } else if (bitrate_updated) {
+    } else if (bitrate_updated && !s->budget.data_saver) {
         tr_encoder_set_bitrate(s->enc, s->target_bitrate_bps);
     }
 
@@ -122,6 +132,13 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
         return;
     }
     bool idr = atomic_exchange(&s->force_idr, false);
+    if (s->budget.data_saver) {
+        uint32_t rate = s->target_bitrate_bps;
+        if (!frame->is_settle)
+            rate = tr_video_frame_rate(&s->last_content_us, (uint64_t)frame->pts_us, (uint32_t)s->enc_fps,
+                                       rate, tr_video_motion_limit(s->max_bitrate_bps), idr);
+        tr_encoder_set_bitrate(s->enc, rate);
+    }
     int enc_rc = tr_encoder_encode(s->enc, frame, idr);
     const char *cur_backend = tr_encoder_backend_name(s->enc);
     if (cur_backend && strcmp(s->backend, cur_backend) != 0) {

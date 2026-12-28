@@ -24,6 +24,8 @@ set(TAILRTC_CRYPTO_BACKEND "openssl" CACHE STRING "" FORCE)
 set(TAILRTC_DTLS_SERVER_ONLY ON CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc" "${CMAKE_CURRENT_BINARY_DIR}/tailrtc")
 
+add_subdirectory("../tailvision" "${CMAKE_CURRENT_BINARY_DIR}/tailvision")
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(DRM REQUIRED libdrm)
@@ -262,6 +264,7 @@ target_link_options(tailremote PRIVATE
   $<$<AND:$<CONFIG:Release>,$<C_COMPILER_ID:GNU>>:-flto=auto>
 )
 target_link_libraries(tailremote PRIVATE
+  tailvision
   tailrtc
   tailopus
   tailhttp
@@ -722,7 +725,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_host_media_wire PRIVATE pthread m)
+  target_link_libraries(test_host_media_wire PRIVATE tailvision pthread m)
   add_test(NAME test_host_media_wire COMMAND test_host_media_wire)
 
   add_executable(test_stylus_wire
@@ -743,7 +746,7 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_stylus_wire PRIVATE pthread m)
+  target_link_libraries(test_stylus_wire PRIVATE tailvision pthread m)
   add_test(NAME test_stylus_wire COMMAND test_stylus_wire)
 
   add_executable(test_encoder_color

@@ -234,6 +234,7 @@ int tr_encoder_encode(tr_encoder_t *enc, const tr_frame_t *frame, bool force_idr
     g_rec.idr = force_idr;
     return 0;
 }
+void tailrtc_set_bitrate_limits(tailrtc_t *rtc, uint32_t min, uint32_t max) { (void)rtc; (void)min; (void)max; }
 int tr_encoder_set_bitrate(tr_encoder_t *enc, uint32_t bitrate_bps) { (void)enc; (void)bitrate_bps; return 0; }
 const char *tr_encoder_backend_name(const tr_encoder_t *enc) { (void)enc; return "sw_h264"; }
 tr_codec_t tr_encoder_codec(const tr_encoder_t *enc) { (void)enc; return TR_CODEC_H264; }

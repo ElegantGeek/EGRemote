@@ -130,16 +130,16 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     }
 
     int fps = 60;
-    uint32_t max_bps = 50000000u;
+    tr_video_budget_t budget = {0};
     const tr_jv_t *fps_v = tr_jv_get(body, "fps");
     if (fps_v && !tr_host_parse_valid_fps(fps_v, &fps)) {
         tr_json_free(body);
         tailhttp_send_error(conn, 400, "Unsupported frame rate", NULL, false);
         return;
     }
-    if (!tr_host_parse_bitrate_limit(body, &max_bps)) {
+    if (!tr_host_parse_budget(body, host->tailvision, &budget)) {
         tr_json_free(body);
-        tailhttp_send_error(conn, 400, "Invalid maxBitrateMbps", NULL, false);
+        tailhttp_send_error(conn, 400, "Invalid video settings", NULL, false);
         return;
     }
     bool want_hdr = tr_jv_bool(tr_jv_get(body, "hdr"), false);
@@ -345,8 +345,9 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     }
     s->direct = is_direct_req;
     s->fps = fps;
-    s->max_bitrate_bps = max_bps;
-    s->target_bitrate_bps = max_bps > 12000000u ? 12000000u : max_bps;
+    s->budget = budget;
+    s->max_bitrate_bps = tr_video_limit(budget, 0, 0, (uint16_t)fps);
+    s->target_bitrate_bps = s->max_bitrate_bps > 12000000u ? 12000000u : s->max_bitrate_bps;
     s->show_cursor = show_cursor;
     s->audio_enabled = want_audio;
     s->host = host;

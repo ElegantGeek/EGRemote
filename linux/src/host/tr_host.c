@@ -423,6 +423,8 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     if (!host) return NULL;
 
     host->cfg = *cfg;
+    const char *vision = getenv("TAILREMOTE_TAILVISION");
+    host->tailvision = !vision || strcmp(vision, "0") != 0;
     if (host->cfg.https_port == 0) host->cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
     if (host->cfg.port == 0) host->cfg.port = 7442;
 

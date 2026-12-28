@@ -2,6 +2,7 @@
 
 #include "tr_host.h"
 #include "tr_capture_fit.h"
+#include "../../../shared/video_budget.h"
 #include "../../../shared/wire_frames.h"
 #include "tr_vdisp_state.h"
 #include "tr_update.h"
@@ -53,6 +54,7 @@ typedef struct tr_session {
     size_t host_ip_count;
     bool direct;
     int fps;
+    tr_video_budget_t budget;
     uint32_t max_bitrate_bps;
     bool show_cursor;
     bool clipboard_ready;
@@ -72,6 +74,7 @@ typedef struct tr_session {
     tailrtc_t *rtc;
     tr_capture_t *cap;
     tr_encoder_t *enc;
+    uint64_t last_content_us;
     tr_audio_t *audio;
     tr_input_t *input;
     tr_wire_seq_t pointer_seq;
@@ -117,6 +120,7 @@ struct tr_host {
     uint64_t unlock_window_ms;
     bool unlock_busy;
     tr_host_config_t cfg;
+    bool tailvision;
     char web_dir[PATH_MAX];
     char hostname[128];
     const char *device_type;
@@ -229,7 +233,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
 
 /* tr_host_sessions.c */
 bool tr_host_parse_valid_fps(const tr_jv_t *v, int *out);
-bool tr_host_parse_bitrate_limit(const tr_jv_t *obj, uint32_t *out);
+bool tr_host_parse_budget(const tr_jv_t *body, bool enabled, tr_video_budget_t *budget);
+void tr_host_update_limit(tr_session_t *s, uint32_t width, uint32_t height);
 void tr_host_handle_control_state(tr_host_t *host, tailhttp_conn_t *conn,
                                   const tailhttp_req_t *req, bool is_direct_req);
 void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,

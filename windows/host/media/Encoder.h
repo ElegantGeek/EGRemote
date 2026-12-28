@@ -23,6 +23,8 @@ struct IMFDXGIDeviceManager;
 struct ICodecAPI;
 
 namespace tv {
+
+bool tailVisionEnabled();
 enum class VideoCodec { H264, H265 };
 
 struct EncodedPacket {
@@ -166,7 +168,6 @@ private:
     bool software_ = false;
     bool hdr_ = false;
     bool vbrRateControl_ = false;
-    bool nvencVbr_ = false;
 };
 
 std::vector<std::string> encoders(UINT vendor, VideoCodec codec = VideoCodec::H264);
