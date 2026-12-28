@@ -1,6 +1,14 @@
 """IME key and soft keyboard ordering checks through the minified app."""
 
 
+def meta_shortcut(code):
+    return [
+        {"op": 5, "mods": 8, "code": "MetaLeft"},
+        {"op": 5, "mods": 8, "code": code}, {"op": 6, "mods": 8, "code": code},
+        {"op": 6, "mods": 0, "code": "MetaLeft"},
+    ]
+
+
 def run_ime_checks(cdp, session_id, status_state, wait_until):
     cdp.evaluate(
         """(() => {
@@ -46,24 +54,54 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   const stage = document.getElementById('stage');
                   const field = document.getElementById('softKeyboard');
                   const failures = [];
-                  const check = (name, expected) => {{
-                    if (JSON.stringify(window.__imeFrames) !== JSON.stringify(expected)) {{
-                      failures.push({{name, expected, actual: window.__imeFrames.slice()}});
+                  const check = (name, expected, actual = window.__imeFrames) => {{
+                    if (JSON.stringify(actual) !== JSON.stringify(expected)) {{
+                      failures.push({{name, expected, actual: actual.slice()}});
                     }}
-                    window.__imeFrames.length = 0;
+                    window.__imeFrames.length = window.__imeKeyEvents.length = 0;
                   }};
+                  const checkKeys = (name, expected) => check(name, expected, window.__imeKeyEvents);
                   const pair = code => [{{op: 5, code}}, {{op: 6, code}}];
                   const fire = (type, key, code, extra = {{}}) => stage.dispatchEvent(new KeyboardEvent(type, {{
                     key, code, bubbles: true, cancelable: true, ...extra,
                   }}));
                   stage.focus();
                   window.__imeFrames.length = 0;
+                  for (const key of ['Hankaku', 'Zenkaku', 'ZenkakuHankaku']) {{
+                    for (const raw of ['Backquote', '', 'Lang5', 'ZenkakuHankaku']) {{
+                      fire('keyup', key, raw);
+                      check(key + '/' + raw + ' release', pair('Backquote'));
+                    }}
+                  }}
+                  for (const [down, up] of [['Backquote', 'Backquote'], ['', ''], ['', 'Backquote']]) {{
+                    fire('keydown', 'Zenkaku', down);
+                    fire('keyup', 'Zenkaku', up);
+                    fire('keydown', 'Process', '', {{repeat: true, keyCode: 229}});
+                    fire('keyup', 'Process', '', {{keyCode: 229}});
+                    check('Zenkaku ' + down + '/' + up + ' then Process repeat', pair('Backquote'));
+                  }}
+                  if (/Mac|iPhone|iPad|iPod/i.test(navigator.platform)) {{
+                    const metaToggle = () => {{
+                      fire('keydown', 'Meta', 'MetaLeft', {{metaKey: true}});
+                      fire('keydown', 'Zenkaku', 'Backquote', {{metaKey: true}});
+                      fire('keyup', 'Meta', 'MetaLeft');
+                      check('Meta released first', [{{op: 5, code: 'MetaLeft'}}, ...pair('Backquote'), {{op: 6, code: 'MetaLeft'}}]);
+                    }};
+                    metaToggle();
+                    fire('keyup', 'Zenkaku', 'Backquote');
+                    check('late Zenkaku release', []);
+                    metaToggle();
+                    fire('keydown', 'a', 'KeyA');
+                    fire('keyup', 'a', 'KeyA');
+                    fire('keyup', 'Hankaku', 'Backquote');
+                    check('Hankaku after suppressed release and A', [...pair('KeyA'), ...pair('Backquote')]);
+                  }}
+                  fire('keyup', '`', 'Backquote');
+                  check('Backquote release', [{{op: 6, code: 'Backquote'}}]);
                   const mappings = [
                     ['HangulMode', hangulCode], ['HanjaMode', 'Lang2'],
-                    ['KanaMode', 'KanaMode'], ['Hiragana', 'KanaMode'],
-                    ['Katakana', 'KanaMode'], ['HiraganaKatakana', 'KanaMode'],
-                    ['Convert', 'Convert'], ['NonConvert', 'NonConvert'],
-                    ['Eisu', 'Lang2'], ['Alphanumeric', 'Lang2'],
+                    ...['KanaMode', 'Hiragana', 'Katakana', 'HiraganaKatakana'].map(key => [key, 'KanaMode']),
+                    ['Convert', 'Convert'], ['NonConvert', 'NonConvert'], ['Eisu', 'Lang2'], ['Alphanumeric', 'Lang2'],
                   ];
                   for (const [key, resolved] of mappings) {{
                     for (const raw of ['', 'Unidentified']) {{
@@ -85,15 +123,6 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                   fire('keydown', 'Process', 'AltRight', {{keyCode: 229, location: 2, repeat: true}});
                   fire('keyup', 'Alt', 'AltRight', {{keyCode: 18, location: 2}});
                   check('degraded Hangul repeat and release', [{{op: 5, code: hangulCode}}, ...pair(hangulCode)]);
-                  const checkKeys = (name, expected) => {{
-                    if (JSON.stringify(window.__imeKeyEvents) !== JSON.stringify(expected)) {{
-                      failures.push({{name, expected, actual: window.__imeKeyEvents.slice()}});
-                    }}
-                    window.__imeKeyEvents.length = 0;
-                    window.__imeFrames.length = 0;
-                  }};
-                  window.__imeKeyEvents.length = 0;
-                  window.__imeFrames.length = 0;
                   fire('keydown', 'Shift', '', {{location: 2, shiftKey: true}});
                   fire('keydown', 'A', 'KeyA', {{shiftKey: true}});
                   fire('keyup', 'A', 'KeyA', {{shiftKey: true}});
@@ -453,12 +482,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
                 android_sid,
             )
-            expected_meta_paste = [
-                {"op": 5, "mods": 8, "code": "MetaLeft"},
-                {"op": 5, "mods": 8, "code": "KeyV"},
-                {"op": 6, "mods": 8, "code": "KeyV"},
-                {"op": 6, "mods": 0, "code": "MetaLeft"},
-            ]
+            expected_meta_paste = meta_shortcut("KeyV")
             if meta_paste_frames != expected_meta_paste or meta_paste_posts != [{"text": "clip-paste"}] or meta_paste_pressed != "false":
                 raise RuntimeError(f"Meta + composing v failed: pressed={meta_paste_pressed!r} posts={meta_paste_posts!r} expected={expected_meta_paste!r} actual={meta_paste_frames!r}")
             cdp.evaluate(
@@ -482,12 +506,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
                 android_sid,
             )
-            expected_meta_comp = [
-                {"op": 5, "mods": 8, "code": "MetaLeft"},
-                {"op": 5, "mods": 8, "code": "KeyC"},
-                {"op": 6, "mods": 8, "code": "KeyC"},
-                {"op": 6, "mods": 0, "code": "MetaLeft"},
-            ]
+            expected_meta_comp = meta_shortcut("KeyC")
             if meta_comp_frames != expected_meta_comp or meta_pressed != "false":
                 raise RuntimeError(f"Meta + composing c failed: pressed={meta_pressed!r} expected={expected_meta_comp!r} actual={meta_comp_frames!r}")
             cdp.evaluate(
@@ -601,13 +620,7 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 android_sid,
             )
             pre_meta_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
-            expected_pre_meta = [
-                {"op": 7, "text": "pre"},
-                {"op": 5, "mods": 8, "code": "MetaLeft"},
-                {"op": 5, "mods": 8, "code": "KeyC"},
-                {"op": 6, "mods": 8, "code": "KeyC"},
-                {"op": 6, "mods": 0, "code": "MetaLeft"},
-            ]
+            expected_pre_meta = [{"op": 7, "text": "pre"}, *meta_shortcut("KeyC")]
             if pre_meta_frames != expected_pre_meta:
                 raise RuntimeError(f"Composing prefix + Meta + composing c failed: expected={expected_pre_meta!r} actual={pre_meta_frames!r}")
             cdp.evaluate(

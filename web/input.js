@@ -1,5 +1,5 @@
 import { setReliableChannelCloseHandler } from './input-sender.js';
-import { canSwapCtrlCmd, createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut, isMetaCode, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
+import { canSwapCtrlCmd, createKeyCodeResolver, isAndroidTouchDevice, isClipboardShortcut, isMetaCode, isZenkakuHankaku, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
@@ -195,6 +195,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   const physicalToWire = new Map();
   const metaChordKeys = new Set();
+  let flushedBackquote = false;
   const pendingModReleases = new Map();
   const { latched } = state;
   const swapEnabled = () => Boolean(getSwapCtrlCmd?.() && canSwapCtrlCmd(getHost?.()?.platform, touchViewer));
@@ -209,6 +210,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     metaChordKeys.clear();
     for (const code of codes) {
       held.delete(code);
+      if (code === 'Backquote') flushedBackquote = true;
       key('up', code, mods, false);
     }
   }
@@ -223,8 +225,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const bit = modifierBits[code] || 0;
     const caps = flags & 16;
     if (action === 'up') {
-      if (!wireHeld.has(code)) return false;
-      wireHeld.delete(code);
+      if (!wireHeld.delete(code) && code !== 'Backquote') return false;
       const outMods = wireModMask() | caps;
       const ok = transmit({ type: 'key', action: 'up', code, modifiers: outMods, repeat: false });
       if (ok === false) {
@@ -478,6 +479,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   function hardwareKey(event) {
     const down = event.type === 'keydown';
+    if (down) flushedBackquote = false;
     const code = keyResolver.resolveEvent(event, (prev) => {
       if (held.delete(prev)) {
         const prevWire = physicalToWire.get(prev) || prev;
@@ -547,11 +549,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     event.preventDefault();
     let wireCode;
     if (down) {
+      if (code === 'Backquote') flushedBackquote = false;
       held.add(code);
       wireCode = mapWireCode(code);
       if (wireCode !== code) physicalToWire.set(code, wireCode);
     } else {
-      held.delete(code);
+      if (code === 'Backquote' && flushedBackquote) {
+        flushedBackquote = false;
+        return;
+      }
+      const wasHeld = held.delete(code);
       wireCode = physicalToWire.get(code) || code;
       physicalToWire.delete(code);
       if (metaChordKeys.size) {
@@ -562,6 +569,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         }
       }
       if (latched.delete(code)) onModifiersChange?.();
+      if (!wasHeld && isZenkakuHankaku(event.key)) key('down', wireCode, mods, false);
     }
     key(down ? 'down' : 'up', wireCode, mods, event.repeat);
   }
@@ -661,6 +669,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     keyResolver.clear();
     physicalToWire.clear();
     metaChordKeys.clear();
+    flushedBackquote = false;
     latched.clear();
     pendingModReleases.clear();
     if (hadLatched) onModifiersChange?.();

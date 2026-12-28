@@ -89,6 +89,10 @@ export function resolveSoftShortcut(value, mods) {
 
 const hangulDegradedKeys = new Set(['', 'HangulMode', 'Process', 'Unidentified', 'Alt', 'AltGraph']);
 const hangulDegradedKeyCodes = new Set([21, 18, 229]);
+export function isZenkakuHankaku(key) {
+  return key === 'Hankaku' || key === 'Zenkaku' || key === 'ZenkakuHankaku';
+}
+
 const imeKeyCodes = new Map([
   ['HangulMode', 'Lang1'],
   ['HanjaMode', 'Lang2'],
@@ -176,6 +180,7 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
     if (event.key === 'HangulMode') {
       return getHostPlatform?.() === 'macos' ? 'HangulMode' : 'Lang1';
     }
+    if ((!raw || raw === 'Lang5' || raw === 'ZenkakuHankaku') && isZenkakuHankaku(event.key)) return 'Backquote';
     if (raw) return raw;
     const ime = imeKeyCodes.get(event.key);
     if (ime) return ime;
@@ -185,6 +190,7 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
   function matchesResolvedEntry(raw, event, entry) {
     if (!entry) return false;
     if (raw) return true;
+    if (entry.code === 'Backquote' && isZenkakuHankaku(event.key)) return true;
     if (!hangulDegradedKeys.has(event.key || '')) return false;
     const kc = event.keyCode || 0;
     if (kc && kc !== entry.keyCode && !hangulDegradedKeyCodes.has(kc)) return false;
@@ -326,18 +332,15 @@ export function createKeyCodeResolver(held, { androidFallback = false, getHostPl
       if (fbKey && androidFallbackHeld.has(fbKey)) {
         code = androidFallbackHeld.get(fbKey);
         androidFallbackHeld.delete(fbKey);
-        if (entry?.code === code) resolvedCodes.delete(raw);
       }
     }
-    if (!code) {
-      if (matchesResolvedEntry(raw, event, entry)) {
-        code = entry.code;
-        resolvedCodes.delete(raw);
-      } else {
-        code = resolveStaticCode(raw, event);
-      }
-    }
+    if (!code) code = matchesResolvedEntry(raw, event, entry) ? entry.code : resolveStaticCode(raw, event);
     if (code) {
+      if (resolvedCodes.size) {
+        for (const [source, resolved] of resolvedCodes) {
+          if (resolved.code === code) resolvedCodes.delete(source);
+        }
+      }
       const fallback = matchHeldShiftFallback(code);
       if (fallback) {
         unresolvedShifts.delete(fallback);
