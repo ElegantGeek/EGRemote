@@ -112,11 +112,18 @@ Oder auf dem traditionellen Weg:
   <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
   <img src="../assets/stack-dark.svg" width="900" alt="TailRemote nativer Stack ohne Framework: ScreenCaptureKit, DXGI und Wayland/PipeWire, VideoToolbox, NVENC/AMF/QSV und VA-API Hardware-HEVC sowie eigenes TailRTC ohne Electron oder Qt" />
 </picture>
+<br /><br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/tailvision-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="../../docs/assets/tailvision-light.svg" />
+  <img src="../../docs/assets/tailvision-dark.svg" width="900" alt="TailVision passt die Qualität jedes Desktopbilds an Bildschirmänderungen, Rückmeldungen des Hardware-Encoders für HEVC oder H.264 und die TWCC-Bandbreitenschätzung von TailRTC an. Nach dem Scrollen schärft es Text nach." />
+</picture>
 </div>
 
 <br />
 
 - **Eigene reine C-WebRTC-Engine (`TailRTC`)** - Ersetzt Googles mehrere MB großes `libwebrtc` durch einen schlanken C11-Stack ([`tailrtc/`](../../tailrtc/README.md)) mit Hardware-HEVC/H.264-Video (`VideoToolbox`, NVENC, AMF, QuickSync, VA-API), Opus-Audio (Apple `AudioToolbox` auf macOS, integriertes `TailOpus` auf Windows & Linux), Überlastkontrolle und Datenkanälen. Verkleinert die signierte macOS `.dmg` auf **`0,51 MB`**.
+- **`TailVision`** - TailRemote regelt die Bildqualität in einem geschlossenen Regelkreis oberhalb des GPU-Encoders. Wie `TailRTC`, `TailHTTP` und `TailOpus` ist TailVision in reinem C11 geschrieben. Selbst bei schwacher Verbindung sorgt es mit weniger Bandbreite für schärferen Text und flüssigeres Scrollen. [So funktioniert TailVision](https://lewiso.com/writing/why-im-building-tailvision)
 - **Native Hosts ohne Frameworks** - Direkt gegen OS-APIs geschrieben: reines AppKit + `Network.framework` auf macOS, reines Win32/Direct2D + Winsock2 auf Windows (`0,53 MB` Installer) sowie eine native C11-Wayland-Hub-UI, PipeWire-Audio, Wayland-/Portal-Capture & -Eingabe, Zwischenablage, automatisches Display-Aufwecken & Ruhezustandssperre und Wake-on-LAN unter Linux ([linux/README.md](../../linux/README.md)). Kein WebView, kein FFmpeg, keine externen DLLs.
 - **Für Desktop und Touch gebaut** - Öffnet auf macOS und Windows rahmenlose Desktop-Fenster bzw. unter Linux die native Wayland-Hub-UI; auf Smartphones und Tablets bietet TailRemote einen flüssigen lokalen Cursor, schwebende Touch-Steuerung mit einhändigem Halten-und-Ziehen, OS-abhängige Modifikatortasten (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), die Stream-Modi **`Maxxing`** / **`Datensparmodus`** sowie 3-Zonen-Drag-and-Drop (**Downloads**, **Desktop**, **Zwischenablage**).
 - **Virtuelle Bildschirme & Fernentsperrung** - Native HiDPI-Retina-Bildschirme auf Headless-Macs, 1-Klick-Installation des Open-Source-VDD auf Windows mit SHA-256-Prüfung, native virtuelle Bildschirme unter Linux (Hyprland, Sway, GNOME und KDE Plasma 6) sowie ein winziger lokaler `SMAppService`-LaunchDaemon / Windows-Dienst für Sperrbildschirm (Ctrl+Alt+Del), UAC-Abfragen und Programme mit Administratorrechten wie den Task-Manager.

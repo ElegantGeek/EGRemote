@@ -112,11 +112,18 @@
   <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
   <img src="../assets/stack-dark.svg" width="900" alt="TailRemote 无框架原生软件架构：采用 ScreenCaptureKit、DXGI 与 Wayland/PipeWire 抓屏，VideoToolbox、NVENC/AMF/QSV 与 VA-API 硬件 HEVC 编码及自研 TailRTC，不依赖 Electron 或 Qt" />
 </picture>
+<br /><br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/tailvision-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="../../docs/assets/tailvision-light.svg" />
+  <img src="../../docs/assets/tailvision-dark.svg" width="900" alt="TailVision 根据桌面变化、HEVC 或 H.264 硬件编码器的反馈和 TailRTC 通过 TWCC 估算的可用带宽，逐帧调整画质，并在滚动停止后提升文字清晰度。" />
+</picture>
 </div>
 
 <br />
 
 - **自研纯 C WebRTC 引擎（`TailRTC`）**：以精巧的 C11 协议栈（[`tailrtc/`](../../tailrtc/README.md)）替代庞大的 Google `libwebrtc`，支持硬件 HEVC/H.264 视频（`VideoToolbox`、NVENC、AMF、QuickSync、VA-API）、Opus 音频（macOS 使用 Apple `AudioToolbox`，Windows 与 Linux 使用内置 `TailOpus`）、拥塞控制与数据通道，将签名后的 macOS `.dmg` 压到 **`0.51 MB`**。
+- **`TailVision`**：TailRemote 的闭环画质引擎位于 GPU 编码器上层，与 `TailRTC`、`TailHTTP` 和 `TailOpus` 一样用纯 C11 编写。即使在弱网下，也能用更少的带宽让文字更清晰、滚动更流畅。 [深入了解 TailVision 的工作原理](https://lewiso.com/writing/why-im-building-tailvision)
 - **零框架原生被控端**：直接基于操作系统原生 API 编写：macOS 为纯 AppKit + `Network.framework`，Windows 为纯 Win32/Direct2D + Winsock2（`0.53 MB` 安装器），Linux 为纯 C11 原生 Wayland Hub 界面、PipeWire 音频、Wayland/Portal 抓屏与输入、剪贴板、自动亮屏与防休眠以及网络唤醒（Wake-on-LAN，详见 [linux/README.md](../../linux/README.md)）。无 WebView、无 FFmpeg、无第三方运行时 DLL。
 - **为桌面与触控而生**：macOS 与 Windows 自动以无边框独立应用窗口打开，Linux 提供原生 Wayland Hub 界面；手机与平板端提供流畅本地光标、支持单手按住滑动拖拽的悬浮触控栏、随系统自适应的修饰键（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**拉满** / **省流** 串流模式以及三区拖拽文件传输（**下载**、**桌面**、**剪贴板**）。
 - **虚拟显示器与远程解锁**：无显示器 Mac 原生创建 HiDPI Retina 虚拟屏，Windows 一键安装开源虚拟显示器驱动（带 SHA-256 校验），Linux 原生支持虚拟显示器（Hyprland、Sway、GNOME 与 KDE Plasma 6），并通过仅监听本地的轻量后台服务（`SMAppService` / Windows 服务）支持锁屏（Ctrl+Alt+Del）、UAC 弹窗以及任务管理器等管理员权限窗口的远程控制。

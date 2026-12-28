@@ -128,6 +128,12 @@ Or, if you prefer the traditional way:
 </picture>
 <br /><br />
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tailvision-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/tailvision-light.svg" />
+  <img src="docs/assets/tailvision-dark.svg" width="900" alt="TailVision uses desktop changes, HEVC or H.264 hardware encoder feedback and TailRTC’s TWCC bandwidth estimate to adjust each frame’s quality and sharpen text after scrolling." />
+</picture>
+<br /><br />
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://tailremote.com/api/size-history.svg?theme=dark" />
   <source media="(prefers-color-scheme: light)" srcset="https://tailremote.com/api/size-history.svg?theme=light" />
   <img src="https://tailremote.com/api/size-history.svg?theme=dark" width="900" alt="TailRemote release binary size history chart: signed macOS .dmg, Windows setup.exe, and Linux packages tracked against the 500 KB ceiling across releases" />
@@ -137,6 +143,7 @@ Or, if you prefer the traditional way:
 <br />
 
 - **Custom pure-C WebRTC engine (`TailRTC`)** - Replaces Google's multi-megabyte `libwebrtc` with a small C11 stack ([`tailrtc/`](tailrtc/README.md)) supporting hardware HEVC/H.264 video (`VideoToolbox`, NVENC, AMF, QuickSync, VA-API), Opus audio (Apple `AudioToolbox` on macOS, in-tree `TailOpus` on Windows & Linux), congestion control, and data channels. Brings the signed macOS `.dmg` down to **`0.51 MB`**.
+- **`TailVision`** - TailRemote’s closed-loop image quality engine runs above the GPU encoder. Written in pure C11 alongside `TailRTC`, `TailHTTP`, and `TailOpus`, it keeps text sharper and scrolling smoother while using less bandwidth, even on weak connections. [How TailVision works](https://lewiso.com/writing/why-im-building-tailvision)
 - **Zero-framework native hosts** - Written directly against OS APIs: pure AppKit and `Network.framework` on macOS, pure Win32/Direct2D and Winsock2 on Windows (`0.53 MB` installer), and pure C11 Wayland Hub UI, PipeWire audio, Wayland/portal capture & input, clipboard, automatic display wake & sleep inhibit, and Wake-on-LAN on Linux ([linux/README.md](linux/README.md)). No WebView, no FFmpeg, and no bundled runtime DLLs.
 - **Built for desktop and touch** - Opens as a frameless desktop app window on macOS and Windows, or a native Wayland Hub UI on Linux; on phones and tablets, adds a smooth local cursor, floating touch controls with one-handed hold-and-slide drag, OS-aware modifier keys (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), **`Maxxing`** / **`Data Saver`** stream modes, and drag-and-drop file transfer (**Downloads**, **Desktop**, **Clipboard**).
 - **Virtual displays & remote unlock** - Creates native HiDPI virtual displays on headless Macs, offers a 1-click signed virtual display driver on Windows, supports native virtual displays on Linux (Hyprland, Sway, GNOME, and KDE Plasma 6), and includes an optional local background helper so you can unlock the Lock Screen (Ctrl+Alt+Del), answer UAC prompts, and control elevated apps like Task Manager remotely.

@@ -112,11 +112,18 @@ Ou, se preferir o modo tradicional:
   <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
   <img src="../assets/stack-dark.svg" width="900" alt="Stack nativo sem frameworks do TailRemote: captura via ScreenCaptureKit, DXGI e Wayland/PipeWire; codificação HEVC por hardware com VideoToolbox, NVENC/AMF/QSV e VA-API; e TailRTC próprio sem Electron ou Qt" />
 </picture>
+<br /><br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/tailvision-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="../../docs/assets/tailvision-light.svg" />
+  <img src="../../docs/assets/tailvision-dark.svg" width="900" alt="O TailVision ajusta a qualidade de cada quadro com base nas mudanças na área de trabalho, nos dados do codificador de hardware HEVC ou H.264 e na largura de banda estimada pelo TailRTC via TWCC. Quando a rolagem para, o texto ganha nitidez." />
+</picture>
 </div>
 
 <br />
 
 - **Motor WebRTC próprio em C puro (`TailRTC`)** - Substitui o pesado `libwebrtc` do Google por uma stack C11 enxuta ([`tailrtc/`](../../tailrtc/README.md)) com vídeo HEVC/H.264 por hardware (`VideoToolbox`, NVENC, AMF, QuickSync, VA-API), áudio Opus (`AudioToolbox` da Apple no macOS, `TailOpus` integrado no Windows e Linux), controle de congestionamento e canais de dados. Reduz o `.dmg` assinado do macOS para **`0,51 MB`**.
+- **`TailVision`** - O motor do TailRemote controla a qualidade da imagem em malha fechada antes da codificação pela GPU. Escrito em C11 puro como `TailRTC`, `TailHTTP` e `TailOpus`, deixa o texto mais nítido e a rolagem mais fluida com menos consumo de banda, mesmo em conexões instáveis. [Como o TailVision funciona](https://lewiso.com/writing/why-im-building-tailvision)
 - **Hosts nativos sem frameworks** - Escritos diretamente sobre APIs do sistema: AppKit puro e `Network.framework` no macOS, Win32/Direct2D puro e Winsock2 no Windows (instalador de `0,53 MB`), e no Linux interface Hub nativa em Wayland em C11 puro, áudio PipeWire, captura e entrada Wayland/portal, área de transferência, despertar automático de tela com inibição de suspensão e Wake-on-LAN ([linux/README.md](../../linux/README.md)). Sem WebView, FFmpeg nem DLLs externas.
 - **Feito para desktop e toque** - Abre janelas independentes sem bordas no macOS e Windows, ou a interface Hub nativa do Wayland no Linux; em celulares e tablets oferece cursor local fluido, controles táteis flutuantes com arraste com uma mão, modificadores por sistema (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), modos de transmissão **`Maxxing`** / **`Economia de dados`** e arrastar e soltar em 3 zonas (**Downloads**, **Área de Trabalho**, **Área de Transferência**).
 - **Telas virtuais e desbloqueio remoto** - Telas virtuais Retina HiDPI nativas em Macs headless, driver VDD open source em 1 clique com verificação SHA-256 no Windows, telas virtuais nativas no Linux (Hyprland, Sway, GNOME e KDE Plasma 6) e um serviço local minúsculo `SMAppService` LaunchDaemon / Windows Service para tela de bloqueio (Ctrl+Alt+Del), prompts UAC e aplicativos elevados como o Gerenciador de Tarefas.

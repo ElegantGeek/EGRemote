@@ -112,11 +112,18 @@ https://tailremote.com/SKILL.md を読んで、このマシンに TailRemote を
   <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
   <img src="../assets/stack-dark.svg" width="900" alt="TailRemote ゼロフレームワーク・ネイティブ構成：ScreenCaptureKit・DXGI・Wayland/PipeWire キャプチャ、VideoToolbox・NVENC/AMF/QSV・VA-API ハードウェア HEVC、独自 TailRTC を採用（Electron / Qt 不使用）" />
 </picture>
+<br /><br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/tailvision-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="../../docs/assets/tailvision-light.svg" />
+  <img src="../../docs/assets/tailvision-dark.svg" width="900" alt="TailVision はデスクトップの変化、HEVC または H.264 ハードウェアエンコーダーの出力結果、TailRTC が TWCC で推定した帯域幅を基にフレームごとの画質を調整し、スクロール停止後に文字を鮮明にします。" />
+</picture>
 </div>
 
 <br />
 
 - **C 言語製の独自 WebRTC エンジン（`TailRTC`）** - 巨大な Google `libwebrtc` を小型の C11 スタック（[`tailrtc/`](../../tailrtc/README.md)）で置き換え、ハードウェア HEVC/H.264（`VideoToolbox`、NVENC、AMF、QuickSync、VA-API）、Opus 音声（macOS は Apple `AudioToolbox`、Windows・Linux は内蔵 `TailOpus`）、輻輳制御、データチャネルをサポート。署名済み macOS `.dmg` を **`0.51 MB`** に抑えます。
+- **`TailVision`** - GPU エンコーダーの上位で動作する TailRemote の閉ループ画質制御エンジンです。`TailRTC`、`TailHTTP`、`TailOpus` と同じく純粋な C11 で実装し、回線が不安定でも少ない帯域で文字をより鮮明に、スクロールをより滑らかにします。 [TailVision の仕組み](https://lewiso.com/writing/why-im-building-tailvision)
 - **フレームワーク非依存のネイティブホスト** - OS API に直接記述：macOS は AppKit + `Network.framework` のみ、Windows は Win32/Direct2D + Winsock2 のみ（`0.53 MB` インストーラ）、Linux は C11 製のネイティブ Wayland Hub UI、PipeWire 音声、Wayland/ポータルによるキャプチャ＆入力、クリップボード、自動ディスプレイ復帰＆スリープ抑止、Wake-on-LAN を実装（[linux/README.md](../../linux/README.md)）。WebView・FFmpeg・外部 DLL は一切不要です。
 - **デスクトップとタッチの両方に最適化** - macOS・Windows ではフレームレスな独立アプリウィンドウ、Linux ではネイティブ Wayland Hub UI で動作。スマートフォン・タブレットでは滑らかなローカルカーソル、片手で長押し＆スライドしてドラッグできるフローティング操作、OS 連動修飾キー（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**`Maxxing`** / **`Data Saver`** ストリームモード、3 ゾーンのドラッグ＆ドロップ転送（**ダウンロード**、**デスクトップ**、**クリップボード**）を提供します。
 - **仮想ディスプレイとリモートロック解除** - ヘッドレス Mac でネイティブ HiDPI Retina 仮想ディスプレイを生成し、Windows では SHA-256 検証付きでオープンソース VDD を 1 クリック導入、Linux ではネイティブ仮想ディスプレイ（Hyprland、Sway、GNOME、KDE Plasma 6）に対応。ロック画面（Ctrl+Alt+Del）・UAC プロンプト・タスクマネージャーなどの管理者権限アプリの操作はローカル専用の極小 `SMAppService` LaunchDaemon / Windows サービスで安全に処理します。
