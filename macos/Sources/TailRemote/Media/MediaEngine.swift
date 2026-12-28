@@ -5,6 +5,7 @@ import Foundation
 struct MediaTransportOfferOptions {
     var sdp: String
     var fps: Int
+    var dataSaver: Bool = false
     var maxBitrateMbps: Int? = nil
     var codec: String? = nil
     var preferredCodec: String? = nil
@@ -29,6 +30,7 @@ struct MediaTransportSessionSnapshot {
     let height: Int?
     let framesEncoded: Int?
     let fps: Double?
+    var dataSaver: Bool?
 }
 
 @MainActor
@@ -164,6 +166,7 @@ final class MediaEngine {
                 "connectionState": snap.connectionState,
                 "iceState": snap.iceState
             ]
+            if let saver = snap.dataSaver { summary["dataSaver"] = saver }
             if let encoder = snap.encoder { summary["encoder"] = encoder }
             if let width = snap.width { summary["width"] = width }
             if let height = snap.height { summary["height"] = height }
@@ -217,7 +220,8 @@ final class MediaEngine {
         return .forbidden
     }
 
-    func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
+    func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, dataSaver: Bool = false,
+                maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
                 preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
         let id = UUID().uuidString
         let transport = try backend.makeSession()
@@ -264,6 +268,7 @@ final class MediaEngine {
             let options = MediaTransportOfferOptions(
                 sdp: sdp,
                 fps: fps,
+                dataSaver: dataSaver,
                 maxBitrateMbps: maxBitrateMbps,
                 codec: codec,
                 preferredCodec: preferredCodec,
@@ -288,13 +293,13 @@ final class MediaEngine {
         }
     }
 
-    func updateStream(sessionID: String, maxBitrateMbps: Int?, updateBitrate: Bool, fps: Int?, showCursor: Bool? = nil,
+    func updateStream(sessionID: String, dataSaver: Bool? = nil, maxBitrateMbps: Int?, updateBitrate: Bool, fps: Int?, showCursor: Bool? = nil,
                       updateMaxSize: Bool = false, maxSize: (width: Int, height: Int)? = nil) async throws -> Bool {
         guard let session = sessions[sessionID] else { return false }
         if fps != nil || showCursor != nil || updateMaxSize {
             return try await session.serializedSwitch { [weak self] in
                 guard let self, self.sessions[sessionID] === session else { return false }
-                guard session.transport.updateStream(maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
+                guard session.transport.updateStream(dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
                     return false
                 }
                 try await session.waitUntilPrepared()
@@ -303,10 +308,11 @@ final class MediaEngine {
                 return true
             }
         }
-        return session.transport.updateStream(maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps)
+        return session.transport.updateStream(dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps)
     }
 
-    func switchDisplay(sessionID: String, displayID: CGDirectDisplayID, maxBitrateMbps: Int?, updateBitrate: Bool,
+    func switchDisplay(sessionID: String, displayID: CGDirectDisplayID, dataSaver: Bool? = nil,
+                       maxBitrateMbps: Int?, updateBitrate: Bool,
                        fps: Int?, showCursor: Bool? = nil) async throws -> Bool {
         guard let session = sessions[sessionID] else { return false }
         return try await session.serializedSwitch { [weak self] in
@@ -319,7 +325,7 @@ final class MediaEngine {
                 try await session.capture.switchDisplay(to: displayID, fps: fps, showCursor: showCursor)
             }
             guard self.sessions[sessionID] === session else { return false }
-            guard session.transport.updateStream(maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
+            guard session.transport.updateStream(dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
                 return false
             }
             session.setDisplay(displayID)

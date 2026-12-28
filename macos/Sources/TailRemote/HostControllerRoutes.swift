@@ -77,6 +77,7 @@ extension HostController {
             "direct": directStatusPayload(includeToken: req.local),
             "lan": localLANs.map(\.dictionary)
         ]
+        if TailRTCSession.tailVisionEnabled { status["supportsQualityMode"] = true }
         if let deviceId = Self.localDeviceID {
             status["deviceId"] = deviceId
         }
@@ -148,6 +149,7 @@ extension HostController {
         let display: CGDirectDisplayID
         let fps: Int
         let audio: Bool
+        let dataSaver: Bool
         let maxBitrateMbps: Int?
         let showCursor: Bool
         let codec: String?
@@ -197,6 +199,7 @@ extension HostController {
         let clientID: String? = rawClientID.flatMap { $0.isEmpty ? nil : String($0.prefix(64)) }
         return ParsedOffer(
             sdp: sdp, display: display, fps: fps, audio: audio,
+            dataSaver: TailRTCSession.tailVisionEnabled ? try JSONObject.optBool(o, "dataSaver") ?? false : false,
             maxBitrateMbps: maxBitrateMbps, showCursor: showCursor,
             codec: codec, preferredCodec: preferredCodec, hdr: hdr, hevcLevel: hevcLevel,
             maxCaptureSize: maxCaptureSize, trace: trace, switchDirection: switchDirection,
@@ -238,7 +241,7 @@ extension HostController {
             }
             let result = try await media.answer(
                 sdp: parsed.sdp, displayID: parsed.display, fps: parsed.fps,
-                maxBitrateMbps: parsed.maxBitrateMbps, showCursor: parsed.showCursor,
+                dataSaver: parsed.dataSaver, maxBitrateMbps: parsed.maxBitrateMbps, showCursor: parsed.showCursor,
                 codec: parsed.codec, preferredCodec: parsed.preferredCodec, hdr: parsed.hdr, hevcLevel: parsed.hevcLevel,
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
@@ -282,6 +285,7 @@ extension HostController {
             } else {
                 targetDisplay = nil
             }
+            let dataSaver = TailRTCSession.tailVisionEnabled ? try JSONObject.optBool(body, "dataSaver") : nil
             let maxBitrateMbps = try JSONObject.optInt(body, "maxBitrateMbps")
             let updateBitrate = try JSONObject.optBool(body, "updateBitrate") == true
             let fps = try JSONObject.optInt(body, "fps")
@@ -300,12 +304,12 @@ extension HostController {
             if let targetDisplay {
                 ok = try await media.switchDisplay(
                     sessionID: sessionID, displayID: targetDisplay,
-                    maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate,
+                    dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate,
                     fps: fps, showCursor: showCursor
                 )
             } else {
                 ok = try await media.updateStream(
-                    sessionID: sessionID, maxBitrateMbps: maxBitrateMbps,
+                    sessionID: sessionID, dataSaver: dataSaver, maxBitrateMbps: maxBitrateMbps,
                     updateBitrate: updateBitrate, fps: fps, showCursor: showCursor,
                     updateMaxSize: updateMaxSize, maxSize: maxWidth > 0 ? (maxWidth, maxHeight) : nil
                 )

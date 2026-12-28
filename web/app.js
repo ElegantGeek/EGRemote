@@ -114,7 +114,7 @@ function startViewer() {
     const dataSaver = Boolean(p?.dataSaver);
     return {
       fps: dataSaver ? 30 : Math.min(hostRefreshTier(), viewerHz),
-      maxBitrateMbps: dataSaver ? 3 : null,
+      ...(host?.supportsQualityMode ? { dataSaver } : { updateBitrate: true, maxBitrateMbps: dataSaver ? 3 : null }),
     };
   }
 
@@ -145,9 +145,7 @@ function startViewer() {
         sentFps = latest.fps;
         cur.pendingFps = sentFps;
         await api('/api/sessions/' + encodeURIComponent(cur.id) + '/stream', 'POST', {
-          fps: sentFps,
-          updateBitrate: true,
-          maxBitrateMbps: latest.maxBitrateMbps,
+          ...latest,
         });
         if (getCurrent() === cur && prefs && streamMode(prefs).fps === sentFps) cur.fps = sentFps;
       } catch {} finally {
@@ -514,9 +512,7 @@ function startViewer() {
           const mode = streamMode(prefs);
           const switchReq = api('/api/sessions/' + encodeURIComponent(prevSession.id) + '/display', 'POST', {
             displayId: display.id,
-            fps: mode.fps,
-            maxBitrateMbps: mode.maxBitrateMbps,
-            updateBitrate: true,
+            ...mode,
             showCursor: touchViewer && prefs.touch === 'touch',
           });
           prevSession.switching = switchReq.catch(() => {});

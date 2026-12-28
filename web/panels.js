@@ -485,9 +485,7 @@ export function installPanels({
     if (hdrChanged()) return connect();
     const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
     updateLiveStream({
-      fps: mode.fps,
-      updateBitrate: true,
-      maxBitrateMbps: mode.maxBitrateMbps,
+      ...mode,
       updateMaxSize: true,
       maxWidth: nextMaxSize?.maxWidth ?? 0,
       maxHeight: nextMaxSize?.maxHeight ?? 0,

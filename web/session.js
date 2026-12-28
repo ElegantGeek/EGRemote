@@ -602,7 +602,8 @@ export function initSession({
         showCursor: false,
         clientId: getClientId(),
       };
-      if (prefs.dataSaver) request.maxBitrateMbps = 3;
+      if (host.supportsQualityMode) request.dataSaver = Boolean(prefs.dataSaver);
+      else if (prefs.dataSaver) request.maxBitrateMbps = 3;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (offerMeta.hdr && !prefs.dataSaver) {
         request.hdr = true;

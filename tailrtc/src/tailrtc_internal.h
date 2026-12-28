@@ -559,6 +559,7 @@ struct tailrtc_s {
     _Atomic uint32_t desired_min_bps;
     _Atomic uint32_t desired_max_bps;
     _Atomic int limits_dirty;
+    _Atomic int pace_video_bursts;
 
 #if defined(_WIN32)
     HANDLE io_thread;
