@@ -164,7 +164,6 @@ bool Encoder::waitPending(unsigned timeoutMs, std::string* err) {
         return false;
     }
     if (!done) {
-        st_->timedOut = true;
         if (err) *err = "Timed out waiting for pending encoder output";
         return false;
     }
@@ -180,7 +179,7 @@ bool Encoder::drain(unsigned timeoutMs, std::string* err) {
         }
         {
             std::lock_guard lk(st_->mftMutex);
-            st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+            st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, inStreamId_);
             st_->mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
         }
         std::unique_lock lk(st_->stateMutex);
@@ -192,7 +191,6 @@ bool Encoder::drain(unsigned timeoutMs, std::string* err) {
             return false;
         }
         if (!done && st_->pendingOutputs > 0) {
-            st_->timedOut = true;
             if (err) *err = "Timed out draining encoder";
             return false;
         }
@@ -200,7 +198,7 @@ bool Encoder::drain(unsigned timeoutMs, std::string* err) {
     }
     {
         std::lock_guard lk(st_->mftMutex);
-        st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+        st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, inStreamId_);
         st_->mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
     }
     for (;;) {
@@ -675,7 +673,6 @@ bool Encoder::submitSample(IMFSample* sample, int64_t pts, bool key,
                 return false;
             }
             if (!ready || st_->inputCredits <= 0) {
-                st_->timedOut = true;
                 if (err) *err = "Timed out waiting for async encoder input";
                 return false;
             }

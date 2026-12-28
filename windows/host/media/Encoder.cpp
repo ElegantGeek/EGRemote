@@ -84,15 +84,12 @@ std::vector<std::string> encoders(UINT /*vendor*/, VideoCodec codec) {
     return {codec == VideoCodec::H265 ? "hevc_mf" : "h264_mf"};
 }
 
-void Encoder::AsyncState::shutdownMftLocked(bool sentEndOfStream) {
+void Encoder::AsyncState::shutdownMftLocked() {
     if (mftShutDown) return;
     mftShutDown = true;
     if (mft) {
-        if (!sentEndOfStream) {
-            mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-        }
-        mft->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
-        mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+        if (streaming && !drainComplete) mft->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+        if (streaming) mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
         if (dxgiManager) {
             mft->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, 0);
         }
@@ -108,7 +105,7 @@ void Encoder::AsyncState::shutdownMftLocked(bool sentEndOfStream) {
 Encoder::AsyncState::~AsyncState() {
     if (!mftShutDown) {
         std::lock_guard lk(mftMutex);
-        shutdownMftLocked(false);
+        shutdownMftLocked();
     }
     outBuffer.Reset();
     outSample.Reset();
@@ -128,44 +125,21 @@ Encoder::~Encoder() {
             std::lock_guard lk(st_->callbackMutex);
             st_->packetCallback = {};
         }
-        bool shouldDrain = false;
-        if (async_ && st_->mft && eventCallback_) {
-            std::lock_guard lk(st_->stateMutex);
-            shouldDrain = (st_->pendingOutputs > 0 && !st_->hasAsyncError && !st_->timedOut);
-            if (shouldDrain) st_->drainComplete = false;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        std::unique_lock lk(st_->stateMutex);
+        if (async_ && st_->streaming && !st_->drainComplete) {
+            st_->stateCv.wait_until(lk, deadline, [&] { return !st_->pendingOutputs || st_->hasAsyncError; });
         }
-        bool sentEndOfStream = false;
-        if (shouldDrain) {
-            {
-                std::unique_lock mlk(st_->mftMutex, std::chrono::milliseconds(150));
-                if (mlk.owns_lock()) {
-                    st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-                    st_->mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
-                    sentEndOfStream = true;
-                }
-            }
-            if (sentEndOfStream) {
-                std::unique_lock lk(st_->stateMutex);
-                st_->stateCv.wait_for(lk, std::chrono::milliseconds(150), [&] {
-                    return st_->pendingOutputs == 0 || st_->drainComplete || st_->hasAsyncError;
-                });
-            }
-        }
-        {
-            std::lock_guard lk(st_->stateMutex);
-            st_->stopping.store(true, std::memory_order_release);
-        }
+        st_->stopping.store(true, std::memory_order_release);
         st_->stateCv.notify_all();
-        {
-            std::unique_lock lk(st_->stateMutex);
-            st_->stateCv.wait_for(lk, std::chrono::milliseconds(150), [&] {
-                return st_->activeInvokes == 0;
-            });
-        }
-        {
+        const bool idle = st_->stateCv.wait_until(lk, deadline, [&] {
+            return st_->activeInvokes == 0;
+        });
+        lk.unlock();
+        if (idle) {
             std::unique_lock mlk(st_->mftMutex, std::try_to_lock);
             if (mlk.owns_lock()) {
-                st_->shutdownMftLocked(sentEndOfStream);
+                st_->shutdownMftLocked();
             }
         }
     }
@@ -215,7 +189,6 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     st_->consecutiveStreamChanges = 0;
     st_->drainComplete = false;
     st_->hasAsyncError = false;
-    st_->timedOut = false;
     st_->mftShutDown = false;
     st_->asyncErrorMsg.clear();
     st_->shutdown.Reset();
@@ -463,6 +436,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     st_->outBufferSize = std::max<DWORD>(streamInfo.cbSize, 1024 * 1024);
 
     if (!requireHr(st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0), "Begin streaming", err)) return false;
+    st_->streaming = true;
     if (!requireHr(st_->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0), "Start of stream", err)) return false;
     if (async_ && !startAsyncEvents(err)) return false;
     return true;

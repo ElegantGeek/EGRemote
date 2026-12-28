@@ -292,9 +292,16 @@ VideoPipeline::VideoPipeline(Display display,
                                 break;
                             }
                         }
-                        const int fps = std::max(1, stats->captureFps.load(std::memory_order_relaxed));
-                        const auto desiredSize = targetSizeFor(currentDisplay, fps);
-                        if (desiredSize.width != desktop->width() || desiredSize.height != desktop->height()) {
+                        const int requestedFps = std::max(1, stats->captureFps.load(std::memory_order_relaxed));
+                        const auto desiredSize = targetSizeFor(currentDisplay, requestedFps);
+                        const bool resize = desiredSize.width != desktop->width() || desiredSize.height != desktop->height();
+                        const bool rateChange = requestedFps > openedFps || requestedFps * 2 < openedFps;
+                        const bool local = encoder && (resize || rateChange) && !encoderForCpuInput &&
+                                           !desktop->isHdrOutput() && implementation == "hevc_mf";
+                        const bool reuse = local && encoderPackets.load(std::memory_order_relaxed) != 0;
+                        const bool firstPending = local && !reuse && encoderWatchdog.hasFirstSubmit;
+                        const int fps = firstPending ? std::min(openedFps, requestedFps) : requestedFps;
+                        if (resize && !firstPending) {
                             encoder.reset();
                             encoderPackets.store(0, std::memory_order_release);
                             encoderWatchdog.reset(false);
@@ -378,7 +385,7 @@ VideoPipeline::VideoPipeline(Display display,
                         if (valid && (changed || kfPending || now - lastSent >= stillInterval())) {
                             const int rate = std::max(300000, targetBitrate_.load(std::memory_order_relaxed));
                             bool key = stats->forceKeyFrame.exchange(false, std::memory_order_acq_rel);
-                            if (encoder && (fps > openedFps || fps * 2 < openedFps || encoderForCpuInput != desktop->isSoftwareCapture())) {
+                            if (encoder && ((rateChange && !firstPending) || encoderForCpuInput != desktop->isSoftwareCapture())) {
                                 encoder.reset();
                                 encoderPackets.store(0, std::memory_order_release);
                                 encoderWatchdog.reset(false);
@@ -389,7 +396,8 @@ VideoPipeline::VideoPipeline(Display display,
                             if (!encoder) {
                                 encoder = desktop->texture()
                                     ? selectEncoder(desktop->texture(), currentDisplay.vendor, codec,
-                                                    fps, rate, implementation, failed, &encErr, h264Profile, desktop->isHdrOutput())
+                                                    fps, rate, implementation, failed, &encErr, h264Profile, desktop->isHdrOutput(),
+                                                    reuse)
                                     : selectNv12Encoder(desktop->width(), desktop->height(), codec,
                                                         fps, rate, implementation, failed, &encErr, h264Profile);
                                 if (!encoder && desktop->isHdrOutput()) {

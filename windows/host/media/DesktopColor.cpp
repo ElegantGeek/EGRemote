@@ -208,6 +208,17 @@ bool compileHlsl(const char* entry, const char* target, ComPtr<ID3DBlob>& blob) 
 }
 } // namespace
 
+bool Desktop::createOutputViews() {
+    D3D11_RENDER_TARGET_VIEW_DESC view{};
+    view.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    view.Format = hdrOutput_ ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R8_UNORM;
+    if (FAILED(device_->CreateRenderTargetView(surface_.Get(), &view, &yRtv_))) return false;
+    view.Format = hdrOutput_ ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R8G8_UNORM;
+    if (FAILED(device_->CreateRenderTargetView(surface_.Get(), &view, &uvRtv_))) return false;
+    colorConvertMode_ = hdrOutput_ ? "hlsl_bt2020_pq" : "hlsl_bt709";
+    return true;
+}
+
 bool Desktop::initNv12Shader() {
     auto resetNv12Only = [&]() {
         yRtv_.Reset();
@@ -252,18 +263,7 @@ bool Desktop::initNv12Shader() {
         return false;
     }
 
-    D3D11_RENDER_TARGET_VIEW_DESC yDesc{};
-    yDesc.Format = hdrOutput_ ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R8_UNORM;
-    yDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-    if (FAILED(device_->CreateRenderTargetView(surface_.Get(), &yDesc, &yRtv_))) {
-        resetNv12Only();
-        return false;
-    }
-
-    D3D11_RENDER_TARGET_VIEW_DESC uvDesc{};
-    uvDesc.Format = hdrOutput_ ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R8G8_UNORM;
-    uvDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-    if (FAILED(device_->CreateRenderTargetView(surface_.Get(), &uvDesc, &uvRtv_))) {
+    if (!createOutputViews()) {
         resetNv12Only();
         return false;
     }
@@ -288,7 +288,6 @@ bool Desktop::initNv12Shader() {
         resetNv12Only();
         return false;
     }
-    colorConvertMode_ = hdrOutput_ ? "hlsl_bt2020_pq" : "hlsl_bt709";
     return true;
 }
 
