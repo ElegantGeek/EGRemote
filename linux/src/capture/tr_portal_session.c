@@ -129,6 +129,7 @@ typedef struct {
     tr_portal_stream_t *streams;
     size_t stream_count;
     bool clipboard_enabled;
+    bool video_only;
 } portal_resp_t;
 
 static int on_portal_response(sd_bus_message *m, void *userdata, sd_bus_error *ret_err) {
@@ -154,6 +155,9 @@ static int on_portal_response(sd_bus_message *m, void *userdata, sd_bus_error *r
                 sd_bus_read_variant_str(m, resp->session_handle, sizeof(resp->session_handle));
             } else if (strcmp(key, "restore_token") == 0) {
                 sd_bus_read_variant_str(m, resp->restore_token, sizeof(resp->restore_token));
+            } else if (strcmp(key, "devices") == 0) {
+                uint32_t devices;
+                resp->video_only = sd_bus_message_read(m, "v", "u", &devices) > 0 && devices == 0;
             } else if (strcmp(key, "clipboard_enabled") == 0) {
                 int enabled = 0;
                 if (sd_bus_message_enter_container(m, 'v', "b") > 0) {
@@ -480,15 +484,15 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
                                           &token_has_clipboard_meta);
     uint32_t source_types = virtual_display ? TR_PORTAL_SRC_VIRTUAL : TR_PORTAL_SRC_MONITOR;
     char session_handle[256] = {0};
-    portal_resp_t start_resp;
-    memset(&start_resp, 0, sizeof(start_resp));
+    portal_resp_t start_resp = {0};
 
     bool ok = false;
     bool clipboard_requested = false;
     bool upgraded_legacy_token = false;
     tr_portal_clip_early_t early = { .session_handle = session_handle };
     sd_bus_slot *early_slot = NULL;
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    for (int attempt = 0; ; ++attempt) {
+        bool stale = false;
         bool rejected = false;
         bool submitted_token = false;
         session_handle[0] = '\0';
@@ -509,8 +513,13 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
                     ? tr_portal_clipboard_watch_early(bus, &early)
                     : NULL;
                 if (portal_step_start(bus, session_handle, &start_resp, startup)) {
-                    ok = true;
-                    break;
+                    stale = submitted_token && start_resp.video_only;
+                    if (!stale) {
+                        ok = true;
+                        break;
+                    }
+                    free(start_resp.streams);
+                    start_resp = (portal_resp_t){0};
                 }
                 if (early_slot) {
                     sd_bus_slot_unref(early_slot);
@@ -522,18 +531,20 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
                                      TR_PORTAL_IFACE_SESS, "Close", NULL, NULL, "");
         }
         const atomic_bool *cancel = startup ? startup->cancel : NULL;
-        if (attempt || (cancel && atomic_load(cancel))) break;
+        if (!stale && (attempt || (cancel && atomic_load(cancel)))) break;
         if (rejected && tr_portal_wake_gnome(bus, cancel)) {
             usleep(200000);
             if (startup) startup->error[0] = '\0';
             continue;
         }
-        if (!session_handle[0] || !submitted_token || (cancel && atomic_load(cancel))) break;
+        if (!submitted_token) break;
         if (virtual_display) {
             tr_portal_virtual_token_clear();
         } else {
             tr_portal_token_clear();
         }
+        if (cancel && atomic_load(cancel)) break;
+        saved_token[0] = '\0';
         has_token = false;
         token_has_clipboard_meta = false;
     }
@@ -544,7 +555,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         return NULL;
     }
 
-    if (start_resp.restore_token[0]) {
+    if (!start_resp.video_only && start_resp.restore_token[0]) {
         (void)portal_token_save_ex(virtual_display, start_resp.restore_token, clipboard_requested);
     } else if (upgraded_legacy_token) {
         if (virtual_display) tr_portal_virtual_token_clear();
