@@ -420,13 +420,6 @@ export function installSoftKeyboard({
       ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
       : null;
 
-  function splitGraphemes(text) {
-    if (!graphemeSegmenter) return Array.from(text);
-    const out = [];
-    for (const part of graphemeSegmenter.segment(text)) out.push(part.segment);
-    return out;
-  }
-
   function fieldText() {
     const val = softKeyboard.value;
     return val.startsWith(spacer) ? val.slice(1) : val;
@@ -434,15 +427,38 @@ export function installSoftKeyboard({
 
   function diffText(prev, next) {
     if (prev === next) return { deletes: 0, added: '' };
-    const prevUnits = splitGraphemes(prev);
-    const nextUnits = splitGraphemes(next);
-    let prefix = 0;
-    const limit = Math.min(prevUnits.length, nextUnits.length);
-    while (prefix < limit && prevUnits[prefix] === nextUnits[prefix]) prefix++;
-    return {
-      deletes: prevUnits.length - prefix,
-      added: nextUnits.slice(prefix).join(''),
-    };
+    if (graphemeSegmenter) {
+      const prevIt = graphemeSegmenter.segment(prev)[Symbol.iterator]();
+      const nextIt = graphemeSegmenter.segment(next)[Symbol.iterator]();
+      let p = prevIt.next();
+      let n = nextIt.next();
+      while (!p.done && !n.done && p.value.segment === n.value.segment) {
+        p = prevIt.next();
+        n = nextIt.next();
+      }
+      let deletes = 0;
+      while (!p.done) {
+        deletes++;
+        p = prevIt.next();
+      }
+      return { deletes, added: n.done ? '' : next.slice(n.value.index) };
+    }
+    const prevIt = prev[Symbol.iterator]();
+    const nextIt = next[Symbol.iterator]();
+    let p = prevIt.next();
+    let n = nextIt.next();
+    let nextOffset = 0;
+    while (!p.done && !n.done && p.value === n.value) {
+      nextOffset += n.value.length;
+      p = prevIt.next();
+      n = nextIt.next();
+    }
+    let deletes = 0;
+    while (!p.done) {
+      deletes++;
+      p = prevIt.next();
+    }
+    return { deletes, added: n.done ? '' : next.slice(nextOffset) };
   }
 
   function sendTextChunks(text) {

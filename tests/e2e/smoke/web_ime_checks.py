@@ -266,8 +266,24 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 {
                     "source": """(() => {
                       const orig = RTCPeerConnection.prototype.createDataChannel;
+                      const origFetch = window.fetch.bind(window);
                       RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => {});
                       window.__androidFrames = [];
+                      window.__androidClipboardPosts = [];
+                      window.__androidClipboardText = 'clip-paste';
+                      Object.defineProperty(navigator, 'clipboard', {
+                        configurable: true,
+                        value: {
+                          readText: async () => window.__androidClipboardText,
+                          writeText: async (text) => { window.__androidClipboardText = text; },
+                        },
+                      });
+                      window.fetch = async (path, options) => {
+                        if (path === '/api/clipboard' && options?.method === 'POST') {
+                          window.__androidClipboardPosts.push(JSON.parse(options.body));
+                        }
+                        return origFetch(path, options);
+                      };
                       const dec = new TextDecoder();
                       RTCPeerConnection.prototype.createDataChannel = function(label, options) {
                         if (label !== 'input') return orig.call(this, label, options);
@@ -412,7 +428,39 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             ]
             if ctrl_frames != expected_ctrl:
                 raise RuntimeError(f"Active composition + Ctrl failed to flush pending text cleanly before Ctrl+A: expected={expected_ctrl!r} actual={ctrl_frames!r}")
-            # Composing single-char shortcuts with latched Meta, Ctrl+Alt, and digits (#400)
+            # Composing single-char shortcuts with latched Meta, Ctrl+Alt, and digits
+            cdp.evaluate(
+                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-paste'; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                android_sid,
+            )
+            cdp.call("Input.imeSetComposition", {"text": "v", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
+            cdp.evaluate(
+                """(async () => {
+                  const field = document.getElementById('softKeyboard');
+                  field.value = '\\u200bv';
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'v', bubbles: true}));
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'v', bubbles: true}));
+                })()""",
+                android_sid,
+            )
+            wait_until(
+                lambda: len(cdp.evaluate("window.__androidFrames", android_sid) or []) >= 4,
+                "Timed out waiting for Meta + composing v paste shortcut frames",
+            )
+            meta_paste_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
+            meta_paste_posts = cdp.evaluate("window.__androidClipboardPosts.slice()", android_sid)
+            meta_paste_pressed = cdp.evaluate(
+                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
+                android_sid,
+            )
+            expected_meta_paste = [
+                {"op": 5, "mods": 8, "code": "MetaLeft"},
+                {"op": 5, "mods": 8, "code": "KeyV"},
+                {"op": 6, "mods": 8, "code": "KeyV"},
+                {"op": 6, "mods": 0, "code": "MetaLeft"},
+            ]
+            if meta_paste_frames != expected_meta_paste or meta_paste_posts != [{"text": "clip-paste"}] or meta_paste_pressed != "false":
+                raise RuntimeError(f"Meta + composing v failed: pressed={meta_paste_pressed!r} posts={meta_paste_posts!r} expected={expected_meta_paste!r} actual={meta_paste_frames!r}")
             cdp.evaluate(
                 "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
                 android_sid,
@@ -442,6 +490,48 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             ]
             if meta_comp_frames != expected_meta_comp or meta_pressed != "false":
                 raise RuntimeError(f"Meta + composing c failed: pressed={meta_pressed!r} expected={expected_meta_comp!r} actual={meta_comp_frames!r}")
+            cdp.evaluate(
+                "window.__androidFrames.length = 0; window.__androidClipboardPosts.length = 0; window.__androidClipboardText = 'clip-after-copy'; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                android_sid,
+            )
+            cdp.call("Input.imeSetComposition", {"text": "v", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
+            cdp.evaluate(
+                """(async () => {
+                  const field = document.getElementById('softKeyboard');
+                  field.value = '\\u200bv';
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'v', bubbles: true}));
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'v', bubbles: true}));
+                })()""",
+                android_sid,
+            )
+            wait_until(
+                lambda: len(cdp.evaluate("window.__androidFrames", android_sid) or []) >= 4,
+                "Timed out waiting for post-copy Meta + composing v frames",
+            )
+            post_copy_posts = cdp.evaluate("window.__androidClipboardPosts.slice()", android_sid)
+            if post_copy_posts:
+                raise RuntimeError(f"Meta + composing c did not claim remote clipboard ownership: posts={post_copy_posts!r}")
+            cdp.evaluate(
+                "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent)).click()",
+                android_sid,
+            )
+            cdp.call("Input.imeSetComposition", {"text": "ㅎ", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
+            non_ascii_mid = cdp.evaluate("window.__androidFrames.slice()", android_sid)
+            if non_ascii_mid != [{"op": 5, "mods": 8, "code": "MetaLeft"}]:
+                raise RuntimeError(f"Meta + composing non-ASCII fired premature shortcut: {non_ascii_mid!r}")
+            cdp.call("Input.insertText", {"text": "한"}, session_id=android_sid)
+            non_ascii_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
+            non_ascii_pressed = cdp.evaluate(
+                "[...document.querySelectorAll('#keyBar button')].find(b => ['Win', 'Super', '⌘'].includes(b.textContent))?.getAttribute('aria-pressed')",
+                android_sid,
+            )
+            expected_non_ascii = [
+                {"op": 5, "mods": 8, "code": "MetaLeft"},
+                {"op": 7, "text": "한"},
+                {"op": 6, "mods": 0, "code": "MetaLeft"},
+            ]
+            if non_ascii_frames != expected_non_ascii or non_ascii_pressed != "false":
+                raise RuntimeError(f"Meta + composing non-ASCII commit failed: pressed={non_ascii_pressed!r} expected={expected_non_ascii!r} actual={non_ascii_frames!r}")
             cdp.evaluate(
                 "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Ctrl').click(); [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Alt').click()",
                 android_sid,
@@ -524,6 +614,10 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
                 "window.__androidFrames.length = 0; [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === 'Shift').click()",
                 android_sid,
             )
+            cdp.call("Input.imeSetComposition", {"text": "C", "selectionStart": 1, "selectionEnd": 1}, session_id=android_sid)
+            shift_mid_frames = cdp.evaluate("window.__androidFrames.slice()", android_sid)
+            if shift_mid_frames != [{"op": 5, "mods": 1, "code": "ShiftLeft"}]:
+                raise RuntimeError(f"Shift-only + composing single char hijacked shortcut: {shift_mid_frames!r}")
             cdp.call("Input.imeSetComposition", {"text": "Cat", "selectionStart": 3, "selectionEnd": 3}, session_id=android_sid)
             cdp.call("Input.insertText", {"text": "Cat"}, session_id=android_sid)
             cdp.call("Input.imeSetComposition", {"text": "hello", "selectionStart": 5, "selectionEnd": 5}, session_id=android_sid)

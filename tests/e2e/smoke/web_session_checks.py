@@ -6,7 +6,7 @@ import time
 
 from .cdp import CDPClient
 from .web_autoplay_checks import run_autoplay_resume_check
-from .web_harness import Diagnostics, open_cdp_target
+from .web_harness import Diagnostics, max_h264_level, open_cdp_target
 from .web_refresh_checks import run_refresh_rate_checks
 from .web_webkit_checks import run_webkit_jitter_buffer_check
 
@@ -133,11 +133,6 @@ def _run_missing_webrtc_case(ws_url: str, url: str, offer_requests: list, stub_j
 def run_missing_webrtc_check(ws_url: str, url: str, offer_requests: list) -> None:
     _run_missing_webrtc_case(ws_url, url, offer_requests, "delete window.RTCPeerConnection;", "deleted")
     _run_missing_webrtc_case(ws_url, url, offer_requests, "window.RTCPeerConnection = {};", "non-callable")
-
-
-def _max_h264_level(sdp: str) -> int:
-    levels = [int(m.group(1), 16) for m in re.finditer(r"profile-level-id=(?:42e0|4d00|4d40|640c|6400)([0-9a-f]{2})\b", sdp, re.I)]
-    return max(levels, default=0)
 
 
 def _check_rendered_colors(cdp, session, url):
@@ -354,7 +349,7 @@ def run_data_saver_offer_check(
         return items[-1]
 
     def assert_offer(offer: dict, label: str) -> None:
-        lvl = _max_h264_level(offer.get("sdp", ""))
+        lvl = max_h264_level(offer.get("sdp", ""))
         if offer.get("displayID") != "ds-h264" or offer.get("fps") != 30 or offer.get("maxBitrateMbps") != 3 or lvl < 0x2A:
             raise RuntimeError(f"{label} Data Saver offer mismatch: display={offer.get('displayID')}, fps={offer.get('fps')}, bitrate={offer.get('maxBitrateMbps')}, h264Level=0x{lvl:02x}")
 

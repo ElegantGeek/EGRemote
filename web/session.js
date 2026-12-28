@@ -369,19 +369,25 @@ export function initSession({
       session.onFirstFrame = () => {
         if (video.srcObject === stream && video.videoWidth > 0) markFirstFrameReady();
       };
+      const canRunFirstFrameWatchdog = () =>
+        current === session &&
+        !firstFrameReady &&
+        !playback.isBlocked() &&
+        document.visibilityState === 'visible' &&
+        !ov()?.hostUpdating &&
+        !suppressAutoReconnect;
       const scheduleFirstFrameWatchdog = () => {
-        if (firstFrameReady || playback.isBlocked() || session.firstFrameTimer || current !== session ||
-            document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+        if (session.firstFrameTimer || !canRunFirstFrameWatchdog()) return;
         session.firstFrameTimer = setTimeout(async () => {
           session.firstFrameTimer = null;
-          if (current !== session || firstFrameReady || playback.isBlocked() || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+          if (!canRunFirstFrameWatchdog()) return;
           if (isStreamReady()) {
             markFirstFrameReady();
             ensureVideoPlaying();
             return;
           }
           const diagBefore = await readSessionVideoDiag(pc);
-          if (current !== session || firstFrameReady || playback.isBlocked() || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+          if (!canRunFirstFrameWatchdog()) return;
           const keyframeRequested = (!diagBefore || !diagBefore.framesDecoded) &&
             Boolean(session.sendRaw('request-keyframe'));
           if (!keyframeRequested && (!diagBefore || !diagBefore.framesDecoded) && channel.readyState !== 'open') {
@@ -393,14 +399,14 @@ export function initSession({
           const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
           session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
-            if (current !== session || firstFrameReady || playback.isBlocked() || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+            if (!canRunFirstFrameWatchdog()) return;
             if (isStreamReady()) {
               markFirstFrameReady();
               ensureVideoPlaying();
               return;
             }
             const diagAfter = await readSessionVideoDiag(pc);
-            if (current !== session || firstFrameReady || playback.isBlocked() || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
+            if (!canRunFirstFrameWatchdog()) return;
             const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
             const hostSupportsH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
             if (hevcTracker.record({

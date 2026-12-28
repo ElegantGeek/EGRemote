@@ -1,3 +1,5 @@
+import { findSelectedCandidatePair } from './rtc-stats.js';
+
 // H.264 level limits, in macroblocks per frame and macroblocks per second.
 const levels = [
   [0x1f, 3600, 108000], [0x20, 5120, 216000], [0x28, 8192, 245760],
@@ -459,16 +461,7 @@ export function createJitterBufferController(pc, isActive, nav = typeof navigato
     try {
       const report = await pc.getStats();
       if (!isActive()) return;
-      let selectedPairId = null;
-      let fallbackPair = null;
-      for (const r of report.values()) {
-        if (r.type === 'transport' && r.selectedCandidatePairId) {
-          selectedPairId = r.selectedCandidatePairId;
-        } else if (r.type === 'candidate-pair' && (r.selected || (!fallbackPair && r.nominated && r.state === 'succeeded'))) {
-          fallbackPair = r;
-        }
-      }
-      const pair = (selectedPairId && report.get?.(selectedPairId)) || fallbackPair;
+      const pair = findSelectedCandidatePair(report);
       const rttMs = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null;
       if (rttMs !== null) {
         if (rttMs >= 80) applyVideo(50);

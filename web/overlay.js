@@ -2,6 +2,7 @@ import { api, readStorage, removeStorage, writeStorage } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { getLanguage, localizeError, t } from './i18n.js';
 import { formatNetworkPath, initConnectionAuth } from './panels.js';
+import { findSelectedCandidatePair } from './rtc-stats.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -441,13 +442,11 @@ export function initOverlay({
         latestStats = { session: curSession, report, at: performance.now() };
         recordRtcStats?.(report, curSession.pc);
         notifyStats(curSession, report, null);
-        let videoIn, codec, selectedPairId, fallbackPair;
+        let videoIn, codec;
         for (const s of report.values()) {
           if (s.type === 'inbound-rtp' && s.kind === 'video') videoIn = s;
-          else if (s.type === 'transport' && s.selectedCandidatePairId) selectedPairId = s.selectedCandidatePairId;
-          else if (s.type === 'candidate-pair' && (s.selected || (!fallbackPair && s.nominated && s.state === 'succeeded'))) fallbackPair = s;
         }
-        const pair = (selectedPairId && report.get?.(selectedPairId)) || fallbackPair;
+        const pair = findSelectedCandidatePair(report);
         if (videoIn?.codecId) codec = report.get(videoIn.codecId);
         if (!videoIn) return;
         const now = videoIn.timestamp;

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.server
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import threading
@@ -14,6 +16,8 @@ import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .cdp import CDPClient
 
 EXTENSION_PREFIXES = ("chrome-extension://", "moz-extension://")
 
@@ -165,6 +169,49 @@ def close_cdp_target(cdp: Any, target_id: str, sid: str, *, clear_touch: bool = 
         cdp.call("Target.closeTarget", {"targetId": target_id})
     except Exception:
         pass
+
+
+def max_h264_level(sdp: str) -> int:
+    levels = [
+        int(m.group(1), 16)
+        for m in re.finditer(
+            r"profile-level-id=(?:42e0|4d00|4d40|640c|6400)([0-9a-f]{2})\b",
+            sdp,
+            re.I,
+        )
+    ]
+    return max(levels, default=0)
+
+
+def assert_no_browser_errors(
+    diag: Diagnostics,
+    label: str,
+    allowed_http: tuple[str, ...] = (),
+) -> None:
+    with diag.lock:
+        http_errs = [e for e in diag.http_errors if not any(tok in e for tok in allowed_http)]
+        errors = (
+            [f"console.error: {e}" for e in diag.console_errors]
+            + [f"pageerror: {e}" for e in diag.page_errors]
+            + [f"http: {e}" for e in http_errs]
+        )
+    if errors:
+        raise RuntimeError(f"[{label}] Unexpected browser errors: {errors!r}")
+
+
+@contextlib.contextmanager
+def cdp_case(ws_url: str, init_script: str | None = None, *, timeout: float = 15.0):
+    cdp = CDPClient(ws_url, timeout=timeout, handshake_timeout=timeout)
+    target, session = open_cdp_target(cdp)
+    diag = Diagnostics()
+    cdp.on_event(diag.handle_event)
+    try:
+        if init_script is not None:
+            cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": init_script}, session_id=session)
+        yield cdp, target, session, diag
+    finally:
+        close_cdp_target(cdp, target, session)
+        cdp.close()
 
 
 def _is_extension_url(url: str | None) -> bool:
