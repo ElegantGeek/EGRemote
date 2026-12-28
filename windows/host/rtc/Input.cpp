@@ -181,7 +181,6 @@ void Input::handleKey(std::string_view code, bool down) {
 
 void Input::handleWheel(double dxRaw, double dyRaw) {
     if (!tr_wire_f64_finite(dxRaw) || !tr_wire_f64_finite(dyRaw)) return;
-    tr_input_state_wheel(&state_, &kStateOps, this);
     const LONG dy = stepAxis(wheelY_, -dyRaw);
     const LONG dx = stepAxis(wheelX_, dxRaw);
     if (dy) mouse(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(dy));
@@ -195,7 +194,6 @@ void Input::handleMagnify(uint8_t phase, bool hasPos, double x, double y, double
         return;
     }
     if (phase != TR_WIRE_MAGNIFY_BEGIN && phase != TR_WIRE_MAGNIFY_CHANGE) return;
-    tr_input_state_preempt_pen(&state_, &kStateOps, this);
     if (hasPos && tr_wire_f64_finite(x) && tr_wire_f64_finite(y)) {
         mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
             normCoord(x, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
@@ -263,7 +261,6 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         const auto& w = frame.u.wheel;
         stylus_.leaveProximity();
         if (w.has_coords) {
-            tr_input_state_preempt_pen(&state_, &kStateOps, this);
             mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
                 normCoord(tr_wire_u16_to_norm(w.x), bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
                 normCoord(tr_wire_u16_to_norm(w.y), bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));

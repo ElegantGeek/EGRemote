@@ -100,34 +100,39 @@ inline bool isInteractiveUserToken(HANDLE token) {
     return true;
 }
 
-template <typename Ops>
-bool launchInteractiveAppFlow(Ops& ops, const std::wstring& appPath, const std::wstring& workDir, bool openPanel) {
-    if (appPath.empty() || workDir.empty() || !ops.isValidLaunchTarget(appPath)) {
+inline bool relaunchAppForCurrentSession(const std::wstring& appPath, const std::wstring& workDir, bool openPanel) {
+    if (appPath.empty() || workDir.empty() ||
+        !fs::isRegularFile(appPath) || fs::isPathOrAncestorReparsePoint(appPath)) {
         return false;
     }
-    const LaunchCallerIdentity caller = ops.callerIdentity();
+    const LaunchCallerIdentity caller = detectLaunchCallerIdentity();
     if (caller == LaunchCallerIdentity::Unknown) {
         return false;
     }
     if (caller == LaunchCallerIdentity::InteractiveUser) {
-        return ops.shellExecute(appPath, openPanel ? nullptr : L"--tray", workDir);
+        return reinterpret_cast<INT_PTR>(ShellExecuteW(
+                   nullptr, L"open", appPath.c_str(), openPanel ? nullptr : L"--tray",
+                   workDir.c_str(), SW_SHOWNORMAL)) > 32;
     }
 
-    ops.enablePrivilege(SE_TCB_NAME);
-    ops.enablePrivilege(SE_ASSIGNPRIMARYTOKEN_NAME);
-    ops.enablePrivilege(SE_INCREASE_QUOTA_NAME);
+    fs::enableProcessPrivilege(SE_TCB_NAME);
+    fs::enableProcessPrivilege(SE_ASSIGNPRIMARYTOKEN_NAME);
+    fs::enableProcessPrivilege(SE_INCREASE_QUOTA_NAME);
 
     HANDLE rawTok = nullptr;
-    const DWORD consoleSession = ops.activeConsoleSessionId();
+    const DWORD consoleSession = WTSGetActiveConsoleSessionId();
     if (consoleSession != 0xFFFFFFFF && consoleSession != 0) {
-        if (!ops.queryUserToken(consoleSession, &rawTok)) {
+        if (!WTSQueryUserToken(consoleSession, &rawTok)) {
             rawTok = nullptr;
         }
     }
     if (!rawTok) {
-        const DWORD selfSession = ops.currentProcessSessionId();
+        DWORD selfSession = 0xFFFFFFFF;
+        if (!ProcessIdToSessionId(GetCurrentProcessId(), &selfSession)) {
+            selfSession = 0xFFFFFFFF;
+        }
         if (selfSession != 0 && selfSession != 0xFFFFFFFF && selfSession != consoleSession) {
-            if (!ops.queryUserToken(selfSession, &rawTok)) {
+            if (!WTSQueryUserToken(selfSession, &rawTok)) {
                 rawTok = nullptr;
             }
         }
@@ -135,83 +140,40 @@ bool launchInteractiveAppFlow(Ops& ops, const std::wstring& appPath, const std::
     if (!rawTok) return false;
 
     HANDLE primaryTok = nullptr;
-    const bool dupOk = ops.duplicatePrimaryToken(rawTok, &primaryTok);
-    ops.closeHandle(rawTok);
+    const BOOL dupOk = DuplicateTokenEx(rawTok, MAXIMUM_ALLOWED, nullptr,
+                                        SecurityIdentification, TokenPrimary, &primaryTok);
+    CloseHandle(rawTok);
     if (!dupOk || !primaryTok) return false;
 
-    if (!ops.isInteractiveUserToken(primaryTok)) {
-        ops.closeHandle(primaryTok);
+    if (!isInteractiveUserToken(primaryTok)) {
+        CloseHandle(primaryTok);
         return false;
     }
 
     void* envBlock = nullptr;
-    if (!ops.createEnvironmentBlock(&envBlock, primaryTok) || !envBlock) {
-        ops.closeHandle(primaryTok);
+    if (!CreateEnvironmentBlock(&envBlock, primaryTok, FALSE) || !envBlock) {
+        CloseHandle(primaryTok);
         return false;
     }
 
     std::wstring cmd = buildAppLaunchCommandLine(appPath, openPanel);
-    const bool ok = ops.createProcessAsUser(primaryTok, appPath, cmd, envBlock, workDir, L"winsta0\\default");
-    ops.destroyEnvironmentBlock(envBlock);
-    ops.closeHandle(primaryTok);
-    return ok;
-}
-
-struct Win32UserSessionLaunchOps {
-    bool isValidLaunchTarget(const std::wstring& appPath) const {
-        return fs::isRegularFile(appPath) && !fs::isPathOrAncestorReparsePoint(appPath);
+    std::wstring desktop(L"winsta0\\default");
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.lpDesktop = desktop.data();
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_SHOWNORMAL;
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessAsUserW(
+        primaryTok, appPath.c_str(), cmd.data(), nullptr, nullptr, FALSE,
+        CREATE_UNICODE_ENVIRONMENT, envBlock, workDir.c_str(), &si, &pi);
+    if (ok) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
     }
-    LaunchCallerIdentity callerIdentity() const { return tv::detectLaunchCallerIdentity(); }
-    void enablePrivilege(const wchar_t* privName) const { fs::enableProcessPrivilege(privName); }
-    DWORD activeConsoleSessionId() const { return WTSGetActiveConsoleSessionId(); }
-    DWORD currentProcessSessionId() const {
-        DWORD sessionId = 0xFFFFFFFF;
-        return ProcessIdToSessionId(GetCurrentProcessId(), &sessionId) ? sessionId : 0xFFFFFFFF;
-    }
-    bool queryUserToken(DWORD sessionId, HANDLE* outTok) const {
-        return WTSQueryUserToken(sessionId, outTok) != FALSE;
-    }
-    bool duplicatePrimaryToken(HANDLE rawTok, HANDLE* primaryTok) const {
-        return DuplicateTokenEx(rawTok, MAXIMUM_ALLOWED, nullptr,
-                                SecurityIdentification, TokenPrimary, primaryTok) != FALSE;
-    }
-    bool isInteractiveUserToken(HANDLE token) const { return tv::isInteractiveUserToken(token); }
-    bool createEnvironmentBlock(void** envBlock, HANDLE token) const {
-        return CreateEnvironmentBlock(envBlock, token, FALSE) != FALSE;
-    }
-    void destroyEnvironmentBlock(void* envBlock) const {
-        if (envBlock) DestroyEnvironmentBlock(envBlock);
-    }
-    void closeHandle(HANDLE h) const {
-        if (h) CloseHandle(h);
-    }
-    bool shellExecute(const std::wstring& appPath, const wchar_t* params, const std::wstring& workDir) const {
-        return reinterpret_cast<INT_PTR>(
-                   ShellExecuteW(nullptr, L"open", appPath.c_str(), params, workDir.c_str(), SW_SHOWNORMAL)) > 32;
-    }
-    bool createProcessAsUser(HANDLE primaryTok, const std::wstring& appPath, std::wstring& cmd,
-                             void* envBlock, const std::wstring& workDir, const wchar_t* desktopName) const {
-        std::wstring desktop(desktopName ? desktopName : L"winsta0\\default");
-        STARTUPINFOW si{};
-        si.cb = sizeof(si);
-        si.lpDesktop = desktop.data();
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_SHOWNORMAL;
-        PROCESS_INFORMATION pi{};
-        const BOOL ok = CreateProcessAsUserW(
-            primaryTok, appPath.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-            CREATE_UNICODE_ENVIRONMENT, envBlock, workDir.c_str(), &si, &pi);
-        if (ok) {
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-        }
-        return ok != FALSE;
-    }
-};
-
-inline bool relaunchAppForCurrentSession(const std::wstring& appPath, const std::wstring& workDir, bool openPanel) {
-    Win32UserSessionLaunchOps ops;
-    return launchInteractiveAppFlow(ops, appPath, workDir, openPanel);
+    DestroyEnvironmentBlock(envBlock);
+    CloseHandle(primaryTok);
+    return ok != FALSE;
 }
 
 } // namespace tv

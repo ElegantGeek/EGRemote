@@ -31,7 +31,7 @@ static size_t wide_len(const wchar_t *s) {
     return n;
 }
 
-static int wide_cat_checked(wchar_t *dst, size_t cap, const wchar_t *src) {
+int TrWideCatChecked(wchar_t *dst, size_t cap, const wchar_t *src) {
     if (!dst || !src || cap == 0u) return 0;
     size_t d = 0u;
     while (d < cap && dst[d]) ++d;
@@ -379,9 +379,9 @@ int TrTarExtractStrict(const uint8_t *data, size_t size, const wchar_t *stageDir
 
         static const wchar_t kSep[2] = {L'\\', 0};
         sc->fullPath[0] = 0;
-        if (!wide_cat_checked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, stageDir) ||
-            (!stageHasSlash && !wide_cat_checked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, kSep)) ||
-            !wide_cat_checked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, sc->relPath)) {
+        if (!TrWideCatChecked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, stageDir) ||
+            (!stageHasSlash && !TrWideCatChecked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, kSep)) ||
+            !TrWideCatChecked(sc->fullPath, TR_TAR_MAX_WIDE_PATH, sc->relPath)) {
             ok = 0;
             break;
         }

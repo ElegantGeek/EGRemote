@@ -4,7 +4,7 @@
 #include "HttpClient.h"
 #include "I18n.h"
 #include "ProtectedFs.h"
-#include "UserSessionLaunch.h"
+#include "process/UserSessionLaunch.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <bcrypt.h>

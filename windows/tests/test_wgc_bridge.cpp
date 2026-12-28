@@ -88,24 +88,8 @@ static void testBridgeProtocolFramingAndValidation() {
     CHECK(!isValidWgcBridgeStartRequest(unterminated));
 }
 
-static void testBridgeStatusMapping() {
-    CHECK(mapWgcUnsupportedToBridgeStatus(WgcUnsupportedReason::None) == WgcBridgeStatus::Failed);
-    CHECK(mapWgcUnsupportedToBridgeStatus(WgcUnsupportedReason::Unavailable) == WgcBridgeStatus::Unsupported);
-    CHECK(mapWgcUnsupportedToBridgeStatus(WgcUnsupportedReason::BorderlessUnavailable) ==
-          WgcBridgeStatus::BorderlessUnsupported);
-
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::Ready) == BridgeConnectStatus::Connected);
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::Unsupported) == BridgeConnectStatus::Unsupported);
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::BorderlessUnsupported) ==
-          BridgeConnectStatus::BorderlessUnsupported);
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::Starting) == BridgeConnectStatus::Transient);
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::Recreate) == BridgeConnectStatus::Transient);
-    CHECK(mapWgcBridgeReplyStatus(WgcBridgeStatus::Failed) == BridgeConnectStatus::Transient);
-}
-
 int main() {
     testBridgeProtocolFramingAndValidation();
-    testBridgeStatusMapping();
     std::printf("test_wgc_bridge: %d checks passed\n", g_checks);
     return 0;
 }

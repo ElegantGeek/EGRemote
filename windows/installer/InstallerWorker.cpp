@@ -1,7 +1,7 @@
 #include "InstallerInternal.h"
 #include "I18n.h"
 #include "SetupError.h"
-#include "UserSessionLaunch.h"
+#include "process/UserSessionLaunch.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <shellapi.h>

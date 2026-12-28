@@ -34,24 +34,6 @@ static size_t wlen(const wchar_t *s) {
     return n;
 }
 
-static int wcat_checked(wchar_t *dst, size_t cap, const wchar_t *src) {
-    if (!dst || !src || cap == 0u) return 0;
-    size_t d = 0u;
-    while (d < cap && dst[d]) ++d;
-    if (d >= cap) return 0;
-    size_t start = d;
-    size_t i = 0u;
-    while (src[i]) {
-        if (d + 1u >= cap) {
-            dst[start] = 0;
-            return 0;
-        }
-        dst[d++] = src[i++];
-    }
-    dst[d] = 0;
-    return 1;
-}
-
 static int wcat_quoted(wchar_t *dst, size_t cap, const wchar_t *arg) {
     if (!dst || !arg || cap == 0u) return 0;
     size_t d = 0u;
@@ -188,7 +170,7 @@ static void remove_tree(const wchar_t *dir) {
         return;
     }
     pattern[0] = 0;
-    if (wcat_checked(pattern, 1024, dir) && wcat_checked(pattern, 1024, L"\\*")) {
+    if (TrWideCatChecked(pattern, 1024, dir) && TrWideCatChecked(pattern, 1024, L"\\*")) {
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW(pattern, &fd);
         if (h != INVALID_HANDLE_VALUE) {
@@ -198,8 +180,8 @@ static void remove_tree(const wchar_t *dir) {
                     continue;
                 }
                 child[0] = 0;
-                if (!wcat_checked(child, 1024, dir) || !wcat_checked(child, 1024, L"\\") ||
-                    !wcat_checked(child, 1024, fd.cFileName)) {
+                if (!TrWideCatChecked(child, 1024, dir) || !TrWideCatChecked(child, 1024, L"\\") ||
+                    !TrWideCatChecked(child, 1024, fd.cFileName)) {
                     continue;
                 }
                 if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
@@ -285,8 +267,8 @@ void WINAPI wWinMainCRTStartup(void) {
     uint64_t nonce = ((uint64_t)GetCurrentProcessId() << 32) ^ (uint64_t)qpc.QuadPart ^ (uint64_t)GetTickCount64();
     for (uint64_t attempt = 0; attempt < 32; ++attempt) {
         stageDir[0] = 0;
-        if (!wcat_checked(stageDir, 512, tmpBase) ||
-            !wcat_checked(stageDir, 512, L"TailRemote-setup-")) {
+        if (!TrWideCatChecked(stageDir, 512, tmpBase) ||
+            !TrWideCatChecked(stageDir, 512, L"TailRemote-setup-")) {
             break;
         }
         wappend_u64(stageDir, 512, nonce + attempt * 0x9E3779B97F4A7C15ULL);
@@ -312,20 +294,20 @@ void WINAPI wWinMainCRTStartup(void) {
 
     static wchar_t payloadDir[640];
     payloadDir[0] = 0;
-    wcat_checked(payloadDir, 640, stageDir);
-    wcat_checked(payloadDir, 640, L"\\TailRemote");
+    TrWideCatChecked(payloadDir, 640, stageDir);
+    TrWideCatChecked(payloadDir, 640, L"\\TailRemote");
 
     static wchar_t exePath[700];
     exePath[0] = 0;
-    wcat_checked(exePath, 700, payloadDir);
-    wcat_checked(exePath, 700, L"\\TailRemote.exe");
+    TrWideCatChecked(exePath, 700, payloadDir);
+    TrWideCatChecked(exePath, 700, L"\\TailRemote.exe");
 
     if (GetFileAttributesW(exePath) == INVALID_FILE_ATTRIBUTES) {
         payloadDir[0] = 0;
-        wcat_checked(payloadDir, 640, stageDir);
+        TrWideCatChecked(payloadDir, 640, stageDir);
         exePath[0] = 0;
-        wcat_checked(exePath, 700, payloadDir);
-        wcat_checked(exePath, 700, L"\\TailRemote.exe");
+        TrWideCatChecked(exePath, 700, payloadDir);
+        TrWideCatChecked(exePath, 700, L"\\TailRemote.exe");
     }
 
     size_t extraLen = extraArgs ? wlen(extraArgs) : 0;
@@ -340,12 +322,12 @@ void WINAPI wWinMainCRTStartup(void) {
     }
 
     int cmdOk = wcat_quoted(childCmd, cmdCap, exePath) &&
-                wcat_checked(childCmd, cmdCap, L" --setup --from-bootstrap --setup-exe ") &&
+                TrWideCatChecked(childCmd, cmdCap, L" --setup --from-bootstrap --setup-exe ") &&
                 wcat_quoted(childCmd, cmdCap, selfSetupExe) &&
-                wcat_checked(childCmd, cmdCap, L" --payload-dir ") &&
+                TrWideCatChecked(childCmd, cmdCap, L" --payload-dir ") &&
                 wcat_quoted(childCmd, cmdCap, payloadDir);
     if (cmdOk && extraLen > 0) {
-        cmdOk = wcat_checked(childCmd, cmdCap, L" ") && wcat_checked(childCmd, cmdCap, extraArgs);
+        cmdOk = TrWideCatChecked(childCmd, cmdCap, L" ") && TrWideCatChecked(childCmd, cmdCap, extraArgs);
     }
 
     DWORD exitCode = 1;

@@ -280,36 +280,15 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
                 ULONGLONG now = GetTickCount64();
                 fallbackDupDeadline_ = startDeadlineOnce(fallbackDupDeadline_, now, kDesktopFallbackGraceMs);
                 const bool graceExpired = now >= fallbackDupDeadline_;
-                if (shouldFallbackBeforeWgcRetry(monitorCapture_, false, kind, graceExpired)) {
-                    if (bridgeBorderlessUnsupported_) {
-                        if (!triedBorderedBridge_) {
-                            triedBorderedBridge_ = true;
-                            if (openBridge(showCursor, false)) {
-                                return CaptureResult::Timeout;
-                            }
-                            now = GetTickCount64();
-                        }
-                        if (!triedBorderedWgc_) {
-                            triedBorderedWgc_ = true;
-                            graphics_ = GraphicsCapture::create(monitor_, device_.Get(), nullptr, showCursor, false, nullptr, nullptr, hdr_);
-                            if (graphics_) {
-                                firstWgcFrameBy_ = now + 2000;
-                                return CaptureResult::Timeout;
-                            }
-                        }
-                    }
-                    if (initSoftwareGdiFallback(err, true)) {
-                        return captureSoftwareGdi(timeout, showCursor, err);
-                    }
-                    return CaptureResult::Error;
-                }
+                const bool fallbackBeforeWgc = shouldFallbackBeforeWgcRetry(monitorCapture_, false, kind, graceExpired);
                 if (bridgeBorderlessUnsupported_ && !triedBorderedBridge_) {
+                    if (fallbackBeforeWgc) triedBorderedBridge_ = true;
                     if (openBridge(showCursor, false)) {
                         return CaptureResult::Timeout;
                     }
                     now = GetTickCount64();
                 }
-                if (!bridgeBorderlessUnsupported_ || !triedBorderedWgc_) {
+                if (bridgeBorderlessUnsupported_ ? !triedBorderedWgc_ : !fallbackBeforeWgc) {
                     if (bridgeBorderlessUnsupported_) triedBorderedWgc_ = true;
                     graphics_ = GraphicsCapture::create(monitor_, device_.Get(), nullptr, showCursor, false, nullptr, nullptr, hdr_);
                     if (graphics_) {
@@ -318,7 +297,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
                         return CaptureResult::Timeout;
                     }
                 }
-                if (shouldFallbackToSoftwareGdiOnDupError(monitorCapture_, false, kind, graceExpired)) {
+                if (fallbackBeforeWgc || shouldFallbackToSoftwareGdiOnDupError(monitorCapture_, false, kind, graceExpired)) {
                     if (initSoftwareGdiFallback(err, true)) {
                         return captureSoftwareGdi(timeout, showCursor, err);
                     }
