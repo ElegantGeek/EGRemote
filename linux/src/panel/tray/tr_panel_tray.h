@@ -39,6 +39,7 @@ bool tr_panel_tray_is_active(const tr_panel_tray_t *tray);
 void tr_panel_tray_set_visible(tr_panel_tray_t *tray, bool visible);
 
 bool tr_panel_tray_take_activation_token(tr_panel_tray_t *tray, char *out, size_t cap);
+void tr_panel_tray_consume_env_activation_token(char *out, size_t cap);
 
 bool tr_panel_tray_get_poll(tr_panel_tray_t *tray, int *out_fd, short *out_events, int *out_timeout_ms);
 

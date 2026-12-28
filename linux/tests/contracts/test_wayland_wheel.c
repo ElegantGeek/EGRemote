@@ -44,9 +44,7 @@ typedef struct {
     pthread_mutex_t mu;
     pthread_cond_t cv;
 
-    /* Mirrors wlroots 0.17/0.18 wlr_virtual_pointer_v1 state machine:
-     * selected_axis persists across frames; axis_source mutates only
-     * axis_source[selected_axis]; frame resets pending valid/source slots. */
+    /* selected_axis persists across frames; axis_source applies to selected_axis. */
     uint32_t selected_axis;
     bool pending_valid[2];
     wl_fixed_t pending_value[2];
@@ -116,8 +114,6 @@ static void vptr_frame(struct wl_client *c, struct wl_resource *r) {
     mock_vptr_state_t *st = (mock_vptr_state_t *)wl_resource_get_user_data(r);
     pthread_mutex_lock(&st->mu);
     if (st->pending_valid[0] || st->pending_valid[1]) {
-        /* Matches wlroots types/seat/wlr_seat_pointer.c:332 assertion when both
-         * axes are emitted in a single frame. */
         if (st->pending_valid[0] && st->pending_valid[1]) {
             assert(st->pending_source[0] == st->pending_source[1]);
         }

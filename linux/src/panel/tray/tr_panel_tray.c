@@ -8,6 +8,17 @@
 #include <string.h>
 #include <time.h>
 
+void tr_panel_tray_consume_env_activation_token(char *out, size_t cap) {
+    if (out && cap > 0) out[0] = '\0';
+    const char *tok = getenv("XDG_ACTIVATION_TOKEN");
+    if (!tok || !tok[0]) tok = getenv("DESKTOP_STARTUP_ID");
+    if (tok && tok[0] && out && cap > 0) {
+        snprintf(out, cap, "%s", tok);
+    }
+    unsetenv("XDG_ACTIVATION_TOKEN");
+    unsetenv("DESKTOP_STARTUP_ID");
+}
+
 #ifdef TAILREMOTE_HAS_SDBUS
 
 static const int kIconSizes[3] = { 22, 32, 48 };
@@ -354,7 +365,6 @@ static void start_watcher_registration(tr_panel_tray_t *t) {
     if (!t || !t->bus || t->bus_lost) return;
     t->slot_register = sd_bus_slot_unref(t->slot_register);
     t->slot_host_prop = sd_bus_slot_unref(t->slot_host_prop);
-    t->watcher_gen++;
     t->registered = false;
     t->watcher_reports_host = false;
 
@@ -497,17 +507,6 @@ static int on_list_names_reply(sd_bus_message *m, void *userdata, sd_bus_error *
     return 0;
 }
 
-static void consume_env_activation_token(char *out, size_t cap) {
-    if (out && cap > 0) out[0] = '\0';
-    const char *tok = getenv("XDG_ACTIVATION_TOKEN");
-    if (!tok || !tok[0]) tok = getenv("DESKTOP_STARTUP_ID");
-    if (tok && tok[0] && out && cap > 0) {
-        snprintf(out, cap, "%s", tok);
-    }
-    unsetenv("XDG_ACTIVATION_TOKEN");
-    unsetenv("DESKTOP_STARTUP_ID");
-}
-
 static int call_existing_instance_show(sd_bus *bus, const char *token) {
     sd_bus_message *m = NULL;
     sd_bus_message *reply = NULL;
@@ -532,7 +531,7 @@ tr_panel_tray_t *tr_panel_tray_create(const tr_panel_tray_config_t *cfg,
     if (cfg && cfg->startup_activation_token && cfg->startup_activation_token[0]) {
         snprintf(startup_token, sizeof(startup_token), "%s", cfg->startup_activation_token);
     } else {
-        consume_env_activation_token(startup_token, sizeof(startup_token));
+        tr_panel_tray_consume_env_activation_token(startup_token, sizeof(startup_token));
     }
 
     sd_bus *bus = NULL;

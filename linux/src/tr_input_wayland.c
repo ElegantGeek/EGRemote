@@ -515,8 +515,6 @@ static void mouse_button_locked(struct tr_input *in, uint32_t button_index, bool
     }
 }
 
-/* wlroots <=0.18 applies axis_source only to the last selected axis; emit it
- * immediately after each axis request while keeping both axes in one frame. */
 static void emit_vptr_axis_locked(struct zwlr_virtual_pointer_v1 *vptr,
                                   uint32_t ts, uint32_t axis, wl_fixed_t val) {
     zwlr_virtual_pointer_v1_axis(vptr, ts, axis, val);

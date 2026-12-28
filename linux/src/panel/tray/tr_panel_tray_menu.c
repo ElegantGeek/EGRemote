@@ -456,11 +456,4 @@ void tr_panel_tray_menu_emit_label_updated(tr_panel_tray_t *t) {
     sd_bus_message_unref(sig);
 }
 
-void tr_panel_tray_menu_emit_layout_updated(tr_panel_tray_t *t) {
-    if (!t || !t->bus || t->bus_lost) return;
-    t->menu_revision++;
-    (void)sd_bus_emit_signal(t->bus, TR_MENU_PATH, TR_MENU_IFACE,
-                             "LayoutUpdated", "ui", t->menu_revision, 0);
-}
-
 #endif

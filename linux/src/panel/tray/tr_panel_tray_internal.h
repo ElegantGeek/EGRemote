@@ -56,7 +56,6 @@ struct tr_panel_tray {
     bool kded6_pending;
     bool kded5_pending;
     bool tray_active;
-    uint32_t watcher_gen;
     uint32_t menu_revision;
 
     char watcher_owner[TR_DBUS_NAME_CAP];
@@ -75,6 +74,5 @@ struct tr_panel_tray {
 
 extern const sd_bus_vtable tr_panel_tray_menu_vtable[];
 void tr_panel_tray_menu_emit_label_updated(tr_panel_tray_t *t);
-void tr_panel_tray_menu_emit_layout_updated(tr_panel_tray_t *t);
 
 #endif

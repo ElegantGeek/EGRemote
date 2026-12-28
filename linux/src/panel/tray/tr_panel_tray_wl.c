@@ -35,17 +35,6 @@ void tr_panel_activation_disconnect(tr_wl_panel_t *p) {
 #endif
 }
 
-static void consume_startup_env_token(char *out, size_t cap) {
-    if (out && cap > 0) out[0] = '\0';
-    const char *tok = getenv("XDG_ACTIVATION_TOKEN");
-    if (!tok || !tok[0]) tok = getenv("DESKTOP_STARTUP_ID");
-    if (tok && tok[0] && out && cap > 0) {
-        snprintf(out, cap, "%s", tok);
-    }
-    unsetenv("XDG_ACTIVATION_TOKEN");
-    unsetenv("DESKTOP_STARTUP_ID");
-}
-
 void tr_panel_apply_activation_token(tr_wl_panel_t *p) {
     if (!p || !p->surface) return;
     char token[256] = {0};
@@ -179,7 +168,7 @@ static void on_tray_availability_changed(void *userdata, bool active) {
 void tr_panel_tray_init_panel(tr_wl_panel_t *p, bool *out_activated_existing) {
     if (out_activated_existing) *out_activated_existing = false;
     if (!p) return;
-    consume_startup_env_token(p->startup_activation_token, sizeof(p->startup_activation_token));
+    tr_panel_tray_consume_env_activation_token(p->startup_activation_token, sizeof(p->startup_activation_token));
     const char *no_tray_env = getenv("TAILREMOTE_PANEL_NO_TRAY");
     if (p->cfg.no_tray || p->cfg.fuzz_steps > 0 || (no_tray_env && no_tray_env[0] != '\0')) {
         return;
