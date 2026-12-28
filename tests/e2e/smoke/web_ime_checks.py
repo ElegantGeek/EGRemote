@@ -703,6 +703,80 @@ def run_ime_checks(cdp, session_id, status_state, wait_until):
             cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Control", "code": "ControlLeft", "windowsVirtualKeyCode": 17, "modifiers": 0}, session_id=android_sid)
             if ctrlv_res["defaultPrevented"] or any(f.get("op") == 7 or f.get("code") == "Backspace" for f in ctrlv_res["frames"]):
                 raise RuntimeError(f"Unprevented native Ctrl+V during active composition leaked stale diff: {ctrlv_res!r}")
+            bfs_res = cdp.evaluate(
+                """(async () => {
+                  const field = document.getElementById('softKeyboard');
+                  const keyBtn = (label) => [...document.querySelectorAll('#keyBar button')].find(b => b.textContent === label);
+                  const shiftBtn = keyBtn('Shift');
+                  const ctrlBtn = keyBtn('Ctrl');
+                  const settle = () => new Promise(resolve => setTimeout(resolve, 15));
+                  const failures = [];
+                  field.blur();
+                  field.focus();
+                  window.__androidFrames.length = 0;
+                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                  field.value = '\\u200ba';
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'a', isComposing: true, bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                  field.value = '\\u200bab';
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'b', isComposing: true, bubbles: true}));
+                  shiftBtn.click();
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'b', bubbles: true}));
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertFromComposition', data: 'b', bubbles: true}));
+                  await settle();
+                  shiftBtn.click();
+                  const p1Expected = [
+                    {op: 7, text: 'a'},
+                    {op: 5, mods: 1, code: 'ShiftLeft'},
+                    {op: 6, mods: 0, code: 'ShiftLeft'},
+                  ];
+                  if (JSON.stringify(window.__androidFrames) !== JSON.stringify(p1Expected)) {
+                    failures.push({name: 'P1 compositionend->compositionstart->Shift', expected: p1Expected, actual: window.__androidFrames.slice()});
+                  }
+                  window.__androidFrames.length = 0;
+                  shiftBtn.click();
+                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                  field.value = '\\u200ba';
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'a', isComposing: true, bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'a', bubbles: true}));
+                  shiftBtn.click();
+                  await settle();
+                  const p2Expected = [
+                    {op: 5, mods: 1, code: 'ShiftLeft'},
+                    {op: 5, mods: 1, code: 'KeyA'},
+                    {op: 6, mods: 1, code: 'KeyA'},
+                    {op: 6, mods: 0, code: 'ShiftLeft'},
+                  ];
+                  if (shiftBtn.getAttribute('aria-pressed') !== 'false' || JSON.stringify(window.__androidFrames) !== JSON.stringify(p2Expected)) {
+                    failures.push({name: 'P2 Shift unlatch TOCTOU', pressed: shiftBtn.getAttribute('aria-pressed'), expected: p2Expected, actual: window.__androidFrames.slice()});
+                  }
+                  window.__androidFrames.length = 0;
+                  ctrlBtn.click();
+                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                  field.value = '\\u200bab';
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'ab', isComposing: true, bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'ab', bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+                  field.value = '\\u200babx';
+                  field.dispatchEvent(new InputEvent('input', {inputType: 'insertCompositionText', data: 'x', isComposing: true, bubbles: true}));
+                  field.dispatchEvent(new CompositionEvent('compositionend', {data: 'x', bubbles: true}));
+                  await settle();
+                  const p1CtrlExpected = [
+                    {op: 5, mods: 2, code: 'ControlLeft'},
+                    {op: 7, text: 'ab'},
+                    {op: 6, mods: 0, code: 'ControlLeft'},
+                    {op: 7, text: 'x'},
+                  ];
+                  if (ctrlBtn.getAttribute('aria-pressed') !== 'false' || JSON.stringify(window.__androidFrames) !== JSON.stringify(p1CtrlExpected)) {
+                    failures.push({name: 'P1 Ctrl+multichar->next composition', pressed: ctrlBtn.getAttribute('aria-pressed'), expected: p1CtrlExpected, actual: window.__androidFrames.slice()});
+                  }
+                  return failures;
+                })()""",
+                android_sid,
+            )
+            if bfs_res:
+                raise RuntimeError(f"Composition race regression checks failed: {bfs_res!r}")
             cdp.evaluate("window.__androidStream?.getTracks().forEach(t => t.stop())", android_sid)
         finally:
             cdp.call("Target.closeTarget", {"targetId": android_tid})
