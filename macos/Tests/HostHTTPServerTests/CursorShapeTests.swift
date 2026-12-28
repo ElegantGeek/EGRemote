@@ -14,12 +14,6 @@ final class CursorShapeTests: XCTestCase {
             ("pointingHand", .pointingHand, "pointer", true),
             ("openHand", .openHand, "grab", true),
             ("closedHand", .closedHand, "grabbing", true),
-            ("resizeLeftRight", .resizeLeftRight, "ew-resize", true),
-            ("resizeLeft", .resizeLeft, "ew-resize", true),
-            ("resizeRight", .resizeRight, "ew-resize", true),
-            ("resizeUpDown", .resizeUpDown, "ns-resize", true),
-            ("resizeUp", .resizeUp, "ns-resize", true),
-            ("resizeDown", .resizeDown, "ns-resize", true),
             ("crosshair", .crosshair, "crosshair", true),
             ("operationNotAllowed", .operationNotAllowed, "not-allowed", true),
             ("contextualMenu", .contextualMenu, "context-menu", false),
@@ -29,6 +23,12 @@ final class CursorShapeTests: XCTestCase {
         if #available(macOS 15.0, *) {
             cases.append(("zoomIn", .zoomIn, "zoom-in", false))
             cases.append(("zoomOut", .zoomOut, "zoom-out", false))
+            cases.append(("columnResize(all)", .columnResize(directions: .all), "col-resize", true))
+            cases.append(("columnResize(left)", .columnResize(directions: .left), "col-resize", true))
+            cases.append(("columnResize(right)", .columnResize(directions: .right), "col-resize", true))
+            cases.append(("rowResize(all)", .rowResize(directions: .all), "row-resize", true))
+            cases.append(("rowResize(up)", .rowResize(directions: .up), "row-resize", true))
+            cases.append(("rowResize(down)", .rowResize(directions: .down), "row-resize", true))
             let framePositions: [(String, NSCursor.FrameResizePosition, String)] = [
                 ("left", .left, "ew-resize"),
                 ("right", .right, "ew-resize"),
@@ -54,6 +54,15 @@ final class CursorShapeTests: XCTestCase {
                     ))
                 }
             }
+        } else {
+            cases.append(contentsOf: [
+                ("resizeLeftRight", .resizeLeftRight, "ew-resize", true),
+                ("resizeLeft", .resizeLeft, "ew-resize", true),
+                ("resizeRight", .resizeRight, "ew-resize", true),
+                ("resizeUpDown", .resizeUpDown, "ns-resize", true),
+                ("resizeUp", .resizeUp, "ns-resize", true),
+                ("resizeDown", .resizeDown, "ns-resize", true),
+            ])
         }
 
         var fingerprintToCSS: [UInt64: String] = [:]
@@ -70,6 +79,7 @@ final class CursorShapeTests: XCTestCase {
                     fingerprintToCSS[fp] = item.expectedCSS
                 }
             }
+            XCTAssertEqual(MediaEngine.cursorFrames[item.expectedCSS], BinaryControlFrame.encodeCursorShape(item.expectedCSS))
             XCTAssertEqual(MediaEngine.cursorShape(for: item.cursor), item.expectedCSS, "Unexpected CSS shape for \(item.label)")
         }
     }

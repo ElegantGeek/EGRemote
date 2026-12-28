@@ -431,7 +431,7 @@ private final class ActiveSession {
     private var prepareTask: Task<Void, Error>?
     private var lastSwitchTask: Task<Void, Never>?
     private var cursorTask: Task<Void, Never>?
-    private var lastCursorShape: String = "default"
+    private var lastCursorShape: String?
 
     init(transport: TailRTCSession, capture: MediaCapture, displayID: CGDirectDisplayID, viewer: TSAccess.Node?, direct: Bool, ownerClientIP: String? = nil, clientID: String? = nil) {
         self.transport = transport
@@ -592,7 +592,6 @@ private final class ActiveSession {
         transport.onConnected = { [weak self] in
             guard let self, !self.closed, !self.connected else { return }
             self.connected = true
-            self.startCursorPolling()
             if self.captureStarted {
                 self.capture.requestKeyframe()
                 self.didStart?()
@@ -608,6 +607,10 @@ private final class ActiveSession {
             }
         }
         transport.inputSession = controls
+        transport.onDataChannelOpen = { [weak self] label in
+            guard let self, !self.closed, label == "input" else { return }
+            self.startCursorPolling()
+        }
         transport.onDataChannelMessage = { [weak self] data in
             guard let self, !self.closed else { return }
             if data == Self.pictureReady {
@@ -654,17 +657,25 @@ private final class ActiveSession {
         }
     }
 
+    private func syncCursorShape() {
+        let shape = MediaEngine.currentCursorShape()
+        if shape != lastCursorShape,
+           let frame = MediaEngine.cursorFrames[shape],
+           transport.sendDataChannelBinary(frame) {
+            lastCursorShape = shape
+        }
+    }
+
     private func startCursorPolling() {
-        guard cursorTask == nil else { return }
+        lastCursorShape = nil
         MediaEngine.resetCursorShapeCache()
+        syncCursorShape()
+        guard cursorTask == nil else { return }
         cursorTask = Task { @MainActor [weak self] in
-            while let self, !Task.isCancelled, !self.closed {
-                let shape = MediaEngine.currentCursorShape()
-                if shape != self.lastCursorShape {
-                    self.lastCursorShape = shape
-                    self.sendBinary(BinaryControlFrame.encodeCursorShape(shape))
-                }
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(25))
+                guard let self, !self.closed else { return }
+                self.syncCursorShape()
             }
         }
     }
