@@ -55,9 +55,7 @@ enum {
     TR_WIRE_MAX_HOST_UPDATE_STATE = 6u,
 };
 
-#ifndef TR_WIRE_MAX_CLIPBOARD_FILES
 #define TR_WIRE_MAX_CLIPBOARD_FILES 32u
-#endif
 
 typedef struct { uint32_t last_seq; bool has_seq; } tr_wire_seq_t;
 typedef struct { uint8_t mods; uint16_t x, y; uint32_t seq; } tr_wire_mouse_move_t;

@@ -6,9 +6,8 @@
 #include <stddef.h>
 
 /* ---- Slab ring buffer (zero malloc on hot RTP send path) ---- */
-#ifndef TAILRTC_SLAB_SLOTS
 #define TAILRTC_SLAB_SLOTS 2048u
-#endif
+#define TAILRTC_SLAB_MASK  (TAILRTC_SLAB_SLOTS - 1u)
 #define TAILRTC_SLAB_SLOT_SIZE 1500u
 
 typedef struct tailrtc_slab_slot_s {

@@ -94,6 +94,27 @@ static void peer_sctp_msg_cb(void *vctx, uint16_t stream_id, uint32_t ppid,
     p->msg_count++;
 }
 
+static void on_audio_message(void *ud, const uint8_t *data, size_t len)
+{
+    session_cb_state_t *state = ud;
+    tailrtc_t *rtc = atomic_load(&state->rtc_handle);
+    if (len == 3 && memcmp(data, "gap", 3) == 0) rtc->last_audio_send_us -= 400000u;
+    if (len == 6 && memcmp(data, "expire", 6) == 0) rtc->red_until_us = tailrtc_now_us();
+    on_dc_msg_session_cb(ud, data, len);
+}
+
+static void advance_audio_time(tailrtc_sctp_t *peer, session_cb_state_t *state, const char *message)
+{
+    int count = atomic_load(&state->dc_msg_count);
+    CHECK(tailrtc_sctp_enqueue_text(peer, message, strlen(message)) == 0);
+    uint64_t deadline = tailrtc_now_ms() + 1000;
+    while (atomic_load(&state->dc_msg_count) == count && tailrtc_now_ms() < deadline) {
+        tailrtc_sctp_tick(peer, tailrtc_now_ms());
+        test_usleep(1000);
+    }
+    CHECK(atomic_load(&state->dc_msg_count) == count + 1);
+}
+
 void run_m3_audio_renegotiation_and_dc_scenario(void)
 {
     session_cb_state_t cb_state;
@@ -112,12 +133,13 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     cfg.on_connected = on_connected_cb;
     cfg.on_disconnected = on_disconnected_cb;
     cfg.on_datachannel_open = on_dc_open_session_cb;
-    cfg.on_datachannel_message = on_dc_msg_session_cb;
+    cfg.on_datachannel_message = on_audio_message;
     cfg.max_bitrate_bps = 10000000u;
     cfg.mtu = 1200u;
 
     tailrtc_t *rtc = tailrtc_create(&cfg);
     CHECK(rtc != NULL);
+    atomic_store(&cb_state.rtc_handle, rtc);
 
     uint16_t server_port = tailrtc_local_port(rtc);
     CHECK(server_port > 0);
@@ -367,9 +389,13 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     printf("audio payload contract: 482,640,1024,1200 accepted; 1201 rejected; wire <=1240\n");
 
     uint32_t ssrc = check_audio_packet(rtc, &pctx, peer_srtp, 6720, 40, 0, 0);
+    uint64_t before_loss = tailrtc_now_us();
     send_audio_rr(rtc, &pctx, peer_srtp, ssrc, 1);
+    uint64_t red_until = rtc->red_until_us;
+    CHECK(red_until >= before_loss + 8000000u && red_until <= tailrtc_now_us() + 8000000u);
     check_audio_packet(rtc, &pctx, peer_srtp, 7680, 1023, 40, 960);
     send_audio_rr(rtc, &pctx, peer_srtp, ssrc, 0);
+    CHECK(rtc->red_until_us == red_until);
     check_audio_packet(rtc, &pctx, peer_srtp, 24063, 148, 1023, 16383);
     check_audio_packet(rtc, &pctx, peer_srtp, 40447, 1024, 0, 0);
     check_audio_packet(rtc, &pctx, peer_srtp, 41407, 32, 0, 0);
@@ -377,10 +403,10 @@ void run_m3_audio_renegotiation_and_dc_scenario(void)
     check_audio_packet(rtc, &pctx, peer_srtp, 43327, 574, 0, 0);
     check_audio_packet(rtc, &pctx, peer_srtp, UINT32_MAX - 479, 40, 0, 0);
     check_audio_packet(rtc, &pctx, peer_srtp, 480, 32, 40, 960);
-    test_usleep(400000);
+    advance_audio_time(peer_sctp, &cb_state, "gap");
     check_audio_packet(rtc, &pctx, peer_srtp, 720, 40, 0, 0);
     check_audio_packet(rtc, &pctx, peer_srtp, 960, 32, 40, 240);
-    for (int i = 0; i < 78; i++) test_usleep(100000);
+    advance_audio_time(peer_sctp, &cb_state, "expire");
     check_audio_packet(rtc, &pctx, peer_srtp, 1440, 40, 0, 0);
     check_audio_packet(rtc, &pctx, peer_srtp, 2400, 32, 0, 0);
 

@@ -1,9 +1,7 @@
 #ifndef TAILRTC_HELLO_STATE_H
 #define TAILRTC_HELLO_STATE_H
 
-#ifndef DTLS_CH_REASM_MAX
 #define DTLS_CH_REASM_MAX 8192u
-#endif
 #define DTLS_REC_HDR_LEN  13u
 #define DTLS_HS_HDR_LEN   12u
 
