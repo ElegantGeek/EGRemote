@@ -12,5 +12,5 @@ static inline int64_t tr_refresh_delay_us(unsigned step) {
 }
 
 static inline uint32_t tr_refresh_fps(unsigned step, uint32_t fps) {
-    return step >= 3 && step <= TR_SETTLE_STEPS && fps > 6 ? 6 : fps;
+    return step >= 3 && fps > 6 ? 6 : fps;
 }
