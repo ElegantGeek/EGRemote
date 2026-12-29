@@ -353,6 +353,9 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     s->host = host;
     s->created_ms = tr_host_now_ms();
     pthread_mutex_init(&s->media_mu, NULL);
+    pthread_mutex_init(&s->capture_mu, NULL);
+    atomic_init(&s->cursor_shape, UINT8_MAX);
+    atomic_init(&s->clipboard_reset, false);
     pthread_cond_init(&s->capture_idle, NULL);
     tr_host_focus_start(s);
     atomic_init(&s->startup_failed, false);

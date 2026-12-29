@@ -273,6 +273,9 @@ int main(void) {
     memset(&s, 0, sizeof(s));
     s.host = &host;
     pthread_mutex_init(&s.media_mu, NULL);
+    pthread_mutex_init(&s.capture_mu, NULL);
+    atomic_init(&s.cursor_shape, UINT8_MAX);
+    atomic_init(&s.clipboard_reset, false);
     tr_stylus_uinput_init(&s.stylus);
     int dummy_rtc = 1;
     struct tr_input dummy_input = {0};
@@ -421,6 +424,7 @@ int main(void) {
 
     tr_stylus_uinput_destroy(&s.stylus, NULL);
     pthread_mutex_destroy(&dummy_input.lock);
+    pthread_mutex_destroy(&s.capture_mu);
     pthread_mutex_destroy(&s.media_mu);
     pthread_mutex_destroy(&host.mu);
     puts("test_host_media_wire: all checks passed");

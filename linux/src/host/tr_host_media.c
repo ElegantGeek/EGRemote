@@ -38,14 +38,13 @@ static void on_encoded_packet(const tr_encoded_pkt_t *pkt, void *userdata) {
 
 void tr_host_media_cursor_shape(tr_session_t *s, uint8_t shape) {
     if (!s || !s->rtc || shape >= TR_CURSOR_SHAPE_COUNT ||
-        (s->cursor_shape_sent && s->cursor_shape == shape)) return;
+        atomic_load_explicit(&s->cursor_shape, memory_order_relaxed) == shape) return;
     const char *name = tr_cursor_shape_name(shape);
     uint8_t frame[32];
     size_t n = tr_wire_encode_cursor_shape((const uint8_t *)name, strlen(name),
                                            frame, sizeof(frame));
     if (n > 0u && tailrtc_send_datachannel_binary(s->rtc, frame, n) == 0) {
-        s->cursor_shape_sent = true;
-        s->cursor_shape = shape;
+        atomic_store_explicit(&s->cursor_shape, shape, memory_order_relaxed);
     }
 }
 
@@ -134,7 +133,7 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
     bool idr = atomic_exchange(&s->force_idr, false);
     if (s->budget.data_saver) {
         uint32_t rate = s->target_bitrate_bps;
-        if (!frame->is_settle)
+        if (!frame->settle_step)
             rate = tr_video_frame_rate(&s->last_content_us, (uint64_t)frame->pts_us, (uint32_t)s->enc_fps,
                                        rate, tr_video_motion_limit(s->max_bitrate_bps), idr);
         tr_encoder_set_bitrate(s->enc, rate);
@@ -188,8 +187,12 @@ static bool clipboard_event(void *ctx, const uint8_t *frame, size_t len, uint64_
     pthread_mutex_lock(&host->mu);
     for (int i = 0; i < TR_MAX_SESSIONS; i++) {
         tr_session_t *s = host->sessions[i];
-        if (!s || !s->clipboard_ready || !atomic_load(&s->connected) ||
-            atomic_load(&s->tearing_down)) continue;
+        if (!s || !atomic_load(&s->connected) || atomic_load(&s->tearing_down)) continue;
+        if (atomic_exchange(&s->clipboard_reset, false)) {
+            s->clipboard_ready = true;
+            s->clipboard_revision = 0;
+        }
+        if (!s->clipboard_ready) continue;
         active = true;
         if (frame && s->rtc && s->clipboard_revision != revision &&
             tailrtc_send_datachannel_binary(s->rtc, frame, len) >= 0)
@@ -247,13 +250,17 @@ static void on_rtc_disconnected(void *userdata) {
     tr_host_sync_sleep_inhibit(s->host);
 }
 
+static void request_settle(tr_session_t *s) {
+    pthread_mutex_lock(&s->capture_mu);
+    if (s->cap) tr_capture_request_settle(s->cap);
+    pthread_mutex_unlock(&s->capture_mu);
+}
+
 static void on_rtc_request_keyframe(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s) return;
-    pthread_mutex_lock(&s->media_mu);
     atomic_store(&s->force_idr, true);
-    if (s->cap) tr_capture_request_settle(s->cap);
-    pthread_mutex_unlock(&s->media_mu);
+    request_settle(s);
 }
 
 static void on_rtc_target_bitrate(void *userdata, uint32_t bitrate_bps) {
@@ -266,18 +273,13 @@ static void on_rtc_target_bitrate(void *userdata, uint32_t bitrate_bps) {
 void tr_host_media_on_datachannel_open(tr_session_t *s, const char *label) {
     if (!s || !s->rtc || !label) return;
     if (strcmp(label, "input") == 0) {
-        pthread_mutex_lock(&s->host->mu);
-        s->clipboard_ready = true;
-        s->clipboard_revision = 0;
-        pthread_mutex_unlock(&s->host->mu);
+        atomic_store(&s->clipboard_reset, true);
         tr_transfer_monitor_clipboard(s->host->transfer, clipboard_event, s->host);
         uint8_t msg[2];
         size_t msg_len = tr_wire_encode_cursor_embedded(false, msg);
         tailrtc_send_datachannel_binary(s->rtc, msg, msg_len);
-        pthread_mutex_lock(&s->media_mu);
-        s->cursor_shape_sent = false;
-        if (s->cap) tr_capture_request_settle(s->cap);
-        pthread_mutex_unlock(&s->media_mu);
+        atomic_store_explicit(&s->cursor_shape, UINT8_MAX, memory_order_relaxed);
+        request_settle(s);
         if (atomic_load(&s->codec_mismatch)) {
             static const char k_reneg[] = "display-configuration-changed";
             pthread_mutex_lock(&s->media_mu);
@@ -388,7 +390,7 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
     }
     pthread_mutex_lock(&s->media_mu);
     tr_capture_t *cap = s->cap;
-    s->cap = NULL;
+    tr_host_set_capture_locked(s, NULL);
     pthread_mutex_unlock(&s->media_mu);
     if (cap) {
         tr_capture_stop(cap);
@@ -421,6 +423,7 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
     }
     pthread_mutex_unlock(&s->media_mu);
     pthread_cond_destroy(&s->capture_idle);
+    pthread_mutex_destroy(&s->capture_mu);
     pthread_mutex_destroy(&s->media_mu);
     free(s);
 }

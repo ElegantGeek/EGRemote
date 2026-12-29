@@ -173,6 +173,7 @@ set(TR_LINUX_SOURCES
   src/capture/tr_portal_monitor.c
   src/capture/tr_portal_eis.c
   src/capture/tr_portal_dbus_input.c
+  src/capture/pipewire/tr_capture_refresh.c
   src/capture/pipewire/tr_capture_hdr.c
   src/capture/pipewire/tr_capture_hdr_cursor.c
   src/capture/tr_capture_pipewire.c
@@ -568,6 +569,7 @@ if(BUILD_TESTING)
     src/capture/tr_portal_monitor.c
     src/capture/tr_portal_eis.c
     src/capture/tr_portal_dbus_input.c
+    src/capture/pipewire/tr_capture_refresh.c
     src/capture/pipewire/tr_capture_hdr.c
     src/capture/pipewire/tr_capture_hdr_cursor.c
     src/capture/tr_capture_pipewire.c

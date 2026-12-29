@@ -58,9 +58,9 @@ typedef struct tr_session {
     uint32_t max_bitrate_bps;
     bool show_cursor;
     bool clipboard_ready;
+    atomic_bool clipboard_reset;
     uint64_t clipboard_revision;
-    bool cursor_shape_sent;
-    uint8_t cursor_shape;
+    atomic_uchar cursor_shape;
     bool audio_enabled;
     tr_codec_t codec;
     bool hdr_requested;
@@ -80,6 +80,7 @@ typedef struct tr_session {
     tr_wire_seq_t pointer_seq;
 
     pthread_mutex_t media_mu;
+    pthread_mutex_t capture_mu;
     pthread_cond_t capture_idle;
     unsigned captures_draining;
     pthread_t startup_thread;
@@ -106,6 +107,12 @@ typedef struct tr_session {
     bool codec_renegotiate_sent;
     tr_stylus_uinput_t stylus;
 } tr_session_t;
+
+static inline void tr_host_set_capture_locked(tr_session_t *s, tr_capture_t *cap) {
+    pthread_mutex_lock(&s->capture_mu);
+    s->cap = cap;
+    pthread_mutex_unlock(&s->capture_mu);
+}
 
 struct tr_host_lock;
 void tr_host_lock_start(tr_host_t *host);

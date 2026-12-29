@@ -462,7 +462,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         pthread_mutex_lock(&s->media_mu);
         tr_capture_t *old_cap = s->cap;
         if (old_cap) ++s->captures_draining;
-        s->cap = new_cap;
+        tr_host_set_capture_locked(s, new_cap);
         snprintf(s->display_id, sizeof(s->display_id), "%s", disp_id);
         if (has_fps) s->fps = new_fps;
         if (tr_jv_is_bool(cursor)) s->show_cursor = tr_jv_bool(cursor, false);
