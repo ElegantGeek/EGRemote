@@ -182,6 +182,14 @@ extension TailRTCSession {
         kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue!
     ] as CFDictionary
 
+    private static func frameRateHint(_ fps: Int, _ width: Int32, _ height: Int32, lowLatency: Bool) -> NSNumber {
+        if lowLatency {
+            let blocks = ((Int(width) + 15) / 16) * ((Int(height) + 15) / 16)
+            if blocks * fps > H264HighLevel.levels[0x34]!.maxBlocksPerSecond { return 12 }
+        }
+        return NSNumber(value: fps)
+    }
+
     private func ensureEncoderLocked(
         width: Int32,
         height: Int32,
@@ -288,7 +296,7 @@ extension TailRTCSession {
             (kVTCompressionPropertyKey_ColorPrimaries, color.primaries),
             (kVTCompressionPropertyKey_TransferFunction, color.transfer),
             (kVTCompressionPropertyKey_YCbCrMatrix, color.matrix),
-            (kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: initExpectedFps)),
+            (kVTCompressionPropertyKey_ExpectedFrameRate, Self.frameRateHint(initExpectedFps, width, height, lowLatency: lowLatencyRateControl)),
             (kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: 7200)),
             (kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 240))
         ]
@@ -560,7 +568,7 @@ extension TailRTCSession {
             _ = VTSessionSetProperty(
                 session,
                 key: kVTCompressionPropertyKey_ExpectedFrameRate,
-                value: NSNumber(value: expectedFpsUpdate)
+                value: Self.frameRateHint(expectedFpsUpdate, width, height, lowLatency: lowLatency)
             )
         }
 
