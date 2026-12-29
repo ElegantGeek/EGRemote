@@ -276,7 +276,7 @@ static void test_direct_mode_local_key_lifecycle(void) {
     cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
     cfg.direct_mode = true;
 
-    /* Start failure removes local.key and does not create settings.json. */
+    /* Failed start creates neither local.key nor settings.json. */
     g_start_http_rc = -1;
     tr_host_t *h1 = tr_host_create(&cfg);
     assert(h1 != NULL);

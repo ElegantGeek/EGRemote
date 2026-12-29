@@ -492,12 +492,10 @@ int tr_host_start(tr_host_t *host) {
     host->stopping = false;
     pthread_mutex_unlock(&host->mu);
 
-    if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES) ||
-        !tr_settings_write_local_key(host->local_key)) {
+    if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES)) {
         host->local_key[0] = '\0';
         return -1;
     }
-    host->local_key_written = true;
 
     if (host->cfg.headless) {
         tr_display_t d[4];
@@ -516,14 +514,13 @@ int tr_host_start(tr_host_t *host) {
     }
 
     tr_host_lock_start(host);
-    if (tr_host_start_http(host) != 0) {
+    if (tr_host_start_http(host) != 0 || !tr_settings_write_local_key(host->local_key)) {
+        tailhttp_destroy(host->http);
+        host->http = NULL;
         tr_host_lock_stop(host);
-        if (host->local_key_written) {
-            tr_settings_remove_local_key(host->local_key);
-            host->local_key_written = false;
-        }
         return -1;
     }
+    host->local_key_written = true;
 
     uint16_t bound_port = tailhttp_port(host->http);
     if (host->cfg.direct_mode) {
