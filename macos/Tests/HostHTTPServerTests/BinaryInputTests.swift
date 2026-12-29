@@ -473,6 +473,46 @@ final class BinaryInputTests: XCTestCase {
     }
 
     @MainActor
+    func testSecureInputHandoffReleasesLocalPressOnce() {
+        let cases: [(Data, Data, CGEventType)] = [
+            (Self.makeButtonFrame(down: true, x: 100, y: 100, seq: 1),
+             Self.makeButtonFrame(down: false, x: 100, y: 100, seq: 2), .leftMouseUp),
+            (Self.makeKeyFrame(down: true, code: "KeyA"),
+             Self.makeKeyFrame(down: false, code: "KeyA"), .keyUp),
+            (Self.makeKeyFrame(down: true, mods: 1, code: "ShiftLeft"),
+             Self.makeKeyFrame(down: false, code: "ShiftLeft"), .flagsChanged),
+        ]
+        for (press, release, expected) in cases {
+            let bounds = CGRect(x: 0, y: 0, width: 1001, height: 1001)
+            var localEvents: [CGEvent] = []
+            var daemonEvents: [CGEvent] = []
+            let local = PlatformInputSession(bounds: bounds) { localEvents.append($0) }
+            let daemon = PlatformInputSession(bounds: bounds) { daemonEvents.append($0) }
+            local.isSecureEventInputEnabled = { false }
+            local.handle(press)
+            XCTAssertEqual(localEvents.count, 1)
+            localEvents.removeAll()
+
+            local.isSecureEventInputEnabled = { true }
+            var forwarded = false
+            local.forwardPrivilegedInput = { _, _, data, prepare in
+                prepare?()
+                XCTAssertEqual(localEvents.map(\.type), [expected])
+                daemon.handleDirect(data)
+                forwarded = true
+                return true
+            }
+            local.releasePrivilegedInput = { _ in daemon.releaseHeld() }
+            local.handle(release)
+            XCTAssertTrue(forwarded)
+            XCTAssertEqual(localEvents.first?.flags, [])
+            local.releaseHeld()
+            XCTAssertEqual(localEvents.map(\.type), [expected])
+            XCTAssertTrue(daemonEvents.isEmpty)
+        }
+    }
+
+    @MainActor
     func testSideMouseButtonsBinaryDragAndRelease() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) {

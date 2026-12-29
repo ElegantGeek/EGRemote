@@ -236,15 +236,19 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         Self.perform { releaseHeldOnQueue() }
     }
 
-    private func releaseHeldOnQueue() {
+    private func releaseLocalInputOnQueue() {
         withStateOps { ops, ctx in
             tr_input_state_release_all(&inputState, ops, ctx)
         }
         syncPinchReleaseOnQueue()
-        stylus.release(fallbackLocation: CGEvent(source: nil)?.location ?? lastPointerLocation, postEvent: postEvent)
         wheelAccX = 0
         wheelAccY = 0
         lastWheelIsPixel = nil
+    }
+
+    private func releaseHeldOnQueue() {
+        releaseLocalInputOnQueue()
+        stylus.release(fallbackLocation: CGEvent(source: nil)?.location ?? lastPointerLocation, postEvent: postEvent)
         if forwardedToDaemon {
             forwardedToDaemon = false
             releasePrivilegedInput(sessionID)
@@ -266,11 +270,13 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             }
             if isSecureEventInputEnabled(),
                forwardPrivilegedInput(sessionID, display, Data(bytes), {
+                   guard !self.forwardedToDaemon else { return }
                    self.stylus.leaveProximity(
                        fallbackLocation: self.lastPointerLocation,
                        modifierFlags: self.activeModifierFlags(),
                        postEvent: self.postEvent
                    )
+                   self.releaseLocalInputOnQueue()
                }) {
                 forwardedToDaemon = true
                 if let frame, let completion = onTextFocus {
