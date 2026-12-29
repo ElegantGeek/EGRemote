@@ -1,6 +1,31 @@
 import AppKit
 import CTailRTC
 import Carbon
+import os
+
+struct MousePress {
+    private static let counter = OSAllocatedUnfairLock(initialState: Int16(0))
+    private var number: Int64 = 0
+
+    mutating func stamp(_ event: CGEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            number = Self.counter.withLock { last in
+                last = last == .max ? 1 : last + 1
+                return Int64(last)
+            }
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            event.setIntegerValueField(.mouseEventNumber, value: number)
+            number = 0
+            return
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            break
+        default:
+            return
+        }
+        event.setIntegerValueField(.mouseEventNumber, value: number)
+    }
+}
 
 enum BinaryInputFrame: Equatable {
     case mouseMove(modifiers: UInt8, x: UInt16, y: UInt16, seq: UInt32)
@@ -95,6 +120,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private var pinchLocation: CGPoint?
     private var forwardedToDaemon = false
     private var lastPointerLocation: CGPoint?
+    private var mousePresses = Array(repeating: MousePress(), count: Int(TR_WIRE_MOUSE_BUTTON_COUNT))
     private var lastClickButton: UInt8 = 0xFF
     private var lastClickTime: TimeInterval = 0
     private var lastClickPoint: CGPoint = .zero
@@ -147,7 +173,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
             ? (lastPointerLocation ?? CGEvent(source: nil)?.location ?? bounds.origin)
             : (CGEvent(source: nil)?.location ?? lastPointerLocation ?? bounds.origin)
         let up: CGEventType = buttonNumber == 0 ? .leftMouseUp : buttonNumber == 1 ? .rightMouseUp : .otherMouseUp
-        if let event = Self.makeMouseEvent(type: up, point: point, cgButtonNumber: buttonNumber) {
+        if let event = makeMouseEvent(type: up, point: point, cgButtonNumber: buttonNumber) {
             event.flags = []
             postEvent(event)
         }
@@ -318,7 +344,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 deltaY = 0
             }
             lastPointerLocation = eventPoint
-            guard let event = Self.makeMouseEvent(
+            guard let event = makeMouseEvent(
                 type: type,
                 point: eventPoint,
                 cgButtonNumber: buttonNumber,
@@ -356,7 +382,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 lastClickTime = now
                 lastClickPoint = point
             }
-            guard let event = Self.makeMouseEvent(type: type, point: point, cgButtonNumber: buttonNumber) else { return }
+            guard let event = makeMouseEvent(type: type, point: point, cgButtonNumber: buttonNumber) else { return }
             event.setIntegerValueField(.mouseEventClickState, value: lastClickCount)
             event.flags = flags(fromBits: Int(mods))
             postEvent(event)
@@ -509,7 +535,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         return (resolved, dx, dy)
     }
 
-    private static func makeMouseEvent(
+    private func makeMouseEvent(
         type: CGEventType,
         point: CGPoint,
         cgButtonNumber: Int64,
@@ -518,6 +544,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     ) -> CGEvent? {
         let button: CGMouseButton = cgButtonNumber == 0 ? .left : cgButtonNumber == 1 ? .right : .center
         guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return nil }
+        if type != .mouseMoved { mousePresses[Int(cgButtonNumber)].stamp(event) }
         if cgButtonNumber >= 2 {
             event.setIntegerValueField(.mouseEventButtonNumber, value: cgButtonNumber)
         }

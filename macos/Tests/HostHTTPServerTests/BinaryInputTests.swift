@@ -459,6 +459,41 @@ final class BinaryInputTests: XCTestCase {
     }
 
     @MainActor
+    func testMouseEventNumbersAcrossClicks() {
+        var numbers: [Int64] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 100, height: 100)) {
+            numbers.append($0.getIntegerValueField(.mouseEventNumber))
+        }
+        for down in [true, false, true, false] {
+            session.handleDirect(Self.makeButtonFrame(down: down, button: 0, x: 100, y: 100, seq: 0))
+        }
+        guard numbers.count == 4 else { return XCTFail("Expected two clicks") }
+        XCTAssertGreaterThan(numbers[0], 0)
+        XCTAssertGreaterThan(numbers[2], numbers[0])
+        XCTAssertEqual(numbers, [numbers[0], numbers[0], numbers[2], numbers[2]])
+    }
+
+    func testMouseEventNumbersAcrossOverlappingDrags() {
+        var posted: [CGEvent] = []
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 100, height: 100)) {
+            posted.append($0)
+        }
+        session.handleDirect(Self.makeButtonFrame(down: true, button: 0, x: 100, y: 100, seq: 1))
+        session.handleDirect(Self.makeButtonFrame(down: true, button: 2, x: 100, y: 100, seq: 2))
+        session.handleDirect(Self.makeMoveFrame(x: 20000, y: 100, seq: 3))
+        session.handleDirect(Self.makeButtonFrame(down: false, button: 0, x: 20000, y: 100, seq: 4))
+        session.handleDirect(Self.makeMoveFrame(x: 30000, y: 100, seq: 5))
+        session.handleDirect(Self.makeButtonFrame(down: false, button: 2, x: 30000, y: 100, seq: 6))
+        XCTAssertEqual(posted.map(\.type), [.leftMouseDown, .rightMouseDown, .leftMouseDragged,
+                                            .leftMouseUp, .rightMouseDragged, .rightMouseUp])
+        let numbers = posted.map { $0.getIntegerValueField(.mouseEventNumber) }
+        guard numbers.count == 6 else { return }
+        let left = numbers[0], right = numbers[1]
+        XCTAssertGreaterThan(left, 0)
+        XCTAssertGreaterThan(right, left)
+        XCTAssertEqual(numbers, [left, right, left, left, right, right])
+    }
+
     func testSideMouseButtonsBinaryDragAndRelease() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) {
@@ -485,8 +520,12 @@ final class BinaryInputTests: XCTestCase {
 
         session.handleDirect(Self.makeButtonFrame(down: true, button: 3, x: 0x8000, y: 0x8000, seq: 0))
         session.handleDirect(Self.makeButtonFrame(down: true, button: 4, x: 0x8000, y: 0x8000, seq: 0))
+        let heldNumbers = posted.map { $0.getIntegerValueField(.mouseEventNumber) }
+        XCTAssertEqual(Set(heldNumbers).count, 2)
+        XCTAssertTrue(heldNumbers.allSatisfy { $0 > 0 })
         posted.removeAll()
         session.releaseHeld()
+        XCTAssertEqual(posted.map { $0.getIntegerValueField(.mouseEventNumber) }, heldNumbers)
         XCTAssertEqual(posted.count, 2)
         XCTAssertEqual(posted[0].type, .otherMouseUp)
         XCTAssertEqual(posted[0].getIntegerValueField(.mouseEventButtonNumber), 3)
