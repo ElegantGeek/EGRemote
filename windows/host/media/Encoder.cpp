@@ -407,6 +407,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     }
     if (FAILED(hr)) return requireHr(hr, ("SetOutputType [" + friendlyName_ + "]").c_str(), err);
     st_->configuredOutType = outType;
+    st_->hevc = hevc;
+    st_->hdr = hdr_;
 
     ComPtr<IMFMediaType> inType;
     if (!requireHr(MFCreateMediaType(&inType), "Create input media type", err) ||

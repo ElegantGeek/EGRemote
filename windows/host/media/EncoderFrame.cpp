@@ -1,4 +1,5 @@
 #include "Encoder.h"
+#include "hevc/HevcVuiPatcher.h"
 #include <codecapi.h>
 #include <d3d11.h>
 #include <mfapi.h>
@@ -410,7 +411,17 @@ bool Encoder::drainOutput(AsyncState& st, bool async, std::string* err, bool* pr
     {
         std::lock_guard lk(st.callbackMutex);
         if (!st.stopping.load(std::memory_order_acquire) && st.packetCallback) {
-            st.packetCallback(EncodedPacket{ptr, curLen, outPts, cleanPoint != 0, encodeSeconds});
+            EncodedPacket packet{ptr, curLen, outPts, cleanPoint != 0, encodeSeconds};
+            if (packet.key && st.hevc) {
+                const auto patched = hevc::patchColour({ptr, curLen}, st.hdr);
+                if (!patched.empty()) {
+                    packet.data = patched.data();
+                    packet.size = patched.size();
+                }
+                st.packetCallback(packet);
+            } else {
+                st.packetCallback(packet);
+            }
         }
     }
     contig->Unlock();
