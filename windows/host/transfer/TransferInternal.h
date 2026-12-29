@@ -25,7 +25,6 @@ ClipboardTextStatus decodeBoundedUtf16ToUtf8(const wchar_t* wptr, size_t maxWcha
                                              size_t maxUtf8Bytes, std::string& out);
 bool isValidUtf8NoNul(std::string_view utf8);
 void extractDropPaths(HDROP drop, std::vector<std::wstring>& out, UINT maxEntries = 64);
-std::vector<std::wstring> parseClipboardFileLines(std::string_view utf8Payload, size_t maxEntries = 64);
 
 enum class ClipboardInspectionKind {
     Empty,

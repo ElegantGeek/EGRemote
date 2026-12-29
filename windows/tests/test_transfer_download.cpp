@@ -114,29 +114,6 @@ void testOpenDownloadRejectsMissingDirAndSymlink() {
     tv::fs::removeAll(dir);
 }
 
-void testParseClipboardFileLines() {
-    using tv::transfer_detail::parseClipboardFileLines;
-
-    const std::string raw =
-        "C:\\Users\\lewis\\Desktop\\a.txt\r\n"
-        "\n"
-        "C:\\Users\\lewis\\Desktop\\文件 café.png\n"
-        "bad\x01path.txt\n"
-        "bad\x7Fpath.txt\n"
-        "C:\\temp\\last.bin";
-
-    auto parsed = parseClipboardFileLines(raw, 64);
-    CHECK(parsed.size() == 3);
-    if (parsed.size() == 3) {
-        CHECK(parsed[0] == L"C:\\Users\\lewis\\Desktop\\a.txt");
-        CHECK(parsed[1] == L"C:\\Users\\lewis\\Desktop\\文件 café.png");
-        CHECK(parsed[2] == L"C:\\temp\\last.bin");
-    }
-
-    auto capped = parseClipboardFileLines(raw, 2);
-    CHECK(capped.size() == 2);
-}
-
 void testUploadFilenameStripsBidiControlsAndPreservesUnicode() {
     std::wstring dir = makeTempDir(L"bidi");
     tv::Transfer transfer(dir);
@@ -563,7 +540,6 @@ int main(int argc, char** argv) {
 
     testOpenDownloadValidAndResponseStream();
     testOpenDownloadRejectsMissingDirAndSymlink();
-    testParseClipboardFileLines();
     testUploadFilenameStripsBidiControlsAndPreservesUnicode();
     testExtendedPathPrefixAndNormalizeCanonicalDirectory();
     testFolderDestinationUploadContract();

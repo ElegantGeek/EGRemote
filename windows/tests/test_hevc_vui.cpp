@@ -75,7 +75,6 @@ static void verify(const Packet& sps, size_t flag, bool hdr, bool fourBytes) {
 
 int main() {
     for (bool hdr : {false, true}) {
-        // FFmpeg trace_headers bit offsets minus the two-byte NAL header.
         verify(main8, 224 - 16, hdr, false);
         verify(main10, 230 - 16, hdr, true);
         verify(layered, 456 - 16, hdr, true);

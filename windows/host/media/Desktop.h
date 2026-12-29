@@ -177,6 +177,7 @@ private:
     DXGI_MODE_ROTATION duplicationRotation_ = DXGI_MODE_ROTATION_IDENTITY;
     DXGI_MODE_ROTATION capturedRotation_ = DXGI_MODE_ROTATION_IDENTITY;
     ComPtr<ID3D11Texture2D> lastFrame_;
+    ComPtr<ID3D11ShaderResourceView> lastFrameSrv_;
     ComPtr<ID3D11Texture2D> capturedFrame_;
     ComPtr<ID3D11Texture2D> composited_;
     ComPtr<IDXGISurface1> compositedSurface_;

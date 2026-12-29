@@ -213,28 +213,6 @@ void extractDropPaths(HDROP drop, std::vector<std::wstring>& out, UINT maxEntrie
     }
 }
 
-std::vector<std::wstring> parseClipboardFileLines(std::string_view utf8Payload, size_t maxEntries) {
-    std::vector<std::wstring> out;
-    size_t pos = 0;
-    while (pos < utf8Payload.size() && out.size() < maxEntries) {
-        const size_t nl = utf8Payload.find('\n', pos);
-        std::string_view line = (nl == std::string_view::npos)
-            ? utf8Payload.substr(pos)
-            : utf8Payload.substr(pos, nl - pos);
-        pos = (nl == std::string_view::npos) ? utf8Payload.size() : nl + 1;
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        if (line.empty()) continue;
-        bool valid = true;
-        for (unsigned char c : line) {
-            if (c < 0x20 || c == 0x7F) { valid = false; break; }
-        }
-        if (!valid) continue;
-        std::wstring wide = i18n::toWide(line);
-        if (!wide.empty() && wide.size() < 32768) out.push_back(std::move(wide));
-    }
-    return out;
-}
-
 bool encodeClipboardTextProbePayload(std::string_view utf8Text, std::string& outPayload) {
     outPayload.clear();
     if (utf8Text.empty() || utf8Text.size() > Transfer::kMaxClipboardTextBytes) return false;
