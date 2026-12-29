@@ -86,7 +86,8 @@ constexpr char kZhHansBlob[] =
     "刚刚\0"
     "{n} 分钟前\0"
     "{n} 小时前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "要使用远程解锁，请用官方安装程序将 TailRemote 安装到受保护的系统文件夹中。\0";
 
 
 constexpr char kZhHantBlob[] =
@@ -177,7 +178,8 @@ constexpr char kZhHantBlob[] =
     "剛剛\0"
     "{n} 分鐘前\0"
     "{n} 小時前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "若要使用遠端解鎖，請用官方安裝程式將 TailRemote 安裝到受保護的系統資料夾。\0";
 
 
 constexpr char kJaBlob[] =
@@ -268,7 +270,8 @@ constexpr char kJaBlob[] =
     "たった今\0"
     "{n}分前\0"
     "{n}時間前\0"
-    "{n}日前\0";
+    "{n}日前\0"
+    "リモートロック解除を使うには、公式インストーラーで TailRemote を保護されたシステムフォルダーにインストールしてください。\0";
 
 
 constexpr char kKoBlob[] =
@@ -359,7 +362,8 @@ constexpr char kKoBlob[] =
     "방금 전\0"
     "{n}분 전\0"
     "{n}시간 전\0"
-    "{n}일 전\0";
+    "{n}일 전\0"
+    "원격 잠금 해제를 사용하려면 공식 설치 프로그램으로 TailRemote를 보호된 시스템 폴더에 설치하세요.\0";
 
 
 constexpr char kDeBlob[] =
@@ -450,7 +454,8 @@ constexpr char kDeBlob[] =
     "gerade eben\0"
     "vor {n} Min.\0"
     "vor {n} Std.\0"
-    "vor {n} T.\0";
+    "vor {n} T.\0"
+    "Installieren Sie TailRemote für die Fernentsperrung mit dem offiziellen Installationsprogramm in einem geschützten Systemordner.\0";
 
 
 constexpr char kFrBlob[] =
@@ -541,7 +546,8 @@ constexpr char kFrBlob[] =
     "à l’instant\0"
     "il y a {n} min\0"
     "il y a {n} h\0"
-    "il y a {n} j\0";
+    "il y a {n} j\0"
+    "Pour utiliser le déverrouillage à distance, installez TailRemote dans un dossier système protégé avec le programme d’installation officiel.\0";
 
 
 constexpr char kEsBlob[] =
@@ -632,7 +638,8 @@ constexpr char kEsBlob[] =
     "ahora mismo\0"
     "hace {n} min\0"
     "hace {n} h\0"
-    "hace {n} d\0";
+    "hace {n} d\0"
+    "Para usar el desbloqueo remoto, instala TailRemote en una carpeta protegida del sistema con el instalador oficial.\0";
 
 
 constexpr char kPtBlob[] =
@@ -723,4 +730,5 @@ constexpr char kPtBlob[] =
     "agora\0"
     "há {n} min\0"
     "há {n} h\0"
-    "há {n} d\0";
+    "há {n} d\0"
+    "Para usar o desbloqueio remoto, instale o TailRemote em uma pasta protegida do sistema com o instalador oficial.\0";
