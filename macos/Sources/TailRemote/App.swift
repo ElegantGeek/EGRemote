@@ -136,6 +136,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        host.onDirectEnabledChanged = { [weak self] _ in
+            guard let self else { return }
+            self.tailnetRecovery.reconcileAutoRecovery(isConnected: self.isTailnetOnline)
+            guard self.wantsTailscalePolling else { return }
+            if let model = self.mainWindow?.model { model.refreshPeers() } else { Task { await self.syncTailnetStatus() } }
+        }
         Task {
             do { try await server.run() }
             catch {
@@ -201,12 +207,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private var wantsTailscalePolling: Bool {
+        !host.directConfig.enabled || (hubModel?.shareTab ?? HubViewModel.savedShareTab) == .tailscale
+    }
     private var logTailnetErrors = false
     private lazy var tailnetRecovery = TailnetRecoveryController(
-        sync: { [weak self] in
-            guard let self else { return true }
-            return await self.executeTailnetSync(logErrors: self.logTailnetErrors)
-        }
+        shouldAutoRecover: { [weak self] in self?.wantsTailscalePolling ?? false },
+        sync: { [weak self] in guard let self else { return true }; return await self.executeTailnetSync(logErrors: self.logTailnetErrors) }
     )
     private var wakeObserver: NSObjectProtocol?
     private var pathMonitor: NWPathMonitor?
@@ -365,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
-        if host.networkError != nil {
+        if host.networkError != nil || (host.access == nil && host.directConfig.enabled) {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
         let updateTitle: String?
@@ -403,6 +410,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuDiscoveryGen &+= 1
         openMenu = menu
+        guard wantsTailscalePolling else {
+            if peers.isEmpty { discoveryMessage = host.networkError ?? AppLanguage.t("menu.noPeers"); updatePeerItemsInPlace(in: menu) }
+            return
+        }
         let gen = menuDiscoveryGen
         PeerDiscovery.discover(recent: recent) { [weak self] result in
             DispatchQueue.main.async {
@@ -673,6 +684,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         await self?.syncTailnetStatus()
                         done()
                     }
+                },
+                onShareTabChanged: { [weak self] in
+                    guard let self else { return }
+                    self.tailnetRecovery.reconcileAutoRecovery(isConnected: self.isTailnetOnline)
                 },
                 onOpenPeer: { [weak self] peer in self?.openPeer(id: peer.id, fallbackTitle: peer.name) },
                 onPeersUpdated: { [weak self] found in

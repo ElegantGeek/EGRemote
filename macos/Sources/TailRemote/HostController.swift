@@ -33,6 +33,7 @@ final class HostController {
     private var directListening = false
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
+    var onDirectEnabledChanged: ((Bool) -> Void)?
     private var directUpdating = false
     private var directWaiters: [@MainActor () -> Void] = []
     var restoreTask: Task<Void, Never>?
@@ -162,9 +163,13 @@ final class HostController {
                 if !next.enabled || next.token != self.directConfig.token {
                     self.media.endDirectViewers()
                 }
+                let wasEnabled = self.directConfig.enabled
                 self.directListening = next.enabled
                 self.directConfig = next
                 self.directError = nil
+                if next.enabled != wasEnabled {
+                    self.onDirectEnabledChanged?(next.enabled)
+                }
                 self.finishDirectUpdate()
                 completion(.success(next))
             } catch {
