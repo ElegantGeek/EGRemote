@@ -16,7 +16,7 @@ static inline uint32_t tr_video_limit(tr_video_budget_t budget, uint32_t width,
 }
 
 static inline uint32_t tr_video_motion_limit(uint32_t cap) {
-    uint32_t rate = cap * 4u / 5u;
+    uint32_t rate = (uint32_t)((uint64_t)cap * 4u / 5u);
     return rate < 300000u ? 300000u : rate;
 }
 
@@ -24,7 +24,7 @@ static inline uint32_t tr_video_frame_rate(uint64_t *last_us, uint64_t now_us, u
                                            uint32_t target, uint32_t motion_limit, bool key) {
     uint64_t prev = *last_us;
     *last_us = now_us;
-    if (!key && motion_limit && target > motion_limit && prev && now_us > prev &&
+    if (!key && fps && motion_limit && target > motion_limit && prev && now_us > prev &&
         now_us - prev <= 2000000u / fps) return motion_limit;
     return target;
 }

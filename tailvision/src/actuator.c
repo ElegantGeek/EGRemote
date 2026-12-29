@@ -19,7 +19,9 @@ void tv_choose_rate(tailvision_session *s, const tailvision_frame *f,
                     uint32_t requested, double pressure) {
     tv_actuator *a = &s->actuator;
     if (f->rate_limit_bps && requested > f->rate_limit_bps) requested = f->rate_limit_bps;
-    requested = tv_rate_step(requested, s->config.bitrate_quantum);
+    uint32_t quantum = s->config.bitrate_quantum;
+    if (f->rate_limit_bps && quantum > f->rate_limit_bps) quantum = f->rate_limit_bps;
+    requested = tv_rate_step(requested, quantum);
     double relative = ((double)requested - a->average_rate) / tv_max(requested, a->average_rate);
     if (relative * a->evidence <= 0) a->evidence = 0;
     a->evidence += relative * s->period;
