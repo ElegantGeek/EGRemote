@@ -42,7 +42,7 @@ struct Bits {
     }
 
     void codes(unsigned count) {
-        while (count-- && valid) ue();
+        for (; count && valid; --count) ue();
     }
 };
 
