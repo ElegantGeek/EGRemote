@@ -304,10 +304,14 @@ static void test_h264_and_h265_packetization(void)
     }
 
     cap->count = 0;
-    pkts = tailrtc_h265_packetize_frame(
-        &hevc_sender, hvcc_idr, sizeof(hvcc_idr), 1, 180000, 1,
-        vps, sizeof(vps), hsps, sizeof(hsps), hpps, sizeof(hpps),
-        test_acquire, test_commit, cap);
+    tailrtc_video_frame_t hevc = {
+        .codec = TAILRTC_CODEC_H265, .data = hvcc_idr, .len = sizeof(hvcc_idr), .is_avcc = 1,
+        .rtp_timestamp_90khz = 180000, .is_keyframe = 1,
+        .vps = vps, .vps_len = sizeof(vps),
+        .sps = hsps, .sps_len = sizeof(hsps),
+        .pps = hpps, .pps_len = sizeof(hpps),
+    };
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
     CHECK(pkts == 4 && cap->count == 4); /* 1 AP + 3 FU */
 
     /* Verify multi-extmap header (12 + 12 = 24 bytes): playout-delay(5) + twcc(3) + 1B pad */
@@ -417,10 +421,11 @@ static void test_h264_and_h265_packetization(void)
     hevc_tiny[5] = 0; hevc_tiny[6] = 0; hevc_tiny[7] = 0; hevc_tiny[8] = 2;
     hevc_tiny[9] = 0x02; hevc_tiny[10] = 0x01; /* 2-byte NAL */
     cap->count = 0;
-    pkts = tailrtc_h265_packetize_frame(
-        &hevc_sender, hevc_tiny, sizeof(hevc_tiny), 1, 181000, 0,
-        NULL, 0, NULL, 0, NULL, 0,
-        test_acquire, test_commit, cap);
+    hevc = (tailrtc_video_frame_t){
+        .codec = TAILRTC_CODEC_H265, .data = hevc_tiny, .len = sizeof(hevc_tiny), .is_avcc = 1,
+        .rtp_timestamp_90khz = 181000, .is_keyframe = 0,
+    };
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
     CHECK(pkts == 2 && cap->count == 2);
     CHECK(cap->lens[0] == 24u + 1u && (cap->pkts[0][1] & 0x80u) == 0u);
     CHECK(cap->lens[1] == 24u + 2u && (cap->pkts[1][1] & 0x80u) == 0x80u);
@@ -435,15 +440,57 @@ static void test_h264_and_h265_packetization(void)
     small_idr[4] = (uint8_t)(19u << 1); small_idr[5] = 0x01u;
     memset(small_idr + 6, 0x99, 14);
     cap->count = 0;
-    pkts = tailrtc_h265_packetize_frame(
-        &hevc_sender, small_idr, sizeof(small_idr), 1, 182000, 1,
-        big_vps, sizeof(big_vps), big_sps, sizeof(big_sps), big_pps, sizeof(big_pps),
-        test_acquire, test_commit, cap);
+    hevc = (tailrtc_video_frame_t){
+        .codec = TAILRTC_CODEC_H265, .data = small_idr, .len = sizeof(small_idr), .is_avcc = 1,
+        .rtp_timestamp_90khz = 182000, .is_keyframe = 1,
+        .vps = big_vps, .vps_len = sizeof(big_vps),
+        .sps = big_sps, .sps_len = sizeof(big_sps),
+        .pps = big_pps, .pps_len = sizeof(big_pps),
+    };
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
     CHECK(pkts == 4 && cap->count == 4); /* 3 separate param-set NALs + 1 IDR */
     CHECK(cap->lens[0] == 24u + 500u && cap->pkts[0][24] == 0x40u);
     CHECK(cap->lens[1] == 24u + 500u && cap->pkts[1][24] == 0x42u);
     CHECK(cap->lens[2] == 24u + 500u && cap->pkts[2][24] == 0x44u);
     CHECK(cap->lens[3] == 24u + 16u && (cap->pkts[3][1] & 0x80u) == 0x80u);
+
+    uint8_t sei[] = {0x4e, 1, 144, 4, 3, 232, 1, 144, 0x80};
+    hevc.prefix_sei = sei;
+    hevc.prefix_sei_len = sizeof(sei);
+    hevc.vps_len = hevc.sps_len = hevc.pps_len = 100u;
+    big_vps[1] = big_sps[1] = big_pps[1] = 2;
+    size_t ap_len = 2u + 3u * 102u + 2u + sizeof(sei);
+    hevc_sender.max_payload = (uint16_t)(ap_len + 12u);
+    cap->count = 0;
+    CHECK(tailrtc_video_frame_packet_count(&hevc_sender, &hevc) == 2);
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
+    CHECK(pkts == 2 && cap->count == 2 && cap->lens[0] == 24u + ap_len);
+    CHECK(cap->pkts[0][24] == 0x60 && cap->pkts[0][25] == 1);
+    const uint8_t *last = cap->pkts[0] + cap->lens[0] - sizeof(sei);
+    CHECK(tailrtc_rd_be16(last - 2) == sizeof(sei) && memcmp(last, sei, sizeof(sei)) == 0);
+    CHECK((cap->pkts[0][1] & 0x80) == 0 && (cap->pkts[1][1] & 0x80) != 0);
+
+    --hevc_sender.max_payload;
+    cap->count = 0;
+    CHECK(tailrtc_video_frame_packet_count(&hevc_sender, &hevc) == 5);
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
+    CHECK(pkts == 5 && cap->count == 5 && cap->lens[3] == 24u + sizeof(sei));
+    CHECK(memcmp(cap->pkts[3] + 24, sei, sizeof(sei)) == 0);
+    CHECK((cap->pkts[3][1] & 0x80) == 0 && (cap->pkts[4][1] & 0x80) != 0);
+
+    uint8_t large_sei[400] = {0x4e, 1};
+    hevc.prefix_sei = large_sei;
+    hevc.prefix_sei_len = sizeof(large_sei);
+    cap->count = 0;
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
+    CHECK(pkts < 0 && cap->count == 0);
+    CHECK(tailrtc_video_frame_packet_count(&hevc_sender, &hevc) == UINT32_MAX);
+
+    hevc.is_keyframe = 0;
+    cap->count = 0;
+    CHECK(tailrtc_video_frame_packet_count(&hevc_sender, &hevc) == 1);
+    pkts = tailrtc_h265_packetize_frame(&hevc_sender, &hevc, test_acquire, test_commit, cap);
+    CHECK(pkts == 1 && cap->count == 1 && cap->pkts[0][24] == small_idr[4]);
 
     free(cap);
 }

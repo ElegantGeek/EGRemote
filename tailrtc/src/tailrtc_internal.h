@@ -314,18 +314,10 @@ int tailrtc_h264_packetize_frame(tailrtc_rtp_sender_t *sender,
                                  tailrtc_rtp_commit_buf_t commit_buf,
                                  void *ctx);
 
+uint32_t tailrtc_h265_prefix_packet_count(const tailrtc_video_frame_t *frame, size_t max_pay);
+
 int tailrtc_h265_packetize_frame(tailrtc_rtp_sender_t *sender,
-                                 const uint8_t *frame,
-                                 size_t frame_len,
-                                 int is_avcc,
-                                 uint32_t rtp_ts,
-                                 int is_keyframe,
-                                 const uint8_t *vps,
-                                 size_t vps_len,
-                                 const uint8_t *sps,
-                                 size_t sps_len,
-                                 const uint8_t *pps,
-                                 size_t pps_len,
+                                 const tailrtc_video_frame_t *frame,
                                  tailrtc_rtp_acquire_buf_t acquire_buf,
                                  tailrtc_rtp_commit_buf_t commit_buf,
                                  void *ctx);
