@@ -104,28 +104,8 @@ final class PlatformStylusTests: XCTestCase {
         XCTAssertNil(BinaryInputFrame.decode(frame + Data([0x00])))
 
         let wire = try XCTUnwrap(PrivilegedInputClient.buildForwardFrame(sessionID: "pen-s1", display: 1, data: frame))
-        var rx = tr_priv_ipc_rx_t()
-        tr_priv_ipc_rx_init(&rx)
-        let maxLen = Int(TR_PRIV_IPC_MAX_FRAME_LEN)
-        var body = [UInt8](repeating: 0, count: maxLen)
-        var consumed = 0
-        var msg = tr_priv_ipc_msg_t()
-        let st = wire.withUnsafeBytes { raw in
-            body.withUnsafeMutableBufferPointer { bodyPtr in
-                tr_priv_ipc_rx_next(
-                    &rx,
-                    bodyPtr.baseAddress,
-                    UInt32(maxLen),
-                    raw.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                    raw.count,
-                    &consumed,
-                    &msg
-                )
-            }
-        }
-        XCTAssertEqual(st, TR_PRIV_IPC_RX_FRAME)
-        let pOff = Int(msg.payload_off)
-        XCTAssertEqual(Data(body[pOff ..< pOff + Int(msg.payload_len)]), frame)
+        let decoded = try XCTUnwrap(decodeSingleWireFrame(wire))
+        XCTAssertEqual(decoded.payload, frame)
     }
 
     func testStatusEndpointAdvertisesStylus() async throws {

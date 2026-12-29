@@ -5,6 +5,46 @@ import Security
 import XCTest
 @testable import TailRemote
 
+func decodeSingleWireFrame(
+    _ frame: Data
+) -> (opcode: UInt8, session: String, display: UInt32, payload: Data)? {
+    var rx = tr_priv_ipc_rx_t()
+    tr_priv_ipc_rx_init(&rx)
+    let maxLen = Int(TR_PRIV_IPC_MAX_FRAME_LEN)
+    var body = [UInt8](repeating: 0, count: maxLen)
+    var consumed = 0
+    var msg = tr_priv_ipc_msg_t()
+    let status = frame.withUnsafeBytes { raw -> tr_priv_ipc_rx_status_t in
+        guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+            return TR_PRIV_IPC_RX_ERR_PARAM
+        }
+        return body.withUnsafeMutableBufferPointer { bodyPtr in
+            tr_priv_ipc_rx_next(
+                &rx,
+                bodyPtr.baseAddress,
+                UInt32(maxLen),
+                base,
+                raw.count,
+                &consumed,
+                &msg
+            )
+        }
+    }
+    guard status == TR_PRIV_IPC_RX_FRAME,
+          consumed == frame.count,
+          tr_priv_ipc_rx_at_clean_eof(&rx) else {
+        return nil
+    }
+    let sStart = Int(msg.session_off)
+    let sEnd = sStart + Int(msg.session_len)
+    guard let session = String(bytes: body[sStart ..< sEnd], encoding: .utf8) else {
+        return nil
+    }
+    let pStart = Int(msg.payload_off)
+    let pEnd = pStart + Int(msg.payload_len)
+    return (msg.opcode, session, msg.display_id, Data(body[pStart ..< pEnd]))
+}
+
 final class PrivilegedInputDaemonTests: XCTestCase {
     func testIsAuthorizedPeerUID() {
         XCTAssertTrue(PrivilegedInputDaemon.isAuthorizedPeerUID(501, consoleUID: 501, hasConsoleUser: true))
@@ -29,46 +69,6 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         return data
     }
 
-    private static func decodeSingleWireFrame(
-        _ frame: Data
-    ) -> (opcode: UInt8, session: String, display: UInt32, payload: Data)? {
-        var rx = tr_priv_ipc_rx_t()
-        tr_priv_ipc_rx_init(&rx)
-        let maxLen = Int(TR_PRIV_IPC_MAX_FRAME_LEN)
-        var body = [UInt8](repeating: 0, count: maxLen)
-        var consumed = 0
-        var msg = tr_priv_ipc_msg_t()
-        let status = frame.withUnsafeBytes { raw -> tr_priv_ipc_rx_status_t in
-            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
-                return TR_PRIV_IPC_RX_ERR_PARAM
-            }
-            return body.withUnsafeMutableBufferPointer { bodyPtr in
-                tr_priv_ipc_rx_next(
-                    &rx,
-                    bodyPtr.baseAddress,
-                    UInt32(maxLen),
-                    base,
-                    raw.count,
-                    &consumed,
-                    &msg
-                )
-            }
-        }
-        guard status == TR_PRIV_IPC_RX_FRAME,
-              consumed == frame.count,
-              tr_priv_ipc_rx_at_clean_eof(&rx) else {
-            return nil
-        }
-        let sStart = Int(msg.session_off)
-        let sEnd = sStart + Int(msg.session_len)
-        guard let session = String(bytes: body[sStart ..< sEnd], encoding: .utf8) else {
-            return nil
-        }
-        let pStart = Int(msg.payload_off)
-        let pEnd = pStart + Int(msg.payload_len)
-        return (msg.opcode, session, msg.display_id, Data(body[pStart ..< pEnd]))
-    }
-
     func testBuildForwardAndReleaseFramesRoundTripBinaryPayload() throws {
         let payload = Self.makeKeyDown("KeyA", mods: 2)
         let frame = try XCTUnwrap(PrivilegedInputClient.buildForwardFrame(
@@ -76,14 +76,14 @@ final class PrivilegedInputDaemonTests: XCTestCase {
             display: 42,
             data: payload
         ))
-        let decoded = try XCTUnwrap(Self.decodeSingleWireFrame(frame))
+        let decoded = try XCTUnwrap(decodeSingleWireFrame(frame))
         XCTAssertEqual(decoded.opcode, UInt8(TR_PRIV_IPC_OP_FORWARD))
         XCTAssertEqual(decoded.session, "session-1")
         XCTAssertEqual(decoded.display, 42)
         XCTAssertEqual(decoded.payload, payload)
 
         let releaseFrame = try XCTUnwrap(PrivilegedInputClient.buildReleaseFrame(sessionID: "session-1"))
-        let decodedRel = try XCTUnwrap(Self.decodeSingleWireFrame(releaseFrame))
+        let decodedRel = try XCTUnwrap(decodeSingleWireFrame(releaseFrame))
         XCTAssertEqual(decodedRel.opcode, UInt8(TR_PRIV_IPC_OP_RELEASE))
         XCTAssertEqual(decodedRel.session, "session-1")
         XCTAssertEqual(decodedRel.display, 0)
@@ -120,7 +120,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
             display: 7,
             data: payload
         ))
-        let decoded = try XCTUnwrap(Self.decodeSingleWireFrame(frame))
+        let decoded = try XCTUnwrap(decodeSingleWireFrame(frame))
         XCTAssertEqual(decoded.opcode, UInt8(TR_PRIV_IPC_OP_FORWARD))
         XCTAssertEqual(decoded.session, "s1\"\n{\"action\":\"release\"}")
         XCTAssertEqual(decoded.display, 7)

@@ -6,38 +6,7 @@ import copy
 import time
 
 from .cdp import CDPClient
-from .web_harness import assert_no_browser_errors, cdp_case
-
-
-_LOOPBACK_OFFER_JS = """
-  const fetchApi = window.fetch;
-  let tick = 0;
-  window.fetch = async (path, options) => {
-    if (path !== '/api/offer') return fetchApi(path, options);
-    const host = new RTCPeerConnection();
-    window.__loopbackHostPc = host;
-    const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 360;
-    const ctx = canvas.getContext('2d');
-    const paint = () => {
-      tick = (tick + 1) % 360;
-      ctx.fillStyle = `hsl(${tick}, 70%, 45%)`;
-      ctx.fillRect(0, 0, 640, 360);
-    };
-    paint();
-    const stream = canvas.captureStream(15);
-    setInterval(paint, 66);
-    await host.setRemoteDescription({ type: 'offer', sdp: JSON.parse(options.body).sdp });
-    host.addTrack(stream.getVideoTracks()[0], stream);
-    const gathered = new Promise((resolve) => {
-      host.onicecandidate = (e) => { if (!e.candidate) resolve(); };
-    });
-    await host.setLocalDescription(await host.createAnswer());
-    await gathered;
-    return Response.json({ sessionID: 'autoplay-loopback', sdp: host.localDescription.sdp });
-  };
-"""
+from .web_harness import LOOPBACK_JS, LOOPBACK_OFFER_JS, assert_no_browser_errors, cdp_case
 
 
 def _click_point(cdp: CDPClient, session: str, x: float, y: float) -> None:
@@ -203,7 +172,7 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
         for label, inject_js, mode in cases:
             status_state.clear()
             status_state.update(copy.deepcopy(base_status))
-            with cdp_case(ws_url, _LOOPBACK_OFFER_JS + "\n" + inject_js) as (cdp, _target, session, diag):
+            with cdp_case(ws_url, LOOPBACK_OFFER_JS + "\n" + inject_js) as (cdp, _target, session, diag):
                 cdp.call("Page.navigate", {"url": url + "display/autoplay-resume"}, session_id=session)
 
                 if mode == "none":
@@ -307,7 +276,7 @@ def _run_delayed_play_check(ws_url: str, url: str, status_state: dict, base_stat
     label = "delayed_muted_play_no_false_prompt"
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
-    init_js = _LOOPBACK_OFFER_JS + """
+    init_js = LOOPBACK_OFFER_JS + """
       localStorage.removeItem('tailremote.display.autoplay-resume');
       document.addEventListener('DOMContentLoaded', () => {
         const v = document.getElementById('screen');
@@ -362,7 +331,7 @@ def _run_abort_error_no_prompt_check(ws_url: str, url: str, status_state: dict, 
     label = "abort_error_retries_without_resume_prompt"
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
-    init_js = _LOOPBACK_OFFER_JS + """
+    init_js = LOOPBACK_OFFER_JS + """
       localStorage.setItem('tailremote.display.autoplay-resume', JSON.stringify({ audio: false }));
       document.addEventListener('DOMContentLoaded', () => {
         const v = document.getElementById('screen');
@@ -412,7 +381,7 @@ def _run_display_switch_resume_check(ws_url: str, url: str, status_state: dict, 
     })
     status_state.clear()
     status_state.update(two_displays)
-    init_js = _LOOPBACK_OFFER_JS + """
+    init_js = LOOPBACK_OFFER_JS + """
       localStorage.removeItem('tailremote.display.autoplay-resume');
       localStorage.removeItem('tailremote.display.autoplay-resume-2');
       window.__offerCalls = 0;
@@ -483,10 +452,9 @@ def _run_status_probe_race_check(ws_url: str, url: str, status_state: dict, base
     label = "pending_status_probe_does_not_overwrite_resume"
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
-    init_js = """
+    init_js = LOOPBACK_JS + """
       localStorage.removeItem('tailremote.display.autoplay-resume');
       const fetchApi = window.fetch;
-      let tick = 0;
       let statusCalls = 0;
       window.__probeDone = false;
       window.__playGestureCalls = 0;
@@ -503,32 +471,8 @@ def _run_status_probe_race_check(ws_url: str, url: str, status_state: dict, base
           }
           return fetchApi(path, options);
         }
-        if (path !== '/api/offer') return fetchApi(path, options);
-        const host = new RTCPeerConnection();
-        window.__loopbackHostPc = host;
-        const canvas = document.createElement('canvas');
-        canvas.width = 640;
-        canvas.height = 360;
-        const ctx = canvas.getContext('2d');
-        const paint = () => {
-          tick = (tick + 1) % 360;
-          ctx.fillStyle = `hsl(${tick}, 70%, 45%)`;
-          ctx.fillRect(0, 0, 640, 360);
-        };
-        paint();
-        const stream = canvas.captureStream(15);
-        const track = stream.getVideoTracks()[0];
-        setInterval(paint, 66);
-        await host.setRemoteDescription({ type: 'offer', sdp: JSON.parse(options.body).sdp });
-        const sender = host.addTrack(track, stream);
-        const gathered = new Promise((resolve) => {
-          host.onicecandidate = (e) => { if (!e.candidate) resolve(); };
-        });
-        await host.setLocalDescription(await host.createAnswer());
-        await gathered;
-        await sender.replaceTrack(null);
-        window.__restoreTrack = () => sender.replaceTrack(track);
-        return Response.json({ sessionID: 'autoplay-probe-race', sdp: host.localDescription.sdp });
+        if (path === '/api/offer') return window.__answerLoopback(options, 'autoplay-probe-race', {paused: true});
+        return fetchApi(path, options);
       };
       document.addEventListener('DOMContentLoaded', () => {
         const v = document.getElementById('screen');
@@ -609,7 +553,7 @@ def _run_transient_disconnect_resume_check(ws_url: str, url: str, status_state: 
     label = "transient_disconnect_restores_resume_prompt"
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
-    init_js = _LOOPBACK_OFFER_JS + """
+    init_js = LOOPBACK_OFFER_JS + """
       localStorage.removeItem('tailremote.display.autoplay-resume');
       window.__offerCalls = 0;
       window.__playGestureCalls = 0;

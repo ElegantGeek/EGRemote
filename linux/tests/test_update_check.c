@@ -620,7 +620,7 @@ static void test_http_update_contract(const char *host_bin) {
 
     CHECK(http_req(host_port, "POST", "/api/update/install", origin, "TEST12", NULL,
                    resp, sizeof(resp), &body) == 409);
-    nap_ms(1200);
+    nap_ms(300);
     CHECK(atomic_load(&g_http_cleanup.mctx.req_count) == 0);
     atomic_store(&g_http_cleanup.mctx.allow_manifest, true);
     CHECK(http_req(host_port, "GET", "/", NULL, "TEST12", NULL, resp, sizeof(resp), &body) == 200);

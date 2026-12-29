@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from .web_autoplay_checks import _LOOPBACK_OFFER_JS
+from .web_harness import LOOPBACK_OFFER_JS
 
 
 def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
@@ -85,7 +85,7 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
                                     "&& document.getElementById('screen').videoWidth > 0"),
                    "Viewer did not start loopback playback")
 
-    script = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": _LOOPBACK_OFFER_JS}, sid)
+    script = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": LOOPBACK_OFFER_JS}, sid)
     viewport(1440)
     reload_viewer()
     check(0)

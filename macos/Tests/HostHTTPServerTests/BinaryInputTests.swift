@@ -418,35 +418,13 @@ final class BinaryInputTests: XCTestCase {
             Self.makeMagnifyFrame(phase: 0, hasPos: true, x: 0x8000, y: 0x4000, amount: 0.0),
         ]
 
-        let maxLen = Int(TR_PRIV_IPC_MAX_FRAME_LEN)
-        var body = [UInt8](repeating: 0, count: maxLen)
         for frame in frames {
             let wire = try XCTUnwrap(PrivilegedInputClient.buildForwardFrame(sessionID: "s1", display: 1, data: frame))
-            var rx = tr_priv_ipc_rx_t()
-            tr_priv_ipc_rx_init(&rx)
-            var consumed = 0
-            var msg = tr_priv_ipc_msg_t()
-            let st = wire.withUnsafeBytes { raw in
-                body.withUnsafeMutableBufferPointer { bodyPtr in
-                    tr_priv_ipc_rx_next(
-                        &rx,
-                        bodyPtr.baseAddress,
-                        UInt32(maxLen),
-                        raw.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                        raw.count,
-                        &consumed,
-                        &msg
-                    )
-                }
-            }
-            XCTAssertEqual(st, TR_PRIV_IPC_RX_FRAME)
-            XCTAssertEqual(consumed, wire.count)
-            XCTAssertEqual(msg.opcode, UInt8(TR_PRIV_IPC_OP_FORWARD))
-            XCTAssertEqual(msg.display_id, 1)
-            let sOff = Int(msg.session_off)
-            XCTAssertEqual(String(bytes: body[sOff ..< sOff + Int(msg.session_len)], encoding: .utf8), "s1")
-            let pOff = Int(msg.payload_off)
-            XCTAssertEqual(Data(body[pOff ..< pOff + Int(msg.payload_len)]), frame)
+            let decoded = try XCTUnwrap(decodeSingleWireFrame(wire))
+            XCTAssertEqual(decoded.opcode, UInt8(TR_PRIV_IPC_OP_FORWARD))
+            XCTAssertEqual(decoded.display, 1)
+            XCTAssertEqual(decoded.session, "s1")
+            XCTAssertEqual(decoded.payload, frame)
         }
 
         XCTAssertNil(PrivilegedInputClient.buildForwardFrame(sessionID: "s1", display: 1, data: Data()))
@@ -494,6 +472,7 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(numbers, [left, right, left, left, right, right])
     }
 
+    @MainActor
     func testSideMouseButtonsBinaryDragAndRelease() {
         var posted: [CGEvent] = []
         let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) {

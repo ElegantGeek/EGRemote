@@ -626,7 +626,12 @@ def run_direct_touch_pan_and_drag_check(
         cdp.call("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": edge_x, "y": 400, "id": 1}]}, session_id=sid)
         edge_before = video_rect()
         cdp.evaluate("window.__directInputEvents = []", sid)
-        time.sleep(0.32)
+        wait_until(
+            lambda: video_rect()["left"] < edge_before["left"] - 15
+            and cdp.evaluate("window.__directInputEvents.some(e => e.op === 1)", sid),
+            "Edge auto-pan did not pan and send a move during hold",
+            timeout=0.32,
+        )
         edge_after = video_rect()
         hold_ops = [e["op"] for e in cdp.evaluate("window.__directInputEvents", sid)]
         if edge_after["left"] >= edge_before["left"] - 15:
@@ -744,13 +749,16 @@ def run_folder_drop_error_check(
         )
         wait_until(
             lambda: cdp.evaluate(
-                "(() => { const el = document.getElementById('transferToast'); return Boolean(el && !el.hidden && el.classList.contains('visible')); })()",
+                """(() => {
+                  const el = document.getElementById('transferToast');
+                  const text = document.getElementById('transferToastText')?.textContent || '';
+                  return el && !el.hidden && el.classList.contains('visible') && /failed/i.test(text);
+                })()""",
                 sid,
             ),
             "Timed out waiting for #transferToast error state on folder drop read error",
             timeout=5.0,
         )
-        time.sleep(0.1)
         state = cdp.evaluate(
             """(() => {
               const el = document.getElementById('transferToast');

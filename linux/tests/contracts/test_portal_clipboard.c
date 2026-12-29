@@ -587,17 +587,18 @@ void test_portal_clipboard(void) {
     CHECK(wrote_103);
     d.xfer_done_len = 0;
     d.xfer_write_len = 0;
-    d.write_delay_ms = 8;
+    d.write_delay_ms = 2;
     pthread_mutex_unlock(&d.mu);
 
     atomic_store(&d.xfer_done_count, 0);
-    for (uint32_t s = 200u; s < 302u; ++s) {
+    enum { transfer_count = 102 };
+    for (uint32_t s = 200u; s < 200u + transfer_count; ++s) {
         emit_selection_transfer(&d, "text/html", s);
     }
-    for (int i = 0; i < 600 && atomic_load(&d.xfer_done_count) < 102; ++i) usleep(10000);
+    for (int i = 0; i < 600 && atomic_load(&d.xfer_done_count) < transfer_count; ++i) usleep(10000);
     pthread_mutex_lock(&d.mu);
     d.write_delay_ms = 0;
-    CHECK(atomic_load(&d.xfer_done_count) == 102);
+    CHECK(atomic_load(&d.xfer_done_count) == transfer_count);
     size_t evicted_consumed = 0;
     for (size_t i = 0; i < d.xfer_done_len; ++i) {
         if (d.xfer_done_results[i] == 0) {

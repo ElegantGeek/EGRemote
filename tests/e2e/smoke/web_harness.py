@@ -183,6 +183,93 @@ def max_h264_level(sdp: str) -> int:
     return max(levels, default=0)
 
 
+LOOPBACK_JS = """
+window.__answerLoopback = async (options, sessionID, {small, manual, bars, paused} = {}) => {
+  window.__stopLoopbackVideo?.();
+  const host = new RTCPeerConnection();
+  window.__loopbackHostPc = host;
+  const canvas = document.createElement('canvas');
+  canvas.width = small ? 320 : 640;
+  canvas.height = small ? 180 : 360;
+  const ctx = canvas.getContext('2d');
+  let tick = 0;
+  const paint = () => {
+    if (bars) {
+      ['#000', '#fff', '#f00', '#0f0', '#00f'].forEach((color, i) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(i * 128, 0, 128, 360);
+      });
+    } else {
+      tick = (tick + 1) % 360;
+      ctx.fillStyle = small ? (tick % 2 ? '#1188ff' : '#22cc88') : `hsl(${tick}, 70%, 45%)`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  };
+  if (!manual) paint();
+  const stream = canvas.captureStream(manual ? 0 : 15);
+  const track = stream.getVideoTracks()[0];
+  let timer;
+  if (manual) {
+    window.__startLoopbackVideo = () => {
+      const frame = () => { paint(); track.requestFrame?.(); };
+      frame();
+      timer = setInterval(frame, 50);
+    };
+  } else {
+    timer = setInterval(paint, 66);
+  }
+  window.__stopLoopbackVideo = () => {
+    clearInterval(timer);
+    for (const t of stream.getTracks()) t.stop();
+    host.close();
+    window.__stopLoopbackVideo = null;
+    window.__startLoopbackVideo = null;
+    window.__restoreTrack = null;
+    window.__loopbackHostPc = null;
+    window.__loopbackReady = false;
+  };
+  await host.setRemoteDescription({ type: 'offer', sdp: JSON.parse(options.body).sdp });
+  const sender = host.addTrack(track, stream);
+  const gathered = new Promise(resolve => {
+    host.onicecandidate = e => { if (!e.candidate) resolve(); };
+  });
+  await host.setLocalDescription(await host.createAnswer());
+  await gathered;
+  if (paused) {
+    await sender.replaceTrack(null);
+    window.__restoreTrack = () => sender.replaceTrack(track);
+  }
+  window.__loopbackReady = true;
+  return Response.json({ sessionID, sdp: host.localDescription.sdp });
+};
+window.addEventListener('pagehide', () => window.__stopLoopbackVideo?.());
+"""
+
+LOOPBACK_OFFER_JS = LOOPBACK_JS + """
+(() => {
+  const fetchApi = window.fetch;
+  window.fetch = async (path, options) => {
+    if (path !== '/api/offer') return fetchApi(path, options);
+    return window.__answerLoopback(options, 'autoplay-loopback');
+  };
+})();
+"""
+
+
+def _wait_until(pred, msg, timeout: float = 8.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not pred():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(msg() if callable(msg) else msg)
+        time.sleep(min(0.03, remaining))
+
+
+def _wait_next(items: list[Any], before: int, msg: str, timeout: float = 8.0) -> Any:
+    _wait_until(lambda: len(items) > before, msg, timeout)
+    return items[-1]
+
+
 def assert_no_browser_errors(
     diag: Diagnostics,
     label: str,
@@ -210,6 +297,10 @@ def cdp_case(ws_url: str, init_script: str | None = None, *, timeout: float = 15
             cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": init_script}, session_id=session)
         yield cdp, target, session, diag
     finally:
+        try:
+            cdp.evaluate("window.__stopLoopbackVideo?.()", session)
+        except Exception:
+            pass
         close_cdp_target(cdp, target, session)
         cdp.close()
 

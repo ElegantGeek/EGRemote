@@ -2,6 +2,8 @@
 
 import time
 
+from .web_harness import _wait_until
+
 
 def run_touch_click_checks(cdp, sid, touch, mode):
     def point(x, y=400, finger=1):
@@ -25,7 +27,10 @@ def run_touch_click_checks(cdp, sid, touch, mode):
         for _ in range(count):
             touch("touchStart", start)
             touch("touchEnd", [])
-        time.sleep(.22)
+        _wait_until(
+            lambda: cdp.evaluate(f"window.__directInputEvents.filter(e => e.op === 3).length >= {count}", sid),
+            f"{mode} {count} taps missing release", .22,
+        )
         check(f"{count} taps", left * count)
 
     if mode == "direct":

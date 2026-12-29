@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Any
 
-from .web_harness import assert_no_browser_errors, cdp_case, max_h264_level
+from .web_harness import LOOPBACK_JS, _wait_next, _wait_until, assert_no_browser_errors, cdp_case, max_h264_level
 
 
 _RAF_HARNESS_JS = """
@@ -59,40 +59,10 @@ _DECODER_120_STUB_JS = """
 })();
 """
 
-_LOOPBACK_VIDEO_JS = """
+_LOOPBACK_VIDEO_JS = LOOPBACK_JS + """
 (() => {
   const origFetch = window.fetch.bind(window);
-  let hostPc = null;
-  let paintTimer = null;
-  let mediaStream = null;
-  let canvasCtx = null;
-  let videoTrack = null;
-  let tick = 0;
   window.__streamHandled = [];
-  window.__startLoopbackVideo = () => {
-    if (!canvasCtx || !videoTrack) throw new Error('loopback video not ready');
-    const paint = () => {
-      canvasCtx.fillStyle = tick++ % 2 === 0 ? '#1188ff' : '#22cc88';
-      canvasCtx.fillRect(0, 0, 320, 180);
-      videoTrack.requestFrame?.();
-    };
-    paint();
-    paintTimer = setInterval(paint, 50);
-  };
-  window.__stopLoopbackVideo = () => {
-    if (paintTimer) clearInterval(paintTimer);
-    paintTimer = null;
-    if (mediaStream) {
-      for (const t of mediaStream.getTracks()) t.stop();
-      mediaStream = null;
-    }
-    if (hostPc) {
-      hostPc.close();
-      hostPc = null;
-    }
-    canvasCtx = null;
-    videoTrack = null;
-  };
   window.fetch = async (path, options) => {
     const res = await origFetch(path, options);
     if (typeof path === 'string' && path.endsWith('/stream')) {
@@ -107,45 +77,10 @@ _LOOPBACK_VIDEO_JS = """
     }
     if (path !== '/api/offer') return res;
     const data = await res.json();
-    window.__stopLoopbackVideo();
-    hostPc = new RTCPeerConnection();
-    const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 180;
-    canvasCtx = canvas.getContext('2d');
-    mediaStream = canvas.captureStream(0);
-    videoTrack = mediaStream.getVideoTracks()[0];
-    const body = JSON.parse(options.body);
-    await hostPc.setRemoteDescription({ type: 'offer', sdp: body.sdp });
-    hostPc.addTrack(videoTrack, mediaStream);
-    const gathered = new Promise((resolve) => {
-      hostPc.onicecandidate = (e) => { if (!e.candidate) resolve(); };
-    });
-    await hostPc.setLocalDescription(await hostPc.createAnswer());
-    await gathered;
-    window.__loopbackReady = true;
-    return Response.json({ sessionID: data.sessionID, sdp: hostPc.localDescription.sdp });
+    return window.__answerLoopback(options, data.sessionID, {small: true, manual: true});
   };
 })();
 """
-
-
-def _wait_next(items: list[Any], before: int, msg: str, timeout: float = 8.0) -> Any:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline and len(items) <= before:
-        time.sleep(0.03)
-    if len(items) <= before:
-        raise RuntimeError(msg)
-    return items[-1]
-
-
-def _wait_until(pred, msg: str, timeout: float = 8.0) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if pred():
-            return
-        time.sleep(0.03)
-    raise RuntimeError(msg)
 
 
 def _display(disp_id: str, hz: int) -> dict[str, Any]:
@@ -585,44 +520,15 @@ def _check_display_switch_and_native_chrome(
     status_state["codecs"] = ["H264"]
     status_state["displays"] = [_display("hz-native", 120)]
 
-    native_loopback_js = """
+    native_loopback_js = LOOPBACK_JS + """
     (() => {
       localStorage.clear();
       const origFetch = window.fetch.bind(window);
-      let hostPc = null;
-      let paintTimer = null;
-      let stream = null;
-      window.addEventListener('pagehide', () => {
-        if (paintTimer) clearInterval(paintTimer);
-        if (stream) for (const t of stream.getTracks()) t.stop();
-        if (hostPc) hostPc.close();
-      });
       window.fetch = async (path, options) => {
         const res = await origFetch(path, options);
         if (path !== '/api/offer') return res;
         const data = await res.json();
-        if (hostPc) hostPc.close();
-        hostPc = new RTCPeerConnection();
-        const canvas = document.createElement('canvas');
-        canvas.width = 320;
-        canvas.height = 180;
-        const ctx = canvas.getContext('2d');
-        let tick = 0;
-        const paint = () => {
-          ctx.fillStyle = tick++ % 2 === 0 ? '#1188ff' : '#22cc88';
-          ctx.fillRect(0, 0, 320, 180);
-        };
-        paint();
-        stream = canvas.captureStream(15);
-        paintTimer = setInterval(paint, 66);
-        await hostPc.setRemoteDescription({ type: 'offer', sdp: JSON.parse(options.body).sdp });
-        hostPc.addTrack(stream.getVideoTracks()[0], stream);
-        const gathered = new Promise((resolve) => {
-          hostPc.onicecandidate = (e) => { if (!e.candidate) resolve(); };
-        });
-        await hostPc.setLocalDescription(await hostPc.createAnswer());
-        await gathered;
-        return Response.json({ sessionID: data.sessionID, sdp: hostPc.localDescription.sdp });
+        return window.__answerLoopback(options, data.sessionID, {small: true});
       };
     })();
     """
