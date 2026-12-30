@@ -28,6 +28,10 @@ bool directCopied = false, dirAiCopied = false;
 bool hasFetched = false;
 std::optional<bool> pending;
 int scrollY = 0;
+static bool scrollDragging = false;
+static bool scrollDragThumb = false;
+static int scrollDragStartY = 0;
+static int scrollDragStartScroll = 0;
 bool busy = false, settingsBusy = false, serviceBusy = false;
 int width = 520, height = 434;
 
@@ -81,8 +85,23 @@ static LRESULT onCreate(HWND w) {
     return 0;
 }
 
+static bool inScrollableMiddle(POINT pt) {
+    return pt.y >= px(kHeaderH) && pt.y < px(height - kFooterH);
+}
+
 static LRESULT onLeftButtonDown(HWND w, LPARAM b) {
     POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+    if (maxContentScroll() > 0 && inScrollableMiddle(pt)) {
+        RECT thumb = scrollThumbHitRect();
+        scrollDragThumb = PtInRect(&thumb, pt) != 0;
+        if (scrollDragThumb || hitControl(pt) == 0) {
+            scrollDragging = true;
+            scrollDragStartY = pt.y;
+            scrollDragStartScroll = scrollY;
+            SetCapture(w);
+            return 0;
+        }
+    }
     int id = hitControl(pt);
     if (id && controls[id].enabled) {
         SetFocus(w);
@@ -96,6 +115,12 @@ static LRESULT onLeftButtonDown(HWND w, LPARAM b) {
 
 static LRESULT onLeftButtonUp(HWND w, LPARAM b) {
     POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+    if (scrollDragging) {
+        scrollDragging = false;
+        scrollDragThumb = false;
+        if (GetCapture() == w) ReleaseCapture();
+        return 0;
+    }
     int id = pressedControl;
     pressedControl = 0;
     if (GetCapture() == w) ReleaseCapture();
@@ -117,7 +142,9 @@ static LRESULT onHitTest(HWND w, WPARAM a, LPARAM b) {
     LRESULT hit = DefWindowProcW(w, WM_NCHITTEST, a, b);
     if (hit == HTCLIENT) {
         ScreenToClient(w, &pt);
-        return hitControl(pt) ? HTCLIENT : HTCAPTION;
+        if (hitControl(pt)) return HTCLIENT;
+        if (maxContentScroll() > 0 && inScrollableMiddle(pt)) return HTCLIENT;
+        return HTCAPTION;
     }
     if (hit == HTLEFT || hit == HTRIGHT)
         return HTBORDER;
@@ -141,6 +168,26 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return 1;
     case WM_MOUSEMOVE: {
         POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+        if (scrollDragging) {
+            const int dy = pt.y - scrollDragStartY;
+            const int maxSc = maxContentScroll();
+            if (scrollDragThumb && maxSc > 0) {
+                const float topY = float(px(kHeaderH));
+                const float botY = float(px(height - kFooterH));
+                const float viewH = std::max(1.0f, botY - topY);
+                const float totalH = std::max(1.0f, pxf(float(totalContentHeight())));
+                const float trackPad = pxf(6.0f);
+                const float trackH = std::max(pxf(18.0f), viewH - trackPad * 2.0f);
+                const float thumbH = std::max(pxf(26.0f), trackH * (viewH / totalH));
+                const float range = std::max(1.0f, trackH - thumbH);
+                scrollY = std::clamp(scrollDragStartScroll + int(std::lround(float(dy) / range * float(maxSc))),
+                                     0, maxSc);
+            } else {
+                scrollY = std::clamp(scrollDragStartScroll - dy, 0, maxSc);
+            }
+            layout();
+            return 0;
+        }
         int id = hitControl(pt);
         if (hovered != id) {
             hovered = id;
@@ -153,9 +200,22 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_SETCURSOR: {
         if (LOWORD(b) == HTCLIENT) {
             POINT pt{};
-            if (GetCursorPos(&pt) && ScreenToClient(w, &pt) && hitControl(pt) != 0) {
-                SetCursor(LoadCursorW(nullptr, IDC_HAND));
-                return TRUE;
+            if (GetCursorPos(&pt) && ScreenToClient(w, &pt)) {
+                if (scrollDragging && scrollDragThumb) {
+                    SetCursor(LoadCursorW(nullptr, IDC_SIZENS));
+                    return TRUE;
+                }
+                if (maxContentScroll() > 0) {
+                    RECT thumb = scrollThumbHitRect();
+                    if (PtInRect(&thumb, pt)) {
+                        SetCursor(LoadCursorW(nullptr, IDC_SIZENS));
+                        return TRUE;
+                    }
+                }
+                if (hitControl(pt) != 0) {
+                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    return TRUE;
+                }
             }
         }
         break;
@@ -170,6 +230,8 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return onLeftButtonUp(w, b);
     case WM_CAPTURECHANGED:
         pressedControl = 0;
+        scrollDragging = false;
+        scrollDragThumb = false;
         InvalidateRect(w, nullptr, FALSE);
         return 0;
     case WM_SETFOCUS:

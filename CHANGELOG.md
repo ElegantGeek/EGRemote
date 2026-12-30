@@ -3,6 +3,17 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.3
+
+> UI regression fix. Attribution to TailRemote by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Fixed literal `\0` suffixes in panel/localized strings**: `I18n.cpp` (English blob, 97 entries) and `I18nLocales.inc` (all 8 language blobs, 680 entries) had their NUL separators double-escaped since v1.0.0 (`"…\\0\0"` instead of `"…\0"`), so older panel labels rendered as `Ready\0`, `Share This PC\0`, `Direct Network\0`, etc. All separators are now proper single NUL terminators; text content is unchanged.
+- **Added `test_i18n` regression test to CTest**: validates all 9 language blobs (expected string counts, no empty entries, no literal backslash / `\0` residue) and checks every key resolves to non-empty text without stray backslashes in all 9 concrete languages.
+- **Fixed crash when clicking "Show pairing QR code" (TOTP)**: `PanelActions.cpp` inverted the `PostMessageW` ownership check for `TotpShowResult`, deleting the payload on the success path while the UI thread still read it (real-machine access violation 0xc0000005). All panel worker-to-UI heap messages now go through a single `postHeap()` helper that releases only on successful `PostMessageW`, guarded by a new static `test_panel_ownership` CTest.
+- **Fixed "Reset TOTP" doing nothing**: `confirmAndResetTotp()` passed `.c_str()` pointers from temporary `T(...)` wstrings into `TASKDIALOG_BUTTON`/`TASKDIALOGCONFIG`, so `TaskDialogIndirect` received dangling pointers and failed silently. All localized strings now live in named locals; if `TaskDialogIndirect` fails, a localized `MessageBoxW` yes/no fallback is shown.
+- **Fixed TOTP QR layout/hints/scroll**: the pairing QR hint is now a full-width wrapped row below the QR/manual-secret block with dynamic card height so QR, secret and hints never overlap or clip; restarting with `totpQrShown=true` and no QR now shows the "QR already shown — reset TOTP" explanation instead of a lone button; the scrollbar thumb is wider and draggable, and the card background supports drag-to-scroll (mouse/touch) in addition to the mouse wheel.
+- Version bumped to 1.0.3.
+
 ## EGRemote v1.0.2
 
 > Critical login fix. Attribution to TailRemote by Lewis Orton and AGPL-3.0 remain unchanged.

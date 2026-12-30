@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
-set(EGREMOTE_VERSION "1.0.2" CACHE STRING "EGRemote release version (e.g. 1.0.0 or v1.0.0)")
+set(EGREMOTE_VERSION "1.0.3" CACHE STRING "EGRemote release version (e.g. 1.0.0 or v1.0.0)")
 string(REGEX REPLACE "^[vV]" "" _tv_ver "${EGREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
-  set(TV_NUMERIC_VERSION "1.0.2")
+  set(TV_NUMERIC_VERSION "1.0.3")
 endif()
 project(EGRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
@@ -292,6 +292,14 @@ if(EGREMOTE_BUILD_TESTS)
   target_link_libraries(test_totp PRIVATE host)
   add_test(NAME test_totp COMMAND test_totp)
 
+  add_executable(test_i18n tests/test_i18n.cpp)
+  target_link_libraries(test_i18n PRIVATE host)
+  add_test(NAME test_i18n COMMAND test_i18n)
+
+  add_test(NAME test_panel_ownership
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_panel_ownership.py
+                   ${CMAKE_CURRENT_SOURCE_DIR}/panel/PanelActions.cpp)
+
   add_executable(test_session_bitrate tests/test_session_bitrate.cpp)
   target_link_libraries(test_session_bitrate PRIVATE host)
   add_test(NAME test_session_bitrate COMMAND test_session_bitrate)
@@ -310,7 +318,7 @@ if(EGREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_totp test_session_bitrate test_transfer_download test_privileged_boundaries test_wgc_seh)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_totp test_i18n test_session_bitrate test_transfer_download test_privileged_boundaries test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

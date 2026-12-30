@@ -59,12 +59,30 @@ std::wstring getText(HWND h) {
     return s;
 }
 
+static int wrappedTextHeightDip(const std::wstring &text, int widthDip) {
+    if (text.empty() || !fmtSmall || widthDip <= 0)
+        return 18;
+    const float scaleF = float(dpi * textScale) / 9600.0f;
+    if (scaleF <= 0.0f)
+        return 18;
+    const float h = measureWrappedTextHeight(text, fmtSmall.Get(), float(px(widthDip)));
+    return std::max(18, int(std::ceil(h / scaleF)));
+}
+
 float desiredCardHeight() {
+    const float errShift = model.directError.empty() ? 0.0f : 42.0f;
     if (!model.directEnabled)
-        return model.directError.empty() ? 72.0f : 114.0f;
-    if (model.totpQrShown)
-        return totpQr.has_value() ? 360.0f : 270.0f;
-    return model.directError.empty() ? 250.0f : 292.0f;
+        return 72.0f + errShift;
+    const int hintW = std::max(120, width - 72);
+    if (model.totpQrShown) {
+        if (totpQr.has_value()) {
+            const int qrHintH = wrappedTextHeightDip(controls[TotpQrHint].text, hintW);
+            const int extraErr = totpHint.empty() ? 0 : 4 + wrappedTextHeightDip(controls[TotpHint].text, hintW);
+            return 332.0f + float(qrHintH) + 12.0f + float(extraErr) + errShift;
+        }
+        return 236.0f + float(wrappedTextHeightDip(controls[TotpHint].text, hintW)) + 14.0f + errShift;
+    }
+    return std::max(250.0f, 236.0f + float(wrappedTextHeightDip(controls[TotpHint].text, hintW)) + 12.0f + errShift);
 }
 
 void fitWindowHeight() {
@@ -131,6 +149,24 @@ int maxContentScroll() {
     return std::max(0, px(totalContentHeight()) - px(viewH));
 }
 
+RECT scrollThumbHitRect() {
+    const int maxSc = maxContentScroll();
+    if (maxSc <= 0)
+        return RECT{0, 0, 0, 0};
+    const float topY = float(px(kHeaderH));
+    const float botY = float(px(height - kFooterH));
+    const float viewH = std::max(1.0f, botY - topY);
+    const float totalH = std::max(1.0f, pxf(float(totalContentHeight())));
+    const float trackPad = pxf(6.0f);
+    const float trackH = std::max(pxf(18.0f), viewH - trackPad * 2.0f);
+    const float thumbH = std::max(pxf(26.0f), trackH * (viewH / totalH));
+    const float thumbTop = topY + trackPad + (float(scrollY) / float(maxSc)) * (trackH - thumbH);
+    const float thumbCy = thumbTop + thumbH * 0.5f;
+    const int hitH = std::max(int(pxf(16.0f)), int(std::ceil(thumbH)) + int(pxf(8.0f)));
+    const int x0 = std::max(0, int(pxf(float(width)) - pxf(22.0f)));
+    return RECT{x0, int(thumbCy) - hitH / 2, px(width), int(thumbCy) + hitH / 2};
+}
+
 void layout() {
     RECT r{};
     GetClientRect(window, &r);
@@ -178,11 +214,17 @@ void layout() {
     putScrollable(TotpBoundStatus, width - 150, cardTop + 176 + errShift, 114, 21);
     putScrollable(TotpShowBtn, 36, cardTop + 204 + errShift, 150, 30);
     putScrollable(TotpResetBtn, 36, cardTop + 204 + errShift, 150, 30);
-    putScrollable(TotpHint, 36, cardTop + 236 + errShift, width - 72, 18);
+    const int hintW = width - 72;
+    const int qrVisible = totpQr.has_value() ? 1 : 0;
+    const int qrHintH = wrappedTextHeightDip(controls[TotpQrHint].text, hintW);
+    const int totpHintH = wrappedTextHeightDip(controls[TotpHint].text, hintW);
+    const int qrHintY = cardTop + 332 + errShift;
+    const int totpHintY = qrVisible ? qrHintY + qrHintH + 4 : cardTop + 236 + errShift;
+    putScrollable(TotpHint, 36, totpHintY, hintW, totpHintH);
     putScrollable(TotpQr, 36, cardTop + 236 + errShift, 88, 88);
     putScrollable(TotpSecretLabel, 136, cardTop + 236 + errShift, width - 172, 18);
     putScrollable(TotpSecretText, 136, cardTop + 256 + errShift, width - 172, 20);
-    putScrollable(TotpQrHint, 36, cardTop + 328 + errShift, 88, 18);
+    putScrollable(TotpQrHint, 36, qrHintY, hintW, qrHintH);
 
     // Fixed footer: measure checkbox widths dynamically for right alignment.
     int loginW = std::clamp(int(std::ceil(measureTextWidth(controls[Login].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
@@ -334,9 +376,14 @@ void render(bool forceLayout) {
     showIfChanged(TotpBoundStatus, showExpanded && model.totpBound);
     showIfChanged(TotpShowBtn, showExpanded && !model.totpQrShown);
     showIfChanged(TotpResetBtn, showExpanded && model.totpQrShown);
-    const std::wstring totpHintText = totpHint.empty()
-                      ? (showExpanded && !model.totpQrShown ? T(tv::i18n::Key::TotpShowButtonHint) : L"")
-                      : totpHint;
+    const std::wstring totpHintText =
+        totpHint.empty()
+            ? (showExpanded && !model.totpQrShown
+                   ? T(tv::i18n::Key::TotpShowButtonHint)
+                   : (showExpanded && model.totpQrShown && !totpQr.has_value()
+                          ? T(tv::i18n::Key::TotpShowAlreadyShown)
+                          : L""))
+            : totpHint;
     set(TotpHint, totpHintText);
     showIfChanged(TotpHint, showExpanded && !totpHintText.empty());
     showIfChanged(TotpQr, showExpanded && totpQr.has_value());

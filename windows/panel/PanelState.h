@@ -74,6 +74,7 @@ void startCardAnimation();
 bool compact();
 int totalContentHeight();
 int maxContentScroll();
+RECT scrollThumbHitRect();
 void putScrollable(int id, int x, int y, int w, int h);
 void layout();
 void fonts();

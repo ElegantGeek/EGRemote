@@ -172,6 +172,12 @@ std::wstring tr(std::string_view lang, Key key);
 // Replaces {token} in template string with replacement value.
 std::wstring format(std::wstring tmpl, std::wstring_view token, std::wstring_view value);
 
+// Validates every language blob: expected string counts (English kKeyCount,
+// translations kLocalizedCount), no empty entries, and no literal backslash
+// (which catches accidentally double-escaped NUL separators such as "\\0").
+// Returns false and fills `error` (when non-null) on the first violation.
+bool validateTables(std::string* error = nullptr);
+
 // UTF-8 / UTF-16 helpers
 std::wstring toWide(std::string_view utf8);
 std::string toUtf8(std::wstring_view wide);

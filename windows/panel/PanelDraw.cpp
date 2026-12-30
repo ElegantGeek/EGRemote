@@ -210,10 +210,10 @@ void drawControl(int id) {
                      : id == DirectTitle || id == TotpTitle ? ink
                                                             : muted;
         DWRITE_TEXT_ALIGNMENT align = id == TotpBoundStatus ? DWRITE_TEXT_ALIGNMENT_TRAILING
-                                     : id == TotpQrHint     ? DWRITE_TEXT_ALIGNMENT_CENTER
                                                             : DWRITE_TEXT_ALIGNMENT_LEADING;
+        const bool wrap = (id == TotpQrHint || id == TotpHint);
         drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col, align, hot && id == TotpSecretText,
-                 false);
+                 wrap);
         break;
     }
     case DirToggle:
@@ -458,8 +458,8 @@ void paint() {
             float trackH = std::max(pxf(18.0f), viewH - trackPad * 2.0f);
             float thumbH = std::max(pxf(26.0f), trackH * (viewH / totalH));
             float thumbTop = topY + trackPad + (float(scrollY) / float(maxSc)) * (trackH - thumbH);
-            float barW = pxf(4.5f);
-            float barX = pxf(float(width)) - pxf(9.0f);
+            float barW = pxf(6.0f);
+            float barX = pxf(float(width)) - pxf(13.0f);
             auto sbr = makeBrush(muted, 0.36f);
             rt->FillRoundedRectangle(
                 D2D1::RoundedRect(D2D1::RectF(barX, thumbTop, barX + barW, thumbTop + thumbH), barW * 0.5f, barW * 0.5f),

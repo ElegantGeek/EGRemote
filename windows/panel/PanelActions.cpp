@@ -3,6 +3,20 @@
 
 namespace panel_ui {
 
+namespace {
+// Posts a heap object to the panel window. On success ownership transfers to
+// the UI thread (which deletes it in the message handler); on failure the
+// object is deleted here so no caller can get the ownership backwards.
+template <typename T>
+bool postHeap(HWND owner, UINT msg, WPARAM wp, std::unique_ptr<T> payload) {
+    if (PostMessageW(owner, msg, wp, reinterpret_cast<LPARAM>(payload.get()))) {
+        payload.release();
+        return true;
+    }
+    return false;
+}
+} // namespace
+
 LRESULT CALLBACK hoverProc(HWND w, UINT msg, WPARAM a, LPARAM b, UINT_PTR subclassId, DWORD_PTR) {
     if (msg == WM_ERASEBKGND)
         return 1;
@@ -35,8 +49,7 @@ void refresh() {
     HWND owner = window;
     std::thread([owner, change] {
         auto result = std::make_unique<Snapshot>(fetch(change));
-        if (PostMessageW(owner, fetched, change.has_value(), (LPARAM)result.get()))
-            result.release();
+        postHeap(owner, fetched, change.has_value(), std::move(result));
     }).detach();
 }
 
@@ -145,9 +158,8 @@ void pumpDirectToggleQueue() {
         auto doc = tv::MutJsonDoc::object();
         doc.root().set("enabled", target);
         auto err = updateDirect(doc.dump());
-        auto *ptr = err ? new std::wstring(*err) : nullptr;
-        if (!PostMessageW(owner, directToggleStepDone, target ? 1 : 0, (LPARAM)ptr))
-            delete ptr;
+        std::unique_ptr<std::wstring> ptr(err ? new std::wstring(*err) : nullptr);
+        postHeap(owner, directToggleStepDone, target ? 1 : 0, std::move(ptr));
     }).detach();
 }
 
@@ -165,9 +177,8 @@ void sendDirectAction(std::string payload) {
     HWND owner = window;
     std::thread([owner, payload = std::move(payload)] {
         auto err = updateDirect(payload);
-        auto *ptr = err ? new std::wstring(*err) : nullptr;
-        if (!PostMessageW(owner, directDone, 0, (LPARAM)ptr))
-            delete ptr;
+        std::unique_ptr<std::wstring> ptr(err ? new std::wstring(*err) : nullptr);
+        postHeap(owner, directDone, 0, std::move(ptr));
     }).detach();
 }
 
@@ -179,8 +190,7 @@ void requestTotpShow() {
     HWND owner = window;
     std::thread([owner] {
         auto res = std::make_unique<TotpShowResult>(panel::postTotpShow());
-        if (!PostMessageW(owner, totpShowDone, 0, (LPARAM)res.get()))
-            res.release();
+        postHeap(owner, totpShowDone, 0, std::move(res));
     }).detach();
 }
 
@@ -193,18 +203,25 @@ void requestTotpReset() {
     std::thread([owner] {
         std::string err;
         bool ok = panel::postTotpReset(&err);
-        auto *payload = new std::pair<bool, std::wstring>{ok, tv::i18n::toWide(err)};
-        if (!PostMessageW(owner, totpResetDone, ok ? 1 : 0, (LPARAM)payload))
-            delete payload;
+        std::unique_ptr<std::pair<bool, std::wstring>> payload(
+            new std::pair<bool, std::wstring>{ok, tv::i18n::toWide(err)});
+        postHeap(owner, totpResetDone, ok ? 1 : 0, std::move(payload));
     }).detach();
 }
 
 static void confirmAndResetTotp() {
+    // Keep every localized string alive for the whole TaskDialog call; passing
+    // T(...).c_str() directly here leaves dangling pointers after the full
+    // expression completes and TaskDialogIndirect silently fails.
     const std::wstring appTitle = T(tv::i18n::Key::AppTitle);
+    const std::wstring yesText = T(tv::i18n::Key::TotpResetButton);
+    const std::wstring noText = T(tv::i18n::Key::VddCancelBtn);
+    const std::wstring instruction = T(tv::i18n::Key::TotpResetConfirmTitle);
+    const std::wstring content = T(tv::i18n::Key::TotpResetConfirmBody);
     constexpr int kBtnYes = 1001, kBtnNo = 1002;
     TASKDIALOG_BUTTON buttons[2] = {
-        {kBtnYes, T(tv::i18n::Key::TotpResetButton).c_str()},
-        {kBtnNo, T(tv::i18n::Key::VddCancelBtn).c_str()},
+        {kBtnYes, yesText.c_str()},
+        {kBtnNo, noText.c_str()},
     };
     TASKDIALOGCONFIG cfg{};
     cfg.cbSize = sizeof(cfg);
@@ -213,14 +230,21 @@ static void confirmAndResetTotp() {
     cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
     cfg.pszWindowTitle = appTitle.c_str();
     cfg.pszMainIcon = MAKEINTRESOURCEW(101);
-    cfg.pszMainInstruction = T(tv::i18n::Key::TotpResetConfirmTitle).c_str();
-    cfg.pszContent = T(tv::i18n::Key::TotpResetConfirmBody).c_str();
+    cfg.pszMainInstruction = instruction.c_str();
+    cfg.pszContent = content.c_str();
     cfg.cButtons = 2;
     cfg.pButtons = buttons;
     cfg.nDefaultButton = kBtnNo;
     int pressed = 0;
     const HRESULT hr = TaskDialogIndirect(&cfg, &pressed, nullptr, nullptr);
-    if (SUCCEEDED(hr) && pressed == kBtnYes)
+    if (FAILED(hr)) {
+        const int fallback = MessageBoxW(mainWindow, content.c_str(), instruction.c_str(),
+                                         MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+        if (fallback == IDYES)
+            requestTotpReset();
+        return;
+    }
+    if (pressed == kBtnYes)
         requestTotpReset();
 }
 

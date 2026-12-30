@@ -53,91 +53,91 @@ const char* matchLangTag(std::string_view lower, bool includeUnderscore) {
 }
 
 constexpr char kEnBlob[] =
-    "EGRemote\\0\0"
-    "Show Window\\0\0"
-    "Update Available (v{version})…\\0\0"
-    "Quit\\0\0"
-    "Starting…\\0\0"
-    "Offline\\0\0"
-    "No display\\0\0"
-    "Ready\\0\0"
-    "{n} connected\\0\0"
-    "Share This PC\\0\0"
-    "This PC\\0\0"
-    "Starting the Windows host…\\0\0"
-    "Waiting for the Windows host…\\0\0"
-    "Scan with your phone, or copy the link\\0\0"
-    "Connect or enable a display to share this PC.\\0\0"
-    "Copy Link\\0\0"
-    "Copied\\0\0"
-    "Direct Network\\0\0"
-    "Also allow Wi-Fi, EasyTier, NetBird, or WireGuard\\0\0"
-    "All interfaces active · choose an address to share\\0\0"
-    "Click to change port\\0\0"
-    "Direct Network Port\\0\0"
-    "1024–65535 (excluding 7443 and 17581)\\0\0"
-    "Apply\\0\0"
-    "Reset share link and passcode\\0\0"
-    "Port must be between 1024 and 65535 (excluding 7443 and 17581).\\0\0"
-    "My Devices\\0\0"
-    "Looking for devices…\\0\0"
-    "No other devices yet. Open EGRemote on another computer.\\0\0"
-    "Online\\0\0"
-    "Last seen online\\0\0"
-    "Connect\\0\0"
-    "Connected\\0\0"
-    "Controlling this PC\\0\0"
-    "Show\\0\0"
-    "Connect to {name}, online\\0\0"
-    "Connect to {name}, last seen online\\0\0"
-    "Remote unlock\\0\0"
-    "Allow streaming and unlocking the Windows lock screen and UAC prompts\\0\0"
-    "Launch at login\\0\0"
-    "Follow System\\0\0"
-    "Check for Updates…\\0\0"
-    "Update Available\\0\0"
-    "You're Up to Date\\0\0"
-    "EGRemote {version} is currently the latest version.\\0\0"
-    "Downloading update…\\0\0"
-    "Verifying update…\\0\0"
-    "Installing update…\\0\0"
-    "Update Now\\0\0"
-    "Later\\0\0"
-    "Add Virtual Display\\0\0"
-    "Remove Virtual Display\\0\0"
-    "Install Virtual Display\\0\0"
-    "Install the free virtual display component to create a screen matched to your remote device.\\0\0"
-    "Install\\0\0"
-    "Cancel\\0\0"
-    "Downloading Virtual Display Driver…\\0\0"
-    "Verifying download…\\0\0"
-    "Installing driver (approve UAC prompt)…\\0\0"
-    "Fast, private remote desktop for Windows\\0\0"
-    "Allow remote unlock & UAC control (Recommended)\\0\0"
-    "Create desktop shortcut\\0\0"
-    "Change…\\0\0"
-    "Privacy & Terms\\0\0"
-    "Install\\0\0"
-    "Installing EGRemote…\\0\0"
-    "EGRemote is installed\\0\0"
-    "Open EGRemote\\0\0"
-    "Uninstall EGRemote\\0\0"
-    "Remove EGRemote, its background service, and firewall rule from this PC.\\0\0"
-    "Uninstall\\0\0"
-    "Removing EGRemote…\\0\0"
-    "EGRemote has been removed.\\0\0"
-    "Close\\0\0"
-    "Copy for AI\\0\0"
-    "Copied · Paste to AI\\0\0"
-    "Offline\\0\0"
-    "Wake\\0\0"
-    "Waking up…\\0\0"
-    "No LAN relay\\0\0"
-    "Wake failed\\0\0"
-    "just now\\0\0"
-    "{n}m ago\\0\0"
-    "{n}h ago\\0\0"
-    "{n}d ago\\0\0"
+    "EGRemote\0"
+    "Show Window\0"
+    "Update Available (v{version})…\0"
+    "Quit\0"
+    "Starting…\0"
+    "Offline\0"
+    "No display\0"
+    "Ready\0"
+    "{n} connected\0"
+    "Share This PC\0"
+    "This PC\0"
+    "Starting the Windows host…\0"
+    "Waiting for the Windows host…\0"
+    "Scan with your phone, or copy the link\0"
+    "Connect or enable a display to share this PC.\0"
+    "Copy Link\0"
+    "Copied\0"
+    "Direct Network\0"
+    "Also allow Wi-Fi, EasyTier, NetBird, or WireGuard\0"
+    "All interfaces active · choose an address to share\0"
+    "Click to change port\0"
+    "Direct Network Port\0"
+    "1024–65535 (excluding 7443 and 17581)\0"
+    "Apply\0"
+    "Reset share link and passcode\0"
+    "Port must be between 1024 and 65535 (excluding 7443 and 17581).\0"
+    "My Devices\0"
+    "Looking for devices…\0"
+    "No other devices yet. Open EGRemote on another computer.\0"
+    "Online\0"
+    "Last seen online\0"
+    "Connect\0"
+    "Connected\0"
+    "Controlling this PC\0"
+    "Show\0"
+    "Connect to {name}, online\0"
+    "Connect to {name}, last seen online\0"
+    "Remote unlock\0"
+    "Allow streaming and unlocking the Windows lock screen and UAC prompts\0"
+    "Launch at login\0"
+    "Follow System\0"
+    "Check for Updates…\0"
+    "Update Available\0"
+    "You're Up to Date\0"
+    "EGRemote {version} is currently the latest version.\0"
+    "Downloading update…\0"
+    "Verifying update…\0"
+    "Installing update…\0"
+    "Update Now\0"
+    "Later\0"
+    "Add Virtual Display\0"
+    "Remove Virtual Display\0"
+    "Install Virtual Display\0"
+    "Install the free virtual display component to create a screen matched to your remote device.\0"
+    "Install\0"
+    "Cancel\0"
+    "Downloading Virtual Display Driver…\0"
+    "Verifying download…\0"
+    "Installing driver (approve UAC prompt)…\0"
+    "Fast, private remote desktop for Windows\0"
+    "Allow remote unlock & UAC control (Recommended)\0"
+    "Create desktop shortcut\0"
+    "Change…\0"
+    "Privacy & Terms\0"
+    "Install\0"
+    "Installing EGRemote…\0"
+    "EGRemote is installed\0"
+    "Open EGRemote\0"
+    "Uninstall EGRemote\0"
+    "Remove EGRemote, its background service, and firewall rule from this PC.\0"
+    "Uninstall\0"
+    "Removing EGRemote…\0"
+    "EGRemote has been removed.\0"
+    "Close\0"
+    "Copy for AI\0"
+    "Copied · Paste to AI\0"
+    "Offline\0"
+    "Wake\0"
+    "Waking up…\0"
+    "No LAN relay\0"
+    "Wake failed\0"
+    "just now\0"
+    "{n}m ago\0"
+    "{n}h ago\0"
+    "{n}d ago\0"
     "Authenticator (TOTP)\0"
     "Show Pairing QR Code (once)\0"
     "The setup QR code can only be shown once.\0"
@@ -150,18 +150,18 @@ constexpr char kEnBlob[] =
     "The pairing QR code has already been shown. Reset TOTP to show a new one.\0"
     "Could not show the pairing QR code.\0"
     "Could not reset TOTP.\0"
-    "Enabled, but no active network connection was found.\\0\0"
-    "Could not load devices. Press F5 to try again.\\0\0"
-    "The clipboard is busy. Please try again.\\0\0"
-    "Could not open the default browser.\\0\0"
-    "Could not update launch at login. Check the host and try again.\\0\0"
-    "Could not enable Remote unlock. Approve the administrator prompt and try again.\\0\0"
-    "Could not disable Remote unlock. Approve the administrator prompt and try again.\\0\0"
-    "Update Check Failed\\0\0"
-    "Could not check for updates: {error}\\0\0"
-    "Virtual Display Error\\0\0"
-    "Could not set up virtual display: {error}\\0\0"
-    "Direct network couldn’t start on this port.\\0\0";
+    "Enabled, but no active network connection was found.\0"
+    "Could not load devices. Press F5 to try again.\0"
+    "The clipboard is busy. Please try again.\0"
+    "Could not open the default browser.\0"
+    "Could not update launch at login. Check the host and try again.\0"
+    "Could not enable Remote unlock. Approve the administrator prompt and try again.\0"
+    "Could not disable Remote unlock. Approve the administrator prompt and try again.\0"
+    "Update Check Failed\0"
+    "Could not check for updates: {error}\0"
+    "Virtual Display Error\0"
+    "Could not set up virtual display: {error}\0"
+    "Direct network couldn’t start on this port.\0";
 
 #include "I18nLocales.inc"
 
@@ -190,7 +190,10 @@ constexpr bool validateAllBlobs() {
         size_t pos = 0;
         while (pos < b.size) {
             const size_t start = pos;
-            while (pos < b.size && b.data[pos] != '\0') ++pos;
+            while (pos < b.size && b.data[pos] != '\0') {
+                if (b.data[pos] == '\\') return false;
+                ++pos;
+            }
             if (pos >= b.size || pos == start) return false;
             ++count;
             ++pos;
@@ -216,6 +219,53 @@ std::string_view lookupBlob(const LocaleBlob& blob, size_t index) {
 }
 
 } // namespace
+
+bool validateTables(std::string* error) {
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    for (int i = 0; i < kLangCount; ++i) {
+        const auto& b = kBlobs[i];
+        const size_t expected = (i == 0) ? kKeyCount : kLocalizedCount;
+        if (b.count != expected) {
+            return fail(std::string(kLangCodes[i]) + ": declared count " +
+                        std::to_string(b.count) + " != expected " + std::to_string(expected));
+        }
+        size_t count = 0;
+        size_t pos = 0;
+        while (pos < b.size) {
+            const size_t start = pos;
+            while (pos < b.size && b.data[pos] != '\0') {
+                const char c = b.data[pos];
+                if (c == '\\') {
+                    return fail(std::string(kLangCodes[i]) + ": literal backslash in string " +
+                                std::to_string(count));
+                }
+                ++pos;
+            }
+            if (pos >= b.size) {
+                return fail(std::string(kLangCodes[i]) + ": missing NUL terminator for string " +
+                            std::to_string(count));
+            }
+            if (pos == start) {
+                return fail(std::string(kLangCodes[i]) + ": empty string at index " +
+                            std::to_string(count));
+            }
+            if (b.data[start] == '\\' && b.data[start + 1] == '0') {
+                return fail(std::string(kLangCodes[i]) + ": literal NUL text at index " +
+                            std::to_string(count));
+            }
+            ++count;
+            ++pos;
+        }
+        if (count != b.count) {
+            return fail(std::string(kLangCodes[i]) + ": parsed count " +
+                        std::to_string(count) + " != declared " + std::to_string(b.count));
+        }
+    }
+    return true;
+}
 
 const std::vector<LanguageOption>& allOptions() {
     static const std::vector<LanguageOption> opts = {
