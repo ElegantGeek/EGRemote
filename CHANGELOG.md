@@ -3,6 +3,13 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.5
+
+> Version-only release: rebuild of the reviewed v1.0.4 code with an incremented version number. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Version bump**: the reviewed v1.0.4 code is rebuilt and republished as 1.0.5 so it can be told apart from the pre-review v1.0.4 build that carried the same version string. No functional changes relative to the v1.0.4 release assets: the TOTP pairing rework, shareable-address filtering and all review hardening fixes are included, and the executable version, `/api/status` and the panel footer now report 1.0.5.
+- Version bumped to 1.0.5.
+
 ## EGRemote v1.0.4
 
 > TOTP pairing flow rework and LAN address selection fix. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
