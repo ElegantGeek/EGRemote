@@ -377,6 +377,7 @@ static int cmd_status(int argc, char **argv) {
         printf("Direct:     disabled\n");
     }
 
+    printf("TailVision: %s\n", tr_jv_bool(tr_jv_get(root, "supportsQualityMode"), false) ? "on" : "off");
     const tr_jv_t *displays = tr_jv_get(root, "displays");
     size_t disp_count = tr_jv_is_arr(displays) ? tr_jv_len(displays) : 0;
     if (disp_count > 0) {

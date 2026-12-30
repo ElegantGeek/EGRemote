@@ -513,6 +513,7 @@ enum TailRemoteCLI {
         #endif
         let codecList = strsVal(status, "codecs").joined(separator: ",")
         outKV("Host:     ", "macOS " + osStr + " (" + arch + "), codecs=" + (codecList.isEmpty ? "none" : codecList))
+        outKV("TailVision: ", boolVal(status, "supportsQualityMode") ? "on" : "off")
         puts(ready ? "Status:   Ready" : "Status:   Action required")
         outKV("URL:      ", url ?? "(unavailable)")
         if directEnabled {

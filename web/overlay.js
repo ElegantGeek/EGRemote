@@ -509,8 +509,10 @@ export function initOverlay({
             ? formatNetworkPath(hudPath)
             : null;
         const name = codec?.mimeType?.split('/')[1]?.toUpperCase();
+        const host = getHost();
         const parts = [
           /^(H\.?265|HEVC)$/.test(name) ? (curSession.hdr ? 'H.265 HDR' : 'H.265') : name,
+          host && !host.supportsQualityMode ? 'TailVision off' : null,
           fps !== null ? fps + ' fps' : null,
           rtt !== null ? rtt + ' ms' : null,
           relayLabel,
