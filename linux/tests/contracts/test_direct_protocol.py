@@ -206,6 +206,32 @@ class DirectProtocol(unittest.TestCase):
             auth = dict(method='credential', id=trusted['credentialId'], credential=trusted['credential'])
             self.call('/api/auth', auth, tls=True, status=401)
 
+    def test_viewer_takeover_across_grants(self):
+        with self.host():
+            a = self.call('/api/auth', CODE)[2]
+            b = self.call('/api/auth', CODE)[2]
+            self.assertNotEqual(a, b)
+
+            def offer(cookie, client):
+                return self.call('/api/offer', dict(OFFER, clientId=client), cookie=cookie)[1]['sessionID']
+
+            def sessions():
+                return [row['id'] for row in self.call('/api/status', tailnet=True)[1]['sessions']]
+
+            first = offer(a, 'viewer-a')
+            self.assertEqual(sessions(), [first])
+            self.call('/api/sessions/' + first + '/stats', cookie=a)
+            second = offer(b, 'viewer-b')
+            self.assertEqual(sessions(), [second])
+            self.call('/api/sessions/' + first + '/stats', cookie=a, status=404)
+            path = '/api/sessions/' + second
+            self.call(path + '/stats', cookie=a, status=404)
+            self.call(path, cookie=a, method='DELETE', status=404)
+            self.call(path + '/stats', cookie=b)
+            window = offer(b, 'viewer-b')
+            self.assertCountEqual(sessions(), [second, window])
+        self.assertEqual(self.remaining, {second, window})
+
     def test_once(self):
         with self.host():
             _, _, other = self.call('/api/auth', CODE)

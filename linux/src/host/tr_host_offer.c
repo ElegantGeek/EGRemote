@@ -208,7 +208,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         bool replaceable = false;
         for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
             if (!host->sessions[i] && sess_slot < 0) sess_slot = i;
-            if (client_id[0] && host->sessions[i] && !strcmp(host->sessions[i]->owner, owner) &&
+            if (client_id[0] && host->sessions[i] &&
                 strcmp(host->sessions[i]->client_id, client_id) != 0) {
                 replaceable = true;
             }
@@ -436,12 +436,12 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         if (s->client_id[0]) {
             for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
                 tr_session_t *existing = host->sessions[i];
-                if (existing && !strcmp(existing->owner, owner) && strcmp(existing->client_id, s->client_id) != 0) {
+                if (existing && strcmp(existing->client_id, s->client_id) != 0) {
                     tr_host_detach_session_locked(host, existing);
                     displaced[displaced_count++] = existing;
                 }
                 pending_offer_t *po = &host->pending_offers_list[i];
-                if (po->active && !strcmp(po->owner, owner) && strcmp(po->client_id, s->client_id) != 0) {
+                if (po->active && strcmp(po->client_id, s->client_id) != 0) {
                     po->replaced = true;
                 }
             }

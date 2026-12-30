@@ -184,7 +184,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (clientId.empty()) return sessions.size();
             size_t count = 0;
             for (const auto& [sid, active] : sessions) {
-                if (active.owner != owner || active.clientId == clientId) ++count;
+                if (active.clientId == clientId) ++count;
             }
             return count;
         };
@@ -297,11 +297,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 return replyError(res, "Authentication required.", 401);
             }
             if (sessions.find(key) == sessions.end()) {
-                return replyError(res, isDirect ? "Authentication required." : "Session closed", isDirect ? 401 : 404);
+                return replyError(res, "Session closed", 404);
             }
             if (!clientId.empty()) {
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
-                    if (it->first != key && it->second.owner == owner && it->second.clientId != clientId) {
+                    if (it->first != key && it->second.clientId != clientId) {
                         displaced.push_back(std::move(it->second.session));
                         it = state.endSession(it);
                     } else {

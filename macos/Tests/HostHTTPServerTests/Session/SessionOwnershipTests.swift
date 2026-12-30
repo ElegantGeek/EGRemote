@@ -37,11 +37,12 @@ final class SessionOwnershipTests: XCTestCase {
     }
 
     @MainActor
-    private func createDirectSession(
+    private func createSession(
         host: HostController,
         displayID: String,
         clientIP: String,
-        clientID: String? = "device-a-11111111"
+        clientID: String? = "device-a-11111111",
+        authorization: DirectAuthorization?
     ) async throws -> String {
         var payload: [String: Any] = [
             "sdp": Self.sampleSDP,
@@ -54,45 +55,66 @@ final class SessionOwnershipTests: XCTestCase {
         let body = try JSONSerialization.data(withJSONObject: payload)
         let resp = await host.handle(HostRequest(
             method: "POST", path: "/api/offer", body: body,
-            local: false, direct: true, authorization: grant,
-            clientIP: clientIP, hostHeader: "192.168.1.10:7444"
+            local: false, direct: authorization != nil, authorization: authorization,
+            clientIP: clientIP, hostHeader: authorization == nil ? "mac.ts.net:7443" : "192.168.1.10:7444"
         ))
         XCTAssertEqual(resp.status, 200)
         return try XCTUnwrap(try parseJSON(resp.body)["sessionID"] as? String)
     }
 
     @MainActor
-    func testClientReplacementIsScopedToTailnetPeerOrDirectGrant() async throws {
-        let media = MediaEngine()
-        var ids: [String] = []
-        defer { for id in ids { media.close(sessionID: id) } }
+    func testViewerTakeoverAcrossDirectGrants() async throws {
+        try await checkTakeover(grant, DirectAuthorization())
+    }
 
-        func offer(_ ip: String, _ client: String, _ authorization: DirectAuthorization? = nil) async throws -> String {
-            let result = try await media.answer(
-                sdp: Self.sampleSDP, displayID: CGMainDisplayID(), fps: 60, codec: nil,
-                audio: false, hostIPs: ["100.64.0.1"], viewer: nil, direct: authorization != nil,
-                ownerClientIP: ip, authorization: authorization, switchDirection: false, clientID: client
-            )
-            ids.append(result.sessionID)
-            return result.sessionID
+    @MainActor
+    func testViewerTakeoverAcrossTailnetPeers() async throws {
+        try await checkTakeover(nil, nil)
+    }
+
+    @MainActor
+    private func checkTakeover(_ a: DirectAuthorization?, _ b: DirectAuthorization?) async throws {
+        let host = HostController()
+        let ipA = a == nil ? "100.64.0.2" : "203.0.113.5"
+        let ipB = b == nil ? "100.64.0.3" : "203.0.113.5"
+        if a == nil {
+            let peers = try [ipA, ipB].map { ip in
+                try XCTUnwrap(TSAccess.Node(dictionary: ["ID": ip, "DNSName": "viewer.ts.net.",
+                    "OS": "iOS", "Online": true, "TailscaleIPs": [ip]]))
+            }
+            host.access = TSAccess(url: URL(string: "https://mac.ts.net:7443")!, addresses: ["100.64.0.1"], peers: peers)
+        } else {
+            host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: "A3K9M7")
         }
-
-        let a = "100.64.0.2", b = "100.64.0.3"
-        let emptyA = try await offer("", "empty-a")
-        let emptyB = try await offer("", "empty-b")
-        XCTAssertEqual(media.sessionCount, 2)
-        _ = try await offer(a, "first")
-        let other = try await offer(b, "other")
-        XCTAssertEqual(media.sessionCount, 4)
-        let replacement = try await offer(a, "new")
-        let tailnet = await media.sessionSummaries()
-        XCTAssertEqual(Set(tailnet.compactMap { $0["id"] as? String }), [emptyA, emptyB, other, replacement])
-
-        _ = try await offer(a, "direct", grant)
-        let independent = try await offer(a, "independent", DirectAuthorization())
-        let reconnected = try await offer(b, "reconnected", grant)
-        let active = await media.sessionSummaries()
-        XCTAssertEqual(Set(active.compactMap { $0["id"] as? String }), [emptyA, emptyB, other, replacement, independent, reconnected])
+        let display = try XCTUnwrap(host.displays.list().first?["id"] as? String)
+        func sessions() async throws -> [String] {
+            let response = await host.handle(HostRequest(
+                method: "GET", path: "/api/status", body: Data(), local: true, direct: false,
+                clientIP: "127.0.0.1", hostHeader: "127.0.0.1:17581"
+            ))
+            let rows = try XCTUnwrap(try parseJSON(response.body)["sessions"] as? [[String: Any]])
+            return try rows.map { try XCTUnwrap($0["id"] as? String) }
+        }
+        let first = try await createSession(host: host, displayID: display, clientIP: ipA, clientID: "viewer-a", authorization: a)
+        defer { host.media.close(sessionID: first) }
+        let initial = try await sessions()
+        XCTAssertEqual(initial, [first])
+        let second = try await createSession(host: host, displayID: display, clientIP: ipB, clientID: "viewer-b", authorization: b)
+        defer { host.media.close(sessionID: second) }
+        let active = try await sessions()
+        XCTAssertEqual(active, [second])
+        for (method, suffix) in [("GET", "/stats"), ("DELETE", "")] {
+            let response = await host.handle(HostRequest(
+                method: method, path: "/api/sessions/\(second)\(suffix)", body: Data(),
+                local: false, direct: a != nil, authorization: a, clientIP: ipA,
+                hostHeader: a == nil ? "mac.ts.net:7443" : "192.168.1.10:7444"
+            ))
+            XCTAssertEqual(response.status, 403)
+        }
+        let window = try await createSession(host: host, displayID: display, clientIP: ipB, clientID: "viewer-b", authorization: b)
+        defer { host.media.close(sessionID: window) }
+        let windows = try await sessions()
+        XCTAssertEqual(windows.sorted(), [second, window].sorted())
     }
 
     @MainActor
@@ -108,7 +130,7 @@ final class SessionOwnershipTests: XCTestCase {
 
         let peerA = "203.0.113.5"
         let peerB = "203.0.113.9"
-        let sessionID = try await createDirectSession(host: host, displayID: displayID, clientIP: peerA)
+        let sessionID = try await createSession(host: host, displayID: displayID, clientIP: peerA, authorization: grant)
         XCTAssertEqual(host.media.sessionCount, 1)
 
         let peerBStats = await host.handle(HostRequest(
@@ -204,8 +226,8 @@ final class SessionOwnershipTests: XCTestCase {
         }
 
         let peerA = "203.0.113.5"
-        let firstID = try await createDirectSession(host: host, displayID: displayID, clientIP: peerA)
-        let secondID = try await createDirectSession(host: host, displayID: displayID, clientIP: "::ffff:\(peerA)")
+        let firstID = try await createSession(host: host, displayID: displayID, clientIP: peerA, authorization: grant)
+        let secondID = try await createSession(host: host, displayID: displayID, clientIP: "::ffff:\(peerA)", authorization: grant)
         XCTAssertEqual(host.media.sessionCount, 2)
 
         let secondStatsFromIPv4 = await host.handle(HostRequest(

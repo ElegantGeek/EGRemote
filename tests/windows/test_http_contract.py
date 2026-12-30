@@ -402,6 +402,38 @@ class HTTPContract(unittest.TestCase):
         self.start_host()
         p, code = self.enable()
         self.login(p, code)
+    def test_viewer_takeover_across_grants(self):
+        port, code = self.enable()
+        a, b = self.login(port, code), self.login(port, code)
+        self.assertNotEqual(a, b)
+        def status():
+            return json.loads(self.request('/api/status')[2])
+        def sessions():
+            return [row['id'] for row in status()['sessions']]
+        display = status()['displays'][0]['id']
+        sdp = "\r\n".join([
+            "v=0", "o=- 6003 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0",
+            "m=video 9 UDP/TLS/RTP/SAVPF 104", "c=IN IP4 127.0.0.1",
+            "a=ice-ufrag:candufrag", "a=ice-pwd:candpassword123456789012",
+            "a=fingerprint:sha-256 " + ":".join(["11"] * 32),
+            "a=setup:actpass", "a=mid:0", "a=recvonly", "a=rtcp-mux",
+            "a=rtpmap:104 H264/90000", "a=fmtp:104 packetization-mode=1;profile-level-id=640032", ""
+        ])
+        def offer(cookie, client):
+            result = self.api(port, 'offer', dict(displayID=display, clientId=client, sdp=sdp, fps=30), **cookie)
+            self.assertEqual(result[0], 200, result)
+            return json.loads(result[2])['sessionID']
+        first = offer(a, 'viewer-a')
+        self.assertEqual(sessions(), [first])
+        second = offer(b, 'viewer-b')
+        self.assertEqual(sessions(), [second])
+        path = '/api/sessions/' + second
+        self.assertEqual(self.request(path + '/stats', headers=a, port=port)[0], 404)
+        self.assertEqual(self.request(path, 'DELETE', dict(a, Origin=f'http://127.0.0.1:{port}'), port=port)[0], 404)
+        self.assertEqual(self.request(path + '/stats', headers=b, port=port)[0], 200)
+        window = offer(b, 'viewer-b')
+        self.assertCountEqual(sessions(), [second, window])
+
     def test_direct_bootstrap_cookie_and_auth(self):
         p, token = self.enable()
         self.assertNotIn('set-cookie', self.request('/?token='+token, port=p)[1])

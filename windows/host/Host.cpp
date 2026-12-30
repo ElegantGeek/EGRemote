@@ -227,7 +227,13 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
         syncMdns();
     };
-    state.available = [test, fixtureWindow, testOutput] {
+    state.available = [test, fixtureWindow, testOutput, options] {
+        if (options && !fixtureWindow && !testOutput) {
+            Display d{};
+            d.id = "fixture";
+            d.bounds = {0, 0, 640, 480};
+            return std::vector<Display>{d};
+        }
         auto outputs = displays();
         if (test && testOutput)
             std::erase_if(outputs,[&](const auto& d){return d.primary || d.id!=testOutput;});

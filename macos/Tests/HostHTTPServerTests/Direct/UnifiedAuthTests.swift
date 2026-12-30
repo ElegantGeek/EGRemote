@@ -267,11 +267,10 @@ final class UnifiedAuthTests: XCTestCase {
         }
         let login = try await call("auth", ["method": "code", "code": "A3K9M7"])
         var body = try await offer()
-        body["clientId"] = "first"
+        body["clientId"] = "viewer-a"
         let first = try await call("offer", body, cookie: login.sessionCookie())
         XCTAssertEqual(first.status, 200)
         let other = try await call("auth", ["method": "code", "code": "A3K9M7"])
-        body["clientId"] = "second"
         let second = try await call("offer", body, cookie: other.sessionCookie())
         XCTAssertEqual(second.status, 200)
         let active = await host.media.sessionCount
