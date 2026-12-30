@@ -226,9 +226,8 @@ enum DirectNetwork {
     }
 
     static func qrURL(ip: String, port: UInt16, token: String) -> String? {
-        guard let identity = try? DirectIdentity.shared.get() else { return nil }
         let path = token.isEmpty ? "pair" : token
-        return "http://\(ip):\(port)/T/\(path)?id=\(identity.deviceID)&k=\(identity.hostKey)"
+        return "http://\(ip):\(port)/T/\(path)"
     }
 
     static func baseURL(ip: String, port: UInt16) -> String {

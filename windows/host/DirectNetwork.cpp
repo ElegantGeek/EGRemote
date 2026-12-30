@@ -347,8 +347,7 @@ std::string directShareURL(const std::string& ip, uint16_t port, const std::stri
 }
 
 std::string directQRURL(const std::string& ip, const DirectConfig& cfg) {
-    return directBaseURL(ip, cfg.port) + "/T/" + (isShortDirectToken(cfg.token) ? cfg.token : "pair") +
-           "?id=" + cfg.deviceId + "&k=" + cfg.hostKey;
+    return directBaseURL(ip, cfg.port) + "/T/" + (isShortDirectToken(cfg.token) ? cfg.token : "pair");
 }
 
 void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::string& error, bool includeToken) {

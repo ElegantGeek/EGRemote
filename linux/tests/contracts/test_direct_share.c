@@ -34,15 +34,7 @@ int main(void) {
     };
     tr_panel_update_direct_url_and_qr(&panel);
     assert(panel.direct_qr_valid && miniqr_getSize(panel.direct_qr_buf) > 0);
-    assert(!strcmp(panel.direct_qr_url, "http://192.168.1.20:7444/T/A3K9M7"
-                   "?id=0123456789abcdef0123456789abcdef&k=0123456789abcdef0123456789abcdef0123456789_"));
-    panel.device_id[0] = 0;
-    tr_panel_update_direct_url_and_qr(&panel);
-    assert(!panel.direct_qr_valid && !panel.direct_qr_url[0]);
-    panel.device_id[0] = '0';
-    panel.host_key[0] = 0;
-    tr_panel_update_direct_url_and_qr(&panel);
-    assert(!panel.direct_qr_valid && !panel.direct_qr_url[0]);
+    assert(!strcmp(panel.direct_qr_url, "http://192.168.1.20:7444/T/A3K9M7"));
     assert(!unlink("settings.json") && !unlink("settings.json.lock"));
     assert(!chdir("/") && !rmdir(dir));
     return 0;

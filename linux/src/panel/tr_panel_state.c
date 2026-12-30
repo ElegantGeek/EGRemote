@@ -55,15 +55,9 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
         st->direct_addr_index = 0;
     }
     const char *addr = st->direct_addrs[st->direct_addr_index];
-    char qr_target[300];
     tr_host_format_direct_share_url(addr, st->direct_port, st->direct_token,
                                     st->direct_url, sizeof(st->direct_url));
-    if (!st->device_id[0] || !st->host_key[0]) {
-        st->direct_qr_valid = false;
-        st->direct_qr_url[0] = '\0';
-        return;
-    }
-    snprintf(qr_target, sizeof(qr_target), "%s?id=%s&k=%s", st->direct_url, st->device_id, st->host_key);
+    const char *qr_target = st->direct_url;
 
     if (st->direct_qr_valid && strcmp(st->direct_qr_url, qr_target) == 0) {
         return;

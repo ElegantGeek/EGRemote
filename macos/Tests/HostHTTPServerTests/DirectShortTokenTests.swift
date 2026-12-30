@@ -101,10 +101,9 @@ final class DirectShortTokenTests: XCTestCase {
         )
     }
 
-    func testPinnedQRContainsDeviceAndSPKI() throws {
-        let identity = try DirectIdentity.shared.get()
+    func testCompactQRUsesDirectSharePath() throws {
         let qrURL = try XCTUnwrap(DirectNetwork.qrURL(ip: "192.168.100.100", port: 7444, token: "A3K9M7"))
-        XCTAssertEqual(qrURL, "http://192.168.100.100:7444/T/A3K9M7?id=\(identity.deviceID)&k=\(identity.hostKey)")
+        XCTAssertEqual(qrURL, "http://192.168.100.100:7444/T/A3K9M7")
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(qrURL.utf8)
         filter.correctionLevel = "L"
