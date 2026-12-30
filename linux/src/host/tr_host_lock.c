@@ -34,9 +34,10 @@ static void set_locked(struct tr_host_lock *watch, bool locked) {
     int count = 0;
     pthread_mutex_lock(&host->mu);
     host->prompt_locked = locked;
-    if (locked) tr_direct_poll_locked(host);
+    bool denied_peer = locked && tr_direct_poll_locked(host);
     if (!watch->blocks_capture) {
-        pthread_mutex_unlock(&host->mu);
+        if (denied_peer) tr_host_reap_and_unlock(host);
+        else pthread_mutex_unlock(&host->mu);
         return;
     }
     bool changed = host->session_locked != locked;
@@ -63,8 +64,8 @@ static void set_active(struct tr_host_lock *watch, bool active) {
     tr_host_t *host = watch->host;
     pthread_mutex_lock(&host->mu);
     host->session_inactive = !active;
-    if (!active) tr_direct_poll_locked(host);
-    pthread_mutex_unlock(&host->mu);
+    if (!active && tr_direct_poll_locked(host)) tr_host_reap_and_unlock(host);
+    else pthread_mutex_unlock(&host->mu);
 }
 
 static void read_locked(struct tr_host_lock *watch) {

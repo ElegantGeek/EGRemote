@@ -51,9 +51,9 @@ static void close_prompt(pair_t *p) {
     }
 }
 
-void tr_direct_poll_locked(tr_host_t *h) {
+bool tr_direct_poll_locked(tr_host_t *h) {
     pair_t *p = h->pair;
-    if (!p) return;
+    if (!p) return false;
     if (p->pid > 0) {
         int status;
         pid_t result = TEMP_FAILURE_RETRY(waitpid(p->pid, &status, WNOHANG));
@@ -64,7 +64,7 @@ void tr_direct_poll_locked(tr_host_t *h) {
                 h->pair = NULL;
                 p->next = h->denied;
                 h->denied = p;
-                return;
+                return true;
             }
         }
     }
@@ -76,6 +76,7 @@ void tr_direct_poll_locked(tr_host_t *h) {
         close_prompt(p);
         p->decision = 1;
     }
+    return false;
 }
 
 static bool denied(tr_host_t *h, const char *ip) {
@@ -324,7 +325,6 @@ static int start_pair(tr_host_t *h, const tailhttp_req_t *req, const tr_jv_t *bo
 
 static int auth_route_locked(tr_host_t *h, tailhttp_req_t *req, const tr_jv_t *body,
                              response_t *res, bool local_status, uint64_t *gen) {
-    tr_direct_poll_locked(h);
     if (denied(h, req->peer_ip)) return 403;
     if (local_status) return 0;
     bool get = !strcmp(req->method, "GET"), post = !strcmp(req->method, "POST");
@@ -395,6 +395,10 @@ bool tr_direct_authorize(tr_host_t *h, tailhttp_conn_t *conn, tailhttp_req_t *re
         !strcmp(req->path, "/api/pair-request") || !strcmp(req->path, "/api/pair-result")))
         body = tr_json_parse(req->body ? req->body : "", req->body_len);
     pthread_mutex_lock(&h->mu);
+    if (tr_direct_poll_locked(h)) {
+        tr_host_reap_and_unlock(h);
+        pthread_mutex_lock(&h->mu);
+    }
     int status = auth_route_locked(h, req, body, &res, local_status, gen);
     pthread_mutex_unlock(&h->mu);
     tr_json_free(body);

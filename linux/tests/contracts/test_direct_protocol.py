@@ -1,11 +1,13 @@
 import concurrent.futures
 import contextlib
+import errno
 import hashlib
 import http.client
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import ssl
 import subprocess
 import sys
@@ -43,10 +45,12 @@ class DirectProtocol(unittest.TestCase):
             self.proc = proc
             try:
                 self.main, self.direct = map(int, proc.stdout.readline().split())
+                self.env["TAILREMOTE_HOST_PORT"] = str(self.main)
                 yield
             finally:
                 proc.stdin.close()
                 self.assertEqual(proc.wait(timeout=5), 0)
+                self.remaining = set(proc.stdout.read().decode().splitlines())
 
     def call(self, path, body=None, *, tls=False, cookie=None, tailnet=False, method=None,
              status=200, source="127.0.0.1", headers=None):
@@ -167,6 +171,41 @@ class DirectProtocol(unittest.TestCase):
             self.call('/api/device', tls=True, cookie=second, status=401)
             self.call('/api/device', cookie=browser)
 
+    def test_revoke_closes_only_trusted_sessions(self):
+        for mode in ('on', 'direct'):
+            with self.host(mode):
+                trusted, cookie = self.decide(self.request(True), b'y', True)
+                other = self.call('/api/auth', CODE)[2]
+                keep = self.call('/api/offer', OFFER, cookie=other)[1]['sessionID']
+                self.call('/api/offer', OFFER, tls=True, cookie=cookie)
+                subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
+            self.assertEqual(self.remaining, {keep})
+
+    def test_revoke_with_saved_direct_port(self):
+        with socket.socket() as control:
+            try:
+                control.bind(('127.0.0.1', 7442))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                self.skipTest(str(error))
+            with self.host('direct'):
+                trusted, cookie = self.decide(self.request(True), b'y', True)
+                self.call('/api/offer', OFFER, tls=True, cookie=cookie)
+                self.env.pop('TAILREMOTE_HOST_PORT')
+                settings = {'directNetwork': {'port': self.direct}}
+                (self.root / 'settings.json').write_text(json.dumps(settings))
+                subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
+            self.assertFalse(self.remaining)
+
+    def test_offline_revoke(self):
+        with self.host():
+            trusted, _ = self.decide(self.request(True), b'y', True)
+        subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
+        with self.host():
+            auth = dict(method='credential', id=trusted['credentialId'], credential=trusted['credential'])
+            self.call('/api/auth', auth, tls=True, status=401)
+
     def test_once(self):
         with self.host():
             _, _, other = self.call('/api/auth', CODE)
@@ -190,6 +229,15 @@ class DirectProtocol(unittest.TestCase):
             _, unused = self.decide(self.request(True), b'o', True)
         with self.host():
             self.call('/api/device', tls=True, cookie=unused, status=401)
+
+    def test_deny_closes_only_direct_sessions_from_peer(self):
+        with self.host():
+            cookie = self.call('/api/auth', CODE)[2]
+            self.call('/api/offer', OFFER, cookie=cookie)
+            other = self.call('/api/offer', OFFER, cookie=cookie, source='127.0.0.2')[1]['sessionID']
+            tail = self.call('/api/offer', OFFER, tailnet=True)[1]['sessionID']
+            self.decide(self.request(False), b'n', False, expected=403)
+        self.assertEqual(self.remaining, {other, tail})
 
     def test_deny(self):
         with self.host():

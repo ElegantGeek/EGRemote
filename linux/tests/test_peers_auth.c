@@ -51,6 +51,7 @@ bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s) { (void)hos
 void tr_host_wake_reaper(tr_host_t *host) { (void)host; }
 bool tr_host_update_idle_state_locked(tr_host_t *host) { (void)host; return false; }
 void tr_host_reap_stale_sessions(tr_host_t *host) { (void)host; }
+void tr_host_reap_and_unlock(tr_host_t *host) { pthread_mutex_unlock(&host->mu); }
 void tr_host_teardown_session_resources(tr_session_t *s) { (void)s; }
 int tr_capture_list_displays_cached(tr_display_t *out, int max_out) { (void)out; (void)max_out; return 0; }
 tr_capture_backend_t tr_capture_detect_backend(void) { return TR_CAPTURE_BACKEND_NONE; }

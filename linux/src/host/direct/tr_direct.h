@@ -13,7 +13,7 @@ pid_t tr_prompt_open(const char *name, const char *ip);
 bool tr_direct_tls_init(tr_host_t *host);
 void tr_direct_destroy(tr_host_t *host);
 void tr_direct_reset_locked(tr_host_t *host);
-void tr_direct_poll_locked(tr_host_t *host);
+bool tr_direct_poll_locked(tr_host_t *host);
 bool tr_direct_authorize(tr_host_t *host, tailhttp_conn_t *conn, tailhttp_req_t *req,
                          bool local_status, uint64_t *gen);
 bool tr_direct_valid_locked(tr_host_t *host, const char *id, const char *ip);

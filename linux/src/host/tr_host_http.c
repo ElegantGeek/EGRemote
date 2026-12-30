@@ -305,6 +305,19 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         }
     }
 
+    static const char credentials[] = "/api/direct/credentials/";
+    if (local && !strcmp(req->method, "DELETE") && !strncmp(req->path, credentials, sizeof(credentials) - 1)) {
+        pthread_mutex_lock(&host->mu);
+        if (tr_direct_credentials(req->path + sizeof(credentials) - 1)) {
+            pthread_mutex_unlock(&host->mu);
+            tailhttp_send_error(conn, 404, "Unknown credential.", NULL, false);
+            return;
+        }
+        tr_host_reap_and_unlock(host);
+        tailhttp_send_json(conn, 200, "{}", 2, NULL);
+        return;
+    }
+
     uint64_t direct_auth_gen = 0;
     bool local_status = local && host->cfg.direct_mode && strcmp(req->method, "GET") == 0 &&
                         strcmp(req->path, "/api/status") == 0;

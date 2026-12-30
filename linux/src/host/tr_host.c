@@ -181,13 +181,17 @@ bool tr_host_update_idle_state_locked(tr_host_t *host) {
 
 void tr_host_reap_stale_sessions(tr_host_t *host) {
     if (!host) return;
+    pthread_mutex_lock(&host->mu);
+    tr_direct_poll_locked(host);
+    tr_host_reap_and_unlock(host);
+}
+
+void tr_host_reap_and_unlock(tr_host_t *host) {
     uint64_t now = tr_host_now_ms();
     tr_session_t *dead[TR_MAX_SESSIONS];
     int dead_count = 0;
     bool need_wake = false;
 
-    pthread_mutex_lock(&host->mu);
-    tr_direct_poll_locked(host);
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
         if (!s) continue;

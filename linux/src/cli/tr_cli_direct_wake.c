@@ -77,8 +77,24 @@ int tr_cli_cmd_direct(int argc, char **argv) {
     }
 
     if (argc == 1 && !strcmp(action, "credentials")) return tr_direct_credentials(NULL);
-    if (argc == 2 && !strcmp(action, "revoke")) return tr_direct_credentials(argv[1]);
     uint16_t host_port = tr_cli_host_port();
+    if (argc == 2 && !strcmp(action, "revoke")) {
+        if (!tr_credential_exists(argv[1])) return tr_cli_fail("Unknown credential.");
+        char path[64];
+        snprintf(path, sizeof(path), "/api/direct/credentials/%s", argv[1]);
+        int status = 0;
+        tr_cli_http_err_t err = tr_cli_local_http(host_port, "DELETE", path, NULL, 10000, &status, NULL, NULL);
+        if (err == TR_CLI_HTTP_NOT_RUNNING && !getenv("TAILREMOTE_HOST_PORT")) {
+            tr_direct_settings_t direct;
+            tr_settings_load_direct(&direct);
+            err = tr_cli_local_http(direct.port, "DELETE", path, NULL, 10000, &status, NULL, NULL);
+            if (err == TR_CLI_HTTP_OK && (status == 401 || status == 403))
+                return tr_direct_credentials(argv[1]);
+        }
+        if (err == TR_CLI_HTTP_NOT_RUNNING) return tr_direct_credentials(argv[1]);
+        if (err != TR_CLI_HTTP_OK || status != 200) return tr_cli_fail("Could not revoke this credential.");
+        return 0;
+    }
 
     if (strcmp(action, "status") == 0) {
         if (argc > 1) return tr_cli_fail("Unexpected argument for `tailremote direct status`.");
