@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#09090b" />
     <meta name="apple-itunes-app" content="app-id=6843180609" />
-    <title>TailRemote</title>
+    <title>EGRemote</title>
     <link rel="manifest" href="/viewer.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
@@ -33,11 +33,6 @@
     <link rel="modulepreload" href="/transfer-queue.js" />
     <link rel="modulepreload" href="/zoom.js" />
     <script>
-      if (location.search.includes('token=')) {
-        const u = new URL(location.href);
-        u.searchParams.delete('token');
-        history.replaceState(null, '', u.pathname + u.search + u.hash);
-      }
       if (!window.__trInitialStatus) {
         window.__trStatusFetch = fetch('/api/status', { cache: 'no-store' });
         window.__trStatusFetch.catch(() => {});
@@ -138,7 +133,7 @@
         <div class="connectionCard">
           <div class="connectionBrand">
             <img src="/icon.svg" alt="" width="24" height="24" />
-            <span>TailRemote</span>
+            <span>EGRemote</span>
           </div>
           <div class="connectionBadge" aria-hidden="true">
             <div class="spinner"></div>
@@ -151,12 +146,12 @@
           <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <div class="authCode" role="group" aria-labelledby="connectionTitle">
-              <input id="authToken" type="text" aria-label="1 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit2" type="text" aria-label="2 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit3" type="text" aria-label="3 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit4" type="text" aria-label="4 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit5" type="text" aria-label="5 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit6" type="text" aria-label="6 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
+              <input id="authToken" type="text" aria-label="1 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
+              <input id="authDigit2" type="text" aria-label="2 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
+              <input id="authDigit3" type="text" aria-label="3 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
+              <input id="authDigit4" type="text" aria-label="4 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
+              <input id="authDigit5" type="text" aria-label="5 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
+              <input id="authDigit6" type="text" aria-label="6 / 6" aria-describedby="connectionTitle authError" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" required />
             </div>
             <p id="authError" class="authError" role="alert" hidden></p>
           </form>
@@ -226,16 +221,6 @@
             <path d="M8 2v4.25" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
-        </button>
-        <button id="updateButton" class="iconOnly" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Update host" data-i18n-aria="update.buttonAria" title="Update host" data-i18n-title="update.buttonAria">
-          <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="6" />
-            <path d="M8 10.5V5.5M5.75 7.75 8 5.5l2.25 2.25" />
-          </svg>
-          <svg class="icon update-progress" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <circle class="ring-track" cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.6" />
-            <circle class="ring-fill" cx="8" cy="8" r="6" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" pathLength="100" />
-          </svg>
         </button>
         <span class="divider" aria-hidden="true"></span>
         <button id="full" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">

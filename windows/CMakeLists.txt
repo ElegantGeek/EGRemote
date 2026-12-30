@@ -1,12 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
-string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
+if(DEFINED TAILREMOTE_VERSION AND NOT DEFINED EGREMOTE_VERSION)
+  set(EGREMOTE_VERSION "${TAILREMOTE_VERSION}")
+endif()
+set(EGREMOTE_VERSION "1.0.0" CACHE STRING "EGRemote release version (e.g. 1.0.0 or v1.0.0)")
+string(REGEX REPLACE "^[vV]" "" _tv_ver "${EGREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
-  set(TV_NUMERIC_VERSION "2.0.0")
+  set(TV_NUMERIC_VERSION "1.0.0")
 endif()
-project(TailRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
+project(EGRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
   set(TV_FILE_DESCRIPTION "${desc}")
   set(TV_INTERNAL_NAME "${internal}")
@@ -26,7 +29,7 @@ if(MSVC)
     string(REGEX REPLACE "(^| )[/-]Ob[0-9]" "" ${_flag_var} "${${_flag_var}}")
   endforeach()
   set(_tv_is_mixed_target "$<OR:$<STREQUAL:$<TARGET_PROPERTY:NAME>,media>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,rtc>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,tailrtc>>")
-  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,TailRemote.Setup>")
+  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,EGRemote.Setup>")
   add_compile_options(
     $<$<CONFIG:Release>:/O1>
     $<$<AND:$<CONFIG:Release>,$<NOT:${_tv_is_mixed_target}>>:/Ob0>
@@ -133,11 +136,10 @@ add_library(host STATIC
   host/HostRoutes.cpp
   host/HostSessionRoutes.cpp
   host/TailHTTP.cpp
-  host/Tailnet.cpp
+  host/Totp.cpp
   host/SettingsStore.cpp
   host/HttpClient.cpp
   host/Preferences.cpp
-  host/Peer.cpp
   host/Service.cpp
   host/cli/Cli.cpp
   host/cli/CliStatus.cpp
@@ -146,7 +148,6 @@ add_library(host STATIC
   host/transfer/TransferClipboard.cpp
   host/transfer/TransferClipboardBridge.cpp
   host/DirectNetwork.cpp
-  host/mdns/DirectMdns.cpp
   host/Firewall.cpp
   host/WakeOnLAN.cpp
   host/I18n.cpp
@@ -157,7 +158,7 @@ add_library(host STATIC
 )
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
-add_executable(TailRemote WIN32
+add_executable(EGRemote WIN32
   host/Main.cpp
   Packaging/Icon.rc
   panel/Panel.cpp
@@ -179,29 +180,29 @@ add_executable(TailRemote WIN32
   installer/LzmaBcj.c
   installer/TarUnpack.c
 )
-tv_add_version_rc(TailRemote "TailRemote" "TailRemote" "TailRemote.exe")
-target_include_directories(TailRemote PRIVATE host panel installer ../shared)
-target_link_libraries(TailRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore userenv)
+tv_add_version_rc(EGRemote "EGRemote" "EGRemote" "EGRemote.exe")
+target_include_directories(EGRemote PRIVATE host panel installer ../shared)
+target_link_libraries(EGRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore userenv)
 
-add_executable(tailremote-cli host/cli/CliMain.c)
-tv_add_version_rc(tailremote-cli "TailRemote CLI" "tailremote" "tailremote.com")
-target_compile_definitions(tailremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_compile_options(tailremote-cli PRIVATE /GS- /utf-8)
-target_link_options(tailremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
-target_link_libraries(tailremote-cli PRIVATE kernel32)
-set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "tailremote" SUFFIX ".com")
+add_executable(egremote-cli host/cli/CliMain.c)
+tv_add_version_rc(egremote-cli "EGRemote CLI" "egremote" "egremote.com")
+target_compile_definitions(egremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_compile_options(egremote-cli PRIVATE /GS- /utf-8)
+target_link_options(egremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
+target_link_libraries(egremote-cli PRIVATE kernel32)
+set_target_properties(egremote-cli PROPERTIES OUTPUT_NAME "egremote" SUFFIX ".com")
 
 add_custom_target(sync_web ALL
-  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:TailRemote>/Web"
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:EGRemote>/Web"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:TailRemote>/Web")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:EGRemote>/Web")
 
-add_executable(TailRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
-tv_add_version_rc(TailRemote.Setup "TailRemote Setup" "TailRemote.Setup" "TailRemote-Setup.exe")
-target_compile_options(TailRemote.Setup PRIVATE /O1 /GS- /utf-8)
-target_compile_definitions(TailRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_options(TailRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
-target_link_libraries(TailRemote.Setup PRIVATE kernel32 user32)
+add_executable(EGRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
+tv_add_version_rc(EGRemote.Setup "EGRemote Setup" "EGRemote.Setup" "EGRemote-Setup.exe")
+target_compile_options(EGRemote.Setup PRIVATE /O1 /GS- /utf-8)
+target_compile_definitions(EGRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_options(EGRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
+target_link_libraries(EGRemote.Setup PRIVATE kernel32 user32)
 
 option(TAILREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
 if(TAILREMOTE_HTTP_TESTS)
@@ -291,9 +292,9 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_wheel PRIVATE $<$<NOT:$<CONFIG:Debug>>:ucrt.lib> user32 wtsapi32)
   add_test(NAME test_wheel COMMAND test_wheel)
 
-  add_executable(test_tailnet_serve tests/test_tailnet_serve.cpp host/json/Json.cpp)
-  target_include_directories(test_tailnet_serve PRIVATE host host/json)
-  add_test(NAME test_tailnet_serve COMMAND test_tailnet_serve)
+  add_executable(test_totp tests/test_totp.cpp)
+  target_link_libraries(test_totp PRIVATE host)
+  add_test(NAME test_totp COMMAND test_totp)
 
   add_executable(test_session_bitrate tests/test_session_bitrate.cpp)
   target_link_libraries(test_session_bitrate PRIVATE host)
@@ -307,24 +308,13 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_privileged_boundaries PRIVATE host)
   add_test(NAME test_privileged_boundaries COMMAND test_privileged_boundaries)
 
-  add_executable(test_peers_auth tests/test_peers_auth.cpp)
-  target_link_libraries(test_peers_auth PRIVATE host)
-  add_test(NAME test_peers_auth COMMAND test_peers_auth)
-
-  add_executable(test_peer_discovery tests/test_peer_discovery.cpp host/Peer.cpp)
-  target_compile_definitions(test_peer_discovery PRIVATE readTailnet=fixtureReadTailnet)
-  target_link_libraries(test_peer_discovery PRIVATE host)
-  add_test(NAME test_peer_discovery COMMAND ${Python3_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_peer_discovery.py" $<TARGET_FILE:test_peer_discovery>)
-  set_tests_properties(test_peer_discovery test_peers_auth PROPERTIES RESOURCE_LOCK peer_https)
-
 
   add_executable(test_wgc_seh tests/test_wgc_seh.cpp)
   target_link_libraries(test_wgc_seh PRIVATE media)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_peer_discovery test_wgc_seh)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_totp test_session_bitrate test_transfer_download test_privileged_boundaries test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

@@ -1,6 +1,6 @@
 #include "CliInternal.h"
 #include "Service.h"
-#include "Tailnet.h"
+#include "HostSettings.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <shellapi.h>
@@ -11,7 +11,7 @@ namespace {
 
 bool launchAppDetached(const wchar_t* arg) {
     auto dir = executableDirectory();
-    auto exe = fs::join(dir, L"TailRemote.exe");
+    auto exe = fs::join(dir, L"EGRemote.exe");
     if (!fs::exists(exe)) return false;
     std::wstring cmd = L"\"" + exe + L"\"";
     if (arg && *arg) {
@@ -38,7 +38,7 @@ bool launchTrayDetached() {
 
 void ensureTrayRunning() {
     if (FindWindowW(L"TailRemoteHost", nullptr)) return;
-    if (HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TailRemote.Tray")) {
+    if (HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\EGRemote.Tray")) {
         CloseHandle(m);
         return;
     }
@@ -48,9 +48,9 @@ void ensureTrayRunning() {
 bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS | SERVICE_STOP);
+    SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_QUERY_STATUS | SERVICE_STOP);
     bool canStop = (svc != nullptr);
-    if (!svc) svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    if (!svc) svc = OpenServiceW(scm, L"EGRemote", SERVICE_QUERY_STATUS);
     if (!svc) {
         CloseServiceHandle(scm);
         return false;
@@ -79,7 +79,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
         sei.fMask = SEE_MASK_NOCLOSEPROCESS;
         sei.lpVerb = L"runas";
         sei.lpFile = scExe.c_str();
-        sei.lpParameters = L"stop TailRemote";
+        sei.lpParameters = L"stop EGRemote";
         sei.nShow = SW_HIDE;
         if (ShellExecuteExW(&sei)) {
             if (sei.hProcess) {
@@ -88,7 +88,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
             }
             stopRequested = true;
         } else {
-            errOut = "TailRemote is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.";
+            errOut = "EGRemote is running as a Windows service. Run from an elevated terminal or approve UAC to stop it.";
         }
     }
     bool stopped = false;
@@ -103,7 +103,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
             Sleep(200);
         }
         if (!stopped && errOut.empty())
-            errOut = "Timed out waiting for TailRemote Windows service to stop.";
+            errOut = "Timed out waiting for EGRemote Windows service to stop.";
     }
     CloseServiceHandle(svc);
     CloseServiceHandle(scm);
@@ -113,36 +113,36 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
 } // namespace
 
 int runStart() {
-    if (auto status = fetchStatus(); status && !status->root().str("url").empty()) {
+    if (auto status = fetchStatus(); status && status->root()["direct"].isObject()) {
         ensureTrayRunning();
-        return emitStatus(*status, false);
+        return emitStatus(*status);
     }
 
-    auto exe = fs::join(executableDirectory(), L"TailRemote.exe");
+    auto exe = fs::join(executableDirectory(), L"EGRemote.exe");
     if (!fs::exists(exe)) {
-        return fail("Could not locate TailRemote.exe");
+        return fail("Could not locate EGRemote.exe");
     }
     if (serviceManaged()) {
         auto sr = ensureServiceRunning(true);
         if (sr.status == ServiceStartStatus::Cancelled || sr.status == ServiceStartStatus::Failed) {
-            return fail(sr.error.empty() ? "Could not start the TailRemote service." : sr.error);
+            return fail(sr.error.empty() ? "Could not start the EGRemote service." : sr.error);
         }
     }
     if (!launchTrayDetached()) {
-        return fail("Could not launch TailRemote.exe");
+        return fail("Could not launch EGRemote.exe");
     }
 
     std::optional<JsonDoc> lastStatus;
     for (int i = 0; i < 60; ++i) {
         if (auto status = fetchStatus()) {
-            const bool done = !status->root().str("url").empty() || !status->root().str("networkError").empty();
+            const bool done = status->root()["direct"].isObject();
             lastStatus = std::move(status);
-            if (done) return emitStatus(*lastStatus, false);
+            if (done) return emitStatus(*lastStatus);
         }
         Sleep(250);
     }
-    if (lastStatus) return emitStatus(*lastStatus, false);
-    return fail("Timed out waiting for TailRemote host on 127.0.0.1:17581.");
+    if (lastStatus) return emitStatus(*lastStatus);
+    return fail("Timed out waiting for EGRemote host on 127.0.0.1:17581.");
 }
 
 int runStop() {
@@ -167,7 +167,7 @@ int runStop() {
         }
         stopped = 1;
     }
-    std::fputs(stopped > 0 ? "Stopped TailRemote.\n" : "TailRemote is not running.\n", stdout);
+    std::fputs(stopped > 0 ? "Stopped EGRemote.\n" : "EGRemote is not running.\n", stdout);
     std::fflush(stdout);
     return 0;
 }

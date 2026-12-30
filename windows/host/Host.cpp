@@ -1,11 +1,11 @@
 #include <winsock2.h>
 #include "Host.h"
 #include "HostInternal.h"
-#include "mdns/DirectMdns.h"
 #include "DisplayModes.h"
 #include "Firewall.h"
 #include "Service.h"
 #include "SettingsStore.h"
+#include "Totp.h"
 #include "VirtualDisplay.h"
 #include "WinFs.h"
 #include <algorithm>
@@ -29,48 +29,6 @@ void replyError(Res& res, std::string_view msg, int status) {
 }
 JsonDoc parseBody(const std::string& text) {
     return JsonDoc::parse(text);
-}
-void registerPeersRoute(http::Server& server, HostState& state, std::function<void()> onLocalRequest) {
-    server.Get("/api/peers", [&state, onLocalRequest = std::move(onLocalRequest)](const Req& r, Res& res) {
-        if (onLocalRequest && state.local && state.local(r)) onLocalRequest();
-        std::vector<TailnetPeer> peers;
-        bool online = false;
-        {
-            std::lock_guard lock(state.mutex);
-            online = !state.net.authority.empty();
-            peers = state.net.peers;
-        }
-        auto writePeers = [&](const std::vector<TailnetPeer>& list, bool complete) {
-            auto outDoc = MutJsonDoc::array();
-            for (const auto& p : list) {
-                auto row = outDoc.root().pushObj();
-                row.set("id", p.id);
-                if (!p.deviceId.empty()) row.set("deviceId", p.deviceId);
-                row.set("name", p.name)
-                   .set("dns", p.dns)
-                   .set("os", p.os)
-                   .set("url", p.url.empty() ? (p.dns.empty() ? std::string() : ("https://" + p.dns + ":7443")) : p.url)
-                   .set("deviceType", p.deviceType.empty() ? "laptop" : p.deviceType)
-                   .set("available", p.available)
-                   .set("canWake", !p.lan.empty())
-                   .set("viewing", p.viewing);
-                if (!p.lan.empty()) {
-                    row.set("mac", p.lan.front().mac)
-                       .set("broadcast", p.lan.front().broadcast)
-                       .set("subnet", p.lan.front().subnet);
-                }
-                if (p.latencyMs) row.set("latencyMs", *p.latencyMs);
-                if (!p.networkPath.empty()) row.set("networkPath", p.networkPath);
-                if (!p.lastSeen.empty()) row.set("lastSeen", p.lastSeen);
-            }
-            res.set_header("X-Discovery-Complete", complete ? "1" : "0");
-            reply(res, outDoc);
-        };
-        if (!online) return writePeers({}, true);
-
-        const bool refresh = r.has_param("refresh") && r.get_param_value("refresh") == "1";
-        writePeers(state.peerCache.get(peers, refresh), true);
-    });
 }
 } // namespace host_detail
 using namespace host_detail;
@@ -108,9 +66,9 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     } localKeyCleanup{persistLocalKey, state.localKey, localKeyOverride};
     state.web = std::move(web);
     state.directCfg = test ? DirectConfig{} : loadDirectConfig();
-    if (!test && state.directCfg.enabled && state.directCfg.token.empty()) {
-        state.directCfg.token = generateDirectToken();
-        if (!state.directCfg.token.empty()) saveDirectConfig(state.directCfg);
+    if (!test && state.directCfg.totpSecret.empty()) {
+        state.directCfg.totpSecret = totp::generateSecret();
+        if (!state.directCfg.totpSecret.empty()) saveDirectConfig(state.directCfg);
     }
     state.restorePending = state.physicalModes;
 
@@ -124,10 +82,8 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     std::atomic_bool directBindPending{false};
     std::unique_ptr<http::Server> directServer;
     std::thread directThread;
-    DirectMdnsAdvertiser directMdns;
 
     auto& mutex = state.mutex;
-    auto& net = state.net;
     auto& directCfg = state.directCfg;
     auto& directError = state.directError;
     auto& lastSessionError = state.lastSessionError;
@@ -140,86 +96,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     auto& restorePending = state.restorePending;
     auto& idleSince = state.idleSince;
 
-    auto syncMdnsLocked = [&] {
-        if (test || options || quitting) {
-            directMdns.stop();
-            return;
-        }
-        std::string authority;
-        bool directOn = false;
-        {
-            std::lock_guard lock(mutex);
-            authority = net.authority;
-            directOn = directCfg.enabled;
-        }
-        const bool hasDirect = directOn && directServer && boundDirectPort > 0;
-        std::string hostIP;
-        if (hasDirect) {
-            auto ifaces = listDirectInterfaces();
-            if (!ifaces.empty()) hostIP = ifaces.front().address;
-        }
-        const std::string devId = settings::loadOrCreateDeviceId();
-        if (!authority.empty() && hasDirect && !hostIP.empty()) {
-            directMdns.start(deviceName(), hostIP, boundDirectPort, "http", "https://" + authority, devId);
-            return;
-        }
-        if (!authority.empty()) {
-            uint16_t servePort = 7443;
-            if (auto colon = authority.rfind(':'); colon != std::string::npos) {
-                unsigned long parsed = std::strtoul(authority.c_str() + colon + 1, nullptr, 10);
-                if (parsed > 0 && parsed <= 65535) servePort = static_cast<uint16_t>(parsed);
-            }
-            directMdns.start(deviceName(), {}, servePort, {}, "https://" + authority, devId);
-            return;
-        }
-        if (hasDirect) {
-            directMdns.start(deviceName(), hostIP, boundDirectPort, "http", {}, devId);
-            return;
-        }
-        directMdns.stop();
-    };
-
-    auto syncMdns = [&] {
-        std::lock_guard dlock(directServerMutex);
-        syncMdnsLocked();
-    };
-
-    auto refresh = [&] {
-        bool wasConnected = false;
-        {
-            std::lock_guard lock(mutex);
-            wasConnected = !net.authority.empty();
-        }
-        auto attempt = [&]() -> TailnetResult {
-            TailnetResult r;
-            if (test) {
-                r.net.ip = "127.0.0.1";
-                return r;
-            }
-            r = readTailnet();
-            if (!r.ok()) return r;
-            if (!configureServe(r.net, r.error, &r.errKind)) {
-                if (r.errKind == TailnetErrKind::None) r.errKind = TailnetErrKind::Fatal;
-            }
-            return r;
-        };
-        TailnetResult res = attempt();
-        if (!res.ok() && res.errKind == TailnetErrKind::Transient && wasConnected) {
-            for (int i = 0; i < 10 && !quitting; ++i) Sleep(200);
-            if (quitting) return;
-            res = attempt();
-        }
-        Tailnet current = std::move(res.net);
-        if (!res.ok()) {
-            current.authority.clear();
-            current.error = res.error;
-        }
-        {
-            std::lock_guard lock(mutex);
-            net = std::move(current);
-        }
-        syncMdns();
-    };
     state.available = [test, fixtureWindow, testOutput] {
         auto outputs = displays();
         if (test && testOutput)
@@ -252,7 +128,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                !state.localKey.empty() &&
                constantTimeEqual(r.get_header_value(settings::kLocalKeyHeader), state.localKey);
     };
-    registerTailnetAuth(server, state);
+    registerLocalGuard(server, state);
     updaterMgr.setOnStateChanged([&](const updater::RemoteSnapshot& snap) {
         if (quitting) return;
         uint8_t stateCode = 0;
@@ -300,7 +176,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
 
     auto stopDirectServer = [&] {
         std::lock_guard dlock(directServerMutex);
-        directMdns.stop();
         if (directServer) {
             directServer->stop();
         }
@@ -331,6 +206,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 directCfg = next;
                 if (appliedOut) *appliedOut = true;
                 authFailures.clear();
+                clearAuthSessionsLocked(state);
                 if (!directFirewallSynced && persist) {
                     directError = "Could not update Windows Firewall rule";
                     if (applyErr) *applyErr = directError;
@@ -338,7 +214,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     directError.clear();
                 }
             }
-            syncMdnsLocked();
             return directFirewallSynced || !persist;
         }
         if (directServer && boundDirectPort == next.port) {
@@ -352,6 +227,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 directCfg = next;
                 if (appliedOut) *appliedOut = true;
                 authFailures.clear();
+                clearAuthSessionsLocked(state);
                 if (!directFirewallSynced && persist) {
                     directError = "Could not update Windows Firewall rule for port " + std::to_string(next.port);
                     if (applyErr) *applyErr = directError;
@@ -359,7 +235,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     directError.clear();
                 }
             }
-            syncMdnsLocked();
             return directFirewallSynced || !persist;
         }
 
@@ -398,12 +273,12 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             if (appliedOut) *appliedOut = true;
             directError.clear();
             authFailures.clear();
+            clearAuthSessionsLocked(state);
         }
         directServer = std::move(srv);
         boundDirectPort = next.port;
         directBindPending.store(false, std::memory_order_release);
         directThread = std::move(nextThread);
-        syncMdnsLocked();
         directFirewallSynced = syncDirectFirewall(next.port);
         if (!directFirewallSynced && persist) {
             std::string err = "Could not update Windows Firewall rule for port " + std::to_string(next.port);
@@ -416,8 +291,78 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     };
 
     registerCommonRoutes(server, false, state);
-    registerPeersRoute(server, state, [&] {
-        if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
+    auto localOnly = [&](const Req& r, Res& res) {
+        if (!state.local(r) || (test && !options)) {
+            replyError(res, "Local access required.", 403);
+            return false;
+        }
+        return true;
+    };
+    server.Post("/api/totp/show", [&](const Req& r, Res& res) {
+        if (!localOnly(r, res)) return;
+        std::string otpauth, secret;
+        bool saveNeeded = false;
+        DirectConfig cfgCopy;
+        {
+            std::lock_guard lock(mutex);
+            if (!state.directCfg.enabled) return replyError(res, "Direct Network is disabled.", 403);
+            if (state.directCfg.totpQrShown) {
+                return replyError(res, "The setup QR code has already been shown. Reset TOTP to show a new one.", 409);
+            }
+            if (state.directCfg.totpSecret.empty()) {
+                state.directCfg.totpSecret = totp::generateSecret();
+                if (state.directCfg.totpSecret.empty()) return replyError(res, "Could not generate TOTP secret", 500);
+            }
+            secret = state.directCfg.totpSecret;
+            otpauth = totp::otpauthUri(secret, deviceName());
+            state.directCfg.totpQrShown = true;
+            cfgCopy = state.directCfg;
+            saveNeeded = true;
+        }
+        if (saveNeeded && !test) {
+            std::string saveErr;
+            if (!saveDirectConfig(cfgCopy, &saveErr)) {
+                return replyError(res, saveErr.empty() ? "Could not save settings" : saveErr, 500);
+            }
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("otpauth", otpauth).set("secret", secret);
+        reply(res, out);
+    });
+    server.Post("/api/totp/reset", [&](const Req& r, Res& res) {
+        if (!localOnly(r, res)) return;
+        std::string newSecret = totp::generateSecret();
+        if (newSecret.empty()) return replyError(res, "Could not generate TOTP secret", 500);
+        std::vector<std::shared_ptr<Session>> dropped;
+        DirectConfig cfgCopy;
+        {
+            std::lock_guard lock(mutex);
+            state.directCfg.totpSecret = newSecret;
+            state.directCfg.totpQrShown = false;
+            state.directCfg.totpBound = false;
+            clearAuthSessionsLocked(state);
+            state.authFailures.clear();
+            state.lastUsedTotpStep = 0;
+            for (auto it = sessions.begin(); it != sessions.end(); ) {
+                if (it->second.direct) {
+                    dropped.push_back(std::move(it->second.session));
+                    it = sessions.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            cfgCopy = state.directCfg;
+        }
+        if (!test) {
+            std::string saveErr;
+            if (!saveDirectConfig(cfgCopy, &saveErr)) {
+                return replyError(res, saveErr.empty() ? "Could not save settings" : saveErr, 500);
+            }
+        }
+        for (const auto& s : dropped) s->sendMessage("session-replaced");
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
+        reply(res, out);
     });
     server.Post("/api/settings", [&](const Req& r,Res& res){
         if (!state.local(r) || test) return replyError(res, "Local settings required", 403);
@@ -457,12 +402,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     return replyError(res, "Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", 400);
                 next.port = static_cast<uint16_t>(p);
             }
-            if (body.boolean("rotateToken", false) || (next.enabled && next.token.empty())) {
-                std::string tokErr;
-                next.token = generateDirectToken(&tokErr);
-                if (next.token.empty()) return replyError(res, tokErr.empty() ? "Failed to generate random token" : tokErr, 500);
-            }
-            const bool revokeDirect = (!next.enabled && prev.enabled) || (next.token != prev.token);
+            const bool revokeDirect = !next.enabled && prev.enabled;
             std::string applyErr;
             bool applied = false;
             const bool ok = applyDirectConfigLocked(next, !test, &applyErr, &applied);
@@ -470,6 +410,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 std::lock_guard lock(mutex);
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->second.direct) {
+                        if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
                         revoked.push_back(std::move(it->second.session));
                         it = sessions.erase(it);
                     } else {
@@ -488,7 +429,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;
     if (state.port <= 0) {
-        if (errOut) *errOut = "TailRemote port is already in use";
+        if (errOut) *errOut = "EGRemote port is already in use";
         return false;
     }
     state.localHost = "127.0.0.1:" + std::to_string(state.port);
@@ -499,9 +440,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
     }
     rtc.startHevcProbe();
-    if (test) refresh();
     std::jthread maintenance([&](std::stop_token stop){
-        if (!test && !stop.stop_requested() && !quitting) refresh();
         unsigned ticks = 0;
         bool powerActive = false;
         while (!stop.stop_requested() && !quitting) {
@@ -517,6 +456,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     }
                     for (auto it = sessions.begin(); it != sessions.end(); ) {
                         if (it->second.session->expired()) {
+                            if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
                             expired.push_back(std::move(it->second.session));
                             it = sessions.erase(it);
                         } else {
@@ -550,7 +490,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 powerActive = hasSessions;
                 if (powerActive) {
                     transfer.syncSequence();
-                    if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
                 }
                 SetThreadExecutionState(powerActive
                     ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)
@@ -579,9 +518,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 rtc.ensureHevcSupported();
                 if (SUCCEEDED(hrCom)) CoUninitialize();
             }
-            if (!test && (ticks == 50 || ticks % 108000 == 0)) {
-                updaterMgr.checkAsync(resolvedLanguage(), skippedUpdateVersion());
-            }
             if (hasSessions && ticks % 2 == 0) {
                 if (auto event = transfer.pollClipboard()) {
                     std::vector<std::shared_ptr<Session>> targets;
@@ -593,13 +529,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     for (const auto& s : targets) s->sendBinary(*event);
                 }
             }
-            if (ticks % 100 == 0) expireAuthFailures(state);
-            bool online = false;
-            {
-                std::lock_guard lock(mutex);
-                online = !net.authority.empty();
-            }
-            if ((online && ticks % 100 == 0) || (!online && ticks % 40 == 0)) refresh();
+            if (ticks % 25 == 0) expireAuthFailures(state);
         }
         if (powerActive) SetThreadExecutionState(ES_CONTINUOUS);
         server.stop();
@@ -609,7 +539,6 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     stopDirectServer();
     maintenance.request_stop();
     maintenance.join();
-    directMdns.stop();
     updaterMgr.setOnStateChanged(nullptr);
     sessions.clear();
     if (state.physicalModes) restoreModes();

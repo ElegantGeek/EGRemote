@@ -1,7 +1,18 @@
 # Changelog
 
-All notable changes to TailRemote are documented in this file.
+All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
+
+## EGRemote v1
+
+> Fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote), retained under the original AGPL-3.0 license and original author attribution. Upstream release history below is preserved unchanged.
+
+- **Rebranded to EGRemote**: product, executables, service name, install directory, registry keys, shortcuts, installer window and packaged artifacts are renamed to EGRemote (host `EGRemote.exe`, CLI `egremote`, installer `EGRemote.Setup.exe`).
+- **Tailscale / Tailnet removed**: only Direct networking (plain LAN, VPN / WireGuard mesh, Headscale, NetBird, ZeroTier, custom WireGuard) remains; all Tailscale peers, tailnet relay and proxy-peer logic are dropped.
+- **TOTP authentication replaces the static token**: the static shared token is replaced with a 6-digit RFC 6238 TOTP code (HMAC-SHA1, 30s period, ±1 step), and the web/host session becomes invalid the moment the active session disconnects; a new TOTP secret can be reset from the local panel.
+- **Remote updates removed**: the host no longer checks `updates.tailremote.com` / downloads upgrades, and the remote i18n language-pack download is removed.
+- **mDNS broadcast removed**: the local advertiser is no longer started; discovery relies on the LAN/VPN address shown in the panel.
+- **Attribution and license preserved**: the original AGPL-3.0 license, third-party license list and author credits are kept intact; this fork does not send pull requests upstream.
 
 ## v2.5.1 (2026-12-27)
 

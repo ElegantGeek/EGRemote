@@ -1,6 +1,6 @@
 # Development, Packaging & Testing
 
-This document covers building TailRemote from source, signing/notarizing macOS releases, and running end-to-end tests.
+This document covers building EGRemote from source, signing/notarizing macOS releases (upstream layout), and running end-to-end tests.
 
 ---
 

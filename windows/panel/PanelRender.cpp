@@ -412,77 +412,6 @@ void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool ena
     }
 }
 
-void drawRotateIcon(float cx, float cy, COLORREF color) {
-    auto br = makeBrush(color);
-    auto st = roundStroke();
-    float sw = std::max(1.35f, pxf(1.5f));
-    float rad = pxf(5.2f);
-    constexpr float kDegToRad = 3.14159265f / 180.0f;
-    const float startAng = 40.0f * kDegToRad;
-    const float endAng = -40.0f * kDegToRad;
-    const D2D1_POINT_2F startPt = D2D1::Point2F(cx + std::cos(startAng) * rad, cy + std::sin(startAng) * rad);
-    const D2D1_POINT_2F endPt = D2D1::Point2F(cx + std::cos(endAng) * rad, cy + std::sin(endAng) * rad);
-    const float head = pxf(2.7f);
-    const float wing1Ang = -175.0f * kDegToRad;
-    const float wing2Ang = -85.0f * kDegToRad;
-    const D2D1_POINT_2F wing1 = D2D1::Point2F(endPt.x + std::cos(wing1Ang) * head, endPt.y + std::sin(wing1Ang) * head);
-    const D2D1_POINT_2F wing2 = D2D1::Point2F(endPt.x + std::cos(wing2Ang) * head, endPt.y + std::sin(wing2Ang) * head);
-
-    if (theme.d2dFactory) {
-        ComPtr<ID2D1PathGeometry> geom;
-        ComPtr<ID2D1GeometrySink> sink;
-        if (SUCCEEDED(theme.d2dFactory->CreatePathGeometry(&geom)) && SUCCEEDED(geom->Open(&sink))) {
-            sink->BeginFigure(startPt, D2D1_FIGURE_BEGIN_HOLLOW);
-            sink->AddArc(D2D1::ArcSegment(endPt, D2D1::SizeF(rad, rad), 0.0f,
-                                          D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_LARGE));
-            sink->EndFigure(D2D1_FIGURE_END_OPEN);
-            sink->BeginFigure(wing1, D2D1_FIGURE_BEGIN_HOLLOW);
-            sink->AddLine(endPt);
-            sink->AddLine(wing2);
-            sink->EndFigure(D2D1_FIGURE_END_OPEN);
-            if (SUCCEEDED(sink->Close())) {
-                theme.drawingTarget()->DrawGeometry(geom.Get(), br.Get(), sw, st.Get());
-                return;
-            }
-        }
-    }
-    theme.drawingTarget()->DrawLine(wing1, endPt, br.Get(), sw, st.Get());
-    theme.drawingTarget()->DrawLine(endPt, wing2, br.Get(), sw, st.Get());
-}
-
-void drawUpdateArrowCircle(float cx, float cy, float r, COLORREF circleColor, COLORREF arrowColor) {
-    auto cbr = makeBrush(circleColor);
-    theme.drawingTarget()->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), cbr.Get());
-    auto abr = makeBrush(arrowColor);
-    auto st = roundStroke();
-    float sw = std::max(1.4f, pxf(1.6f));
-    float halfH = r * 0.44f;
-    float wing = r * 0.36f;
-    theme.drawingTarget()->DrawLine(D2D1::Point2F(cx, cy + halfH), D2D1::Point2F(cx, cy - halfH), abr.Get(), sw, st.Get());
-    theme.drawingTarget()->DrawLine(D2D1::Point2F(cx - wing, cy - halfH + wing), D2D1::Point2F(cx, cy - halfH), abr.Get(), sw, st.Get());
-    theme.drawingTarget()->DrawLine(D2D1::Point2F(cx + wing, cy - halfH + wing), D2D1::Point2F(cx, cy - halfH), abr.Get(), sw, st.Get());
-}
-
-void drawUpdateProgressRing(float cx, float cy, float r, bool determinate, float progress, float spinDeg,
-                            COLORREF trackColor, COLORREF arcColor) {
-    float sw = std::max(1.8f, pxf(2.0f));
-    auto trackBr = makeBrush(trackColor, theme.darkMode ? 0.28f : 0.20f);
-    theme.drawingTarget()->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), trackBr.Get(), sw);
-
-    auto arcBr = makeBrush(arcColor);
-    auto st = roundStroke();
-    float startDeg = determinate ? -90.0f : (spinDeg - 90.0f);
-    float sweepDeg = determinate ? (360.0f * std::clamp(progress, 0.04f, 1.0f)) : 100.0f;
-    int steps = std::max(8, int(sweepDeg / 10.0f));
-    D2D1_POINT_2F prev{};
-    for (int i = 0; i <= steps; ++i) {
-        float ang = (startDeg + sweepDeg * (float(i) / float(steps))) * 3.14159265f / 180.0f;
-        D2D1_POINT_2F pt{cx + std::cos(ang) * r, cy + std::sin(ang) * r};
-        if (i > 0) theme.drawingTarget()->DrawLine(prev, pt, arcBr.Get(), sw, st.Get());
-        prev = pt;
-    }
-}
-
 void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, bool enabled) {
     t = std::clamp(t, 0.0f, 1.0f);
     float r = h * 0.5f;
@@ -590,9 +519,6 @@ void initThemeFonts() {
     theme.fmtMedium = makeFmt(13.0f, DWRITE_FONT_WEIGHT_MEDIUM);
     theme.fmtSemiBold = makeFmt(13.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     theme.fmtSmall = makeFmt(12.2f, DWRITE_FONT_WEIGHT_NORMAL);
-    theme.fmtTabMedium = makeFmt(12.0f, DWRITE_FONT_WEIGHT_MEDIUM);
-    theme.fmtTabSemiBold = makeFmt(12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
-    theme.fmtPeer = makeFmt(14.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     theme.fmtHost = makeFmt(15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     theme.dwFactory->CreateTextFormat(L"Cascadia Mono", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                                       DWRITE_FONT_STRETCH_NORMAL, std::round(pxf(11.5f)), locale, &theme.fmtMono);
@@ -611,9 +537,6 @@ void releaseRenderResources() {
     theme.fmtMedium.Reset();
     theme.fmtSemiBold.Reset();
     theme.fmtSmall.Reset();
-    theme.fmtTabMedium.Reset();
-    theme.fmtTabSemiBold.Reset();
-    theme.fmtPeer.Reset();
     theme.fmtHost.Reset();
     theme.fmtMono.Reset();
     discardPanelTarget();

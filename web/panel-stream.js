@@ -1,5 +1,4 @@
 import { api } from './api.js';
-import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
 
@@ -9,7 +8,7 @@ export function formatNetworkPath(path) {
   if (path === 'peer-relay') return 'Peer relay';
   if (path.startsWith('relay:')) {
     const region = path.slice(6).trim();
-    return region ? 'DERP (' + region + ')' : 'DERP';
+    return region ? 'Relay (' + region + ')' : 'Relay';
   }
   return '';
 }
@@ -118,39 +117,18 @@ export function renderStreamPanel({
   const sender = reading('Host Encoder');
   const receiver = reading('Browser Decoder');
   const network = reading('Connection');
-  const relayFixRow = el('dd', null, 'relay-fix-row');
-  relayFixRow.hidden = true;
-  const relayFixBtn = el('button', t('panel.relayFixAction'), 'relay-fix-btn');
-  relayFixBtn.type = 'button';
-  let relayCopyTimer = null;
   let stopStats = null;
   let previousSession, previousSender, previousReceiver, samplingSender;
   let lastNetworkPath = '';
   let lastRttText = '';
   let lastMbpsText = '';
 
-  relayFixBtn.onclick = async () => {
-    const path = formatNetworkPath(lastNetworkPath) || 'DERP';
-    const detail = lastRttText ? ' (' + lastRttText + ')' : '';
-    const host = getHost().name || 'this host';
-    const prompt = t('panel.relayFixPrompt', { path, detail, host });
-    await copyTextToClipboard(prompt);
-    relayFixBtn.textContent = t('panel.relayFixCopied');
-    clearTimeout(relayCopyTimer);
-    relayCopyTimer = setTimeout(() => {
-      relayCopyTimer = null;
-      relayFixBtn.textContent = t('panel.relayFixAction');
-    }, 1800);
-  };
-  relayFixRow.append(relayFixBtn);
-  readings.append(relayFixRow);
   details.append(readings);
   content.append(details);
 
   const join = (...values) => values.filter(Boolean).join(' · ');
   const renderNetwork = () => {
     network.textContent = join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || 'Waiting for network…';
-    relayFixRow.hidden = !lastNetworkPath.startsWith('relay:');
   };
   const isVisible = (session) =>
     document.visibilityState === 'visible' &&
@@ -266,8 +244,6 @@ export function renderStreamPanel({
     dispose() {
       stopStats?.();
       stopStats = null;
-      clearTimeout(relayCopyTimer);
-      relayCopyTimer = null;
     },
   };
 }

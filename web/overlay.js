@@ -1,6 +1,6 @@
-import { api, readStorage, removeStorage, writeStorage } from './api.js';
+import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
-import { getLanguage, localizeError, t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
 import { formatNetworkPath, initConnectionAuth } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -188,15 +188,9 @@ export function initOverlay({
   reveal,
   load,
 } = {}) {
-  let hostUpdating = false;
-  let terminalUpdate = false;
-  let initialVersion;
-  let expectedVersion;
-  const UPDATED_VERSION_KEY = 'tailremote-updated-version';
-  let completedUpdateVersion = readStorage('sessionStorage', UPDATED_VERSION_KEY);
-  removeStorage('sessionStorage', UPDATED_VERSION_KEY);
-  let updatePollTimer;
-  let updatePollGeneration = 0;
+  // Host update check/install are removed in EGRemote v1; these are tolerant stubs.
+  const hostUpdating = false;
+  let completedUpdateVersion = null;
   let hudTimer;
   let hudPrev = null;
   let hudPath = '';
@@ -259,80 +253,8 @@ export function initOverlay({
 
   const receiveHostUpdate = (update) => {
     const panels = getPanels();
-    panels.refreshUpdate(update);
-    if (hostUpdating || terminalUpdate) {
-      if (update?.available && (!expectedVersion || update.available.localeCompare(expectedVersion, undefined, { numeric: true }) > 0)) {
-        expectedVersion = update.available;
-        writeStorage('sessionStorage', UPDATED_VERSION_KEY, expectedVersion);
-      }
-      const runningVersion = update?.current;
-      if (runningVersion && ((initialVersion && runningVersion !== initialVersion) ||
-          (expectedVersion && runningVersion.localeCompare(expectedVersion, undefined, { numeric: true }) >= 0))) {
-        writeStorage('sessionStorage', UPDATED_VERSION_KEY, runningVersion);
-        location.reload();
-        return true;
-      }
-    }
-    if ((hostUpdating && ['error', 'available', 'idle'].includes(update?.state)) ||
-        (terminalUpdate && ['error', 'idle'].includes(update?.state))) {
-      terminalUpdate = false;
-      hostUpdating = false;
-      ++updatePollGeneration;
-      clearTimeout(updatePollTimer);
-      removeStorage('sessionStorage', UPDATED_VERSION_KEY);
-      completedUpdateVersion = null;
-      const session = getCurrent();
-      if (session?.pc.connectionState === 'connected') {
-        $('connection').hidden = true;
-        $('connectionSub').hidden = true;
-        session.armFirstFrameWatchdog?.();
-      } else showConnection(update.error ? localizeError(update.error) : t('update.failed'), true, {
-        context: 'Host update',
-        error: update.error || 'Update failed',
-      });
-      if (update.state === 'error') getTransfer().showToast(update.error ? localizeError(update.error) : t('update.failed'), 5000);
-      return;
-    }
-    const installing = update?.state === 'installing';
-    if (hostUpdating || (!installing && (!update?.launching || terminalUpdate))) return;
-    terminalUpdate = !installing;
-    panels.closePanel();
-    writeStorage('sessionStorage', UPDATED_VERSION_KEY, update.available || '');
-    if (installing) {
-      showConnection(t('update.reconnectingTitle', { version: update.available || '' }));
-      hostUpdating = true;
-      $('connectionSub').textContent = t('update.reconnectingSub');
-      $('connectionSub').hidden = false;
-    }
-    initialVersion = update.current;
-    expectedVersion = update.available;
-    const pollGeneration = ++updatePollGeneration;
-    const deadline = terminalUpdate ? Infinity : Date.now() + 45000;
-    const poll = async () => {
-      if ((!hostUpdating && !terminalUpdate) || pollGeneration !== updatePollGeneration) return;
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        hostUpdating = false;
-        showConnection(t('conn.lost'), true, {
-          context: 'Host update reconnect',
-          error: 'Timed out waiting for host after update',
-        });
-        return;
-      }
-      try {
-        const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(Math.min(remaining, 2000)) });
-        if ((!hostUpdating && !terminalUpdate) || pollGeneration !== updatePollGeneration) return;
-        if (response.ok) {
-          const status = await response.json();
-          if ((!hostUpdating && !terminalUpdate) || pollGeneration !== updatePollGeneration) return;
-          if (receiveHostUpdate(status.update)) return;
-        }
-      } catch {}
-      if ((hostUpdating || terminalUpdate) && pollGeneration === updatePollGeneration) {
-        updatePollTimer = setTimeout(poll, Math.min(terminalUpdate ? 2000 : 350, Math.max(0, deadline - Date.now())));
-      }
-    };
-    updatePollTimer = setTimeout(poll, 400);
+    panels?.refreshUpdate?.(update);
+    return false;
   };
 
   function setRevealNetState(state) {
@@ -548,16 +470,15 @@ export function initOverlay({
       `conn=${session?.pc?.connectionState || conn}`,
     ];
     if (prefs) statusParts.push(`codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : 'auto'}`);
-    if (host?.networkPath) statusParts.push(`path=${host.networkPath}`);
     if (host?.virtualDisplayDriverDisabled) statusParts.push('vdd=disabled');
     if (diag.hostErrorCode) statusParts.push(`hostCause=${diag.hostErrorCode}`);
     if (diag.hostError) statusParts.push(`hostError=${diag.hostError}`);
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
     if (isZh) {
-      return `参考 https://tailremote.com/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
+      return `排查以下 EGRemote 问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
     }
-    return `Troubleshoot this issue using https://tailremote.com/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
+    return `Troubleshoot this EGRemote issue:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
   }
 
   const showConnection = (title, failed = false, aiDiag = null) => {

@@ -83,11 +83,11 @@ function startViewer() {
     displaySwitcher?.refresh();
   };
   const getPrefs = () => prefs;
-  let swapCtrlCmd = readStorage('localStorage', 'tailremote.swapCtrlCmd') === '1';
+  let swapCtrlCmd = readStorage('localStorage', 'egremote.swapCtrlCmd') === '1';
   const getSwapCtrlCmd = () => swapCtrlCmd;
   const setSwapCtrlCmd = (enabled) => {
     swapCtrlCmd = Boolean(enabled);
-    writeStorage('localStorage', 'tailremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
+    writeStorage('localStorage', 'egremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
     input?.releaseAll?.();
   };
   const getCurrent = () => session?.current;
@@ -129,7 +129,7 @@ function startViewer() {
     }
   });
 
-  const prefKey = () => 'tailremote.display.' + display.id;
+  const prefKey = () => 'egremote.display.' + display.id;
   function save() {
     if (!display || !prefs) return;
     writeStorage('localStorage', prefKey(), JSON.stringify(Object.fromEntries(Object.entries(prefs).filter(([key]) => key !== 'codec'))));
@@ -259,7 +259,7 @@ function startViewer() {
 
   let hasPlayedFirstFrame = false;
   let initialHideUntil = 0;
-  let toolbarPinned = readStorage('localStorage', 'tailremote.pinBar') === '1';
+  let toolbarPinned = readStorage('localStorage', 'egremote.pinBar') === '1';
   function refreshPin() {
     const btn = $('pinBarButton');
     btn.setAttribute('aria-pressed', String(toolbarPinned));
@@ -274,7 +274,7 @@ function startViewer() {
   }
   $('pinBarButton').onclick = () => {
     toolbarPinned = !toolbarPinned;
-    writeStorage('localStorage', 'tailremote.pinBar', toolbarPinned ? '1' : '0');
+    writeStorage('localStorage', 'egremote.pinBar', toolbarPinned ? '1' : '0');
     refreshPin();
     restoreStageFocus($('pinBarButton'));
   };
@@ -322,11 +322,7 @@ function startViewer() {
       const status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
       host = status;
-      if (overlay.completedUpdateVersion && status.update?.current !== overlay.completedUpdateVersion) {
-        overlay.clearCompletedUpdateVersion();
-      }
       overlay.receiveHostUpdate(host.update);
-      if (overlay.hostUpdating) return;
       if (host.sessionLocked) { overlay.showLocked(); return; }
       if (host.sameDevice) {
         overlay.showConnection(t('conn.sameDevice'), true);
@@ -337,7 +333,7 @@ function startViewer() {
         location.pathname.split('/')[1] === 'display'
           ? decodeURIComponent(location.pathname.split('/')[2] || '')
           : null;
-      const id = routeID ?? readStorage('localStorage', 'tailremote.lastDisplay');
+      const id = routeID ?? readStorage('localStorage', 'egremote.lastDisplay');
       let next = host.displays.find((d) => d.id === id);
       const fellBackFromRoute = Boolean(routeID && !next);
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
@@ -401,14 +397,14 @@ function startViewer() {
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
-    writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
+    writeStorage('localStorage', 'egremote.lastDisplay', display.id);
     const path = '/display/' + encodeURIComponent(display.id) + location.search;
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
     document.title =
       host.displays.length > 1
-        ? host.name + ' · ' + display.name + ' · TailRemote'
-        : host.name + ' · TailRemote';
+        ? host.name + ' · ' + display.name + ' · EGRemote'
+        : host.name + ' · EGRemote';
     if (!touchViewer) zoom.setViewMode(prefs.view);
     setLabel('displayButton', display.name);
     $('displayButton').title = t('toolbar.displayTitle');
@@ -641,7 +637,6 @@ function startViewer() {
     getLatestRtcStats: overlay.getLatestRtcStats,
     scheduleHide,
     clearHideTimer: () => clearTimeout(hideTimer),
-    onHostUpdate: overlay.receiveHostUpdate,
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
   });

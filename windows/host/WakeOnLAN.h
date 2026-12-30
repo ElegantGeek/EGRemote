@@ -8,8 +8,6 @@
 
 namespace tv {
 
-struct TailnetPeer;
-
 struct LanInterface {
     std::string name;
     std::string mac;       // Uppercase XX:XX:XX:XX:XX:XX
@@ -71,25 +69,20 @@ std::vector<LanInterface> resolveInterfaces(std::string_view query, const Cached
 using LocalWakeHook = bool (*)(std::string_view mac, std::string_view broadcast,
                                const std::vector<LanInterface>* localLans,
                                std::string* errOut, int* statusOut, void* ctx);
-using RelayWakeHook = bool (*)(const std::string& dns, std::string_view mac, std::string_view broadcast,
-                               std::string& viaOut, std::string& errOut, void* ctx);
 
 std::vector<LanInterface> activeLanInterfaces();
 bool sendMagicPacket(std::string_view mac, std::string_view broadcast, std::string* errOut = nullptr,
                      int* statusOut = nullptr, const std::vector<LanInterface>* localLans = nullptr);
 
 std::vector<CachedPeerWol> loadCachedPeers();
-void cacheOnlinePeers(const std::vector<TailnetPeer>& peers);
 std::optional<CachedPeerWol> findCachedPeer(std::string_view query);
 
 WakeResult wakeInterfaces(
     const std::vector<LanInterface>& interfaces,
     std::string_view broadcastOverride,
-    const std::vector<TailnetPeer>& onlinePeers,
     std::string_view localDeviceName,
     const std::vector<LanInterface>* localLans = nullptr,
     LocalWakeHook localHook = nullptr,
-    RelayWakeHook relayHook = nullptr,
     void* hookCtx = nullptr);
 #endif
 

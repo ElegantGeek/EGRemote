@@ -14,7 +14,7 @@ enum class Key {
     // Tray & general
     AppTitle,
     TrayOpen,
-    TrayUpdateAvailableFmt, // "Update Available (v{version})…"
+    TrayUpdateAvailableFmt, // "Update Available (v{version})…" (unused: updates removed)
     TrayQuit,
 
     // Panel header & status
@@ -69,7 +69,7 @@ enum class Key {
     UpdateCheckMenu,
     UpdateAvailableTitle,
     UpdateUpToDateTitle,
-    UpdateUpToDateBodyFmt, // "You're up to date! TailRemote {version} is the latest version."
+    UpdateUpToDateBodyFmt, // "You're up to date! EGRemote {version} is the latest version." (unused: updates removed)
     UpdateDownloading,
     UpdateVerifying,
     UpdateInstalling,
@@ -125,6 +125,20 @@ enum class Key {
     TimeMinAgoFmt,
     TimeHourAgoFmt,
     TimeDayAgoFmt,
+
+    // Direct Network TOTP pairing
+    TotpTitle,
+    TotpShowButton,
+    TotpShowButtonHint,
+    TotpResetButton,
+    TotpResetConfirmTitle,
+    TotpResetConfirmBody,
+    TotpBoundStatus,
+    TotpSecretLabel,
+    TotpQrHint,
+    TotpShowAlreadyShown,
+    TotpShowFailed,
+    TotpResetFailed,
 
     // English-only technical errors (non-English tables omit these and fall back to kEn)
     DirectStatusNoInterface,

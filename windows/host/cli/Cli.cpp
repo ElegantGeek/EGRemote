@@ -4,7 +4,8 @@
 #include "HttpClient.h"
 #include "I18n.h"
 #include "SettingsStore.h"
-#include "Tailnet.h"
+#include "HostSettings.h"
+#include "Totp.h"
 #include "WakeOnLAN.h"
 #include <windows.h>
 #include <shellapi.h>
@@ -79,98 +80,24 @@ HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::strin
 
 void printHelp() {
     std::fputs(
-        "TailRemote - Remote desktop over Tailscale\n"
+        "EGRemote - Remote desktop over LAN / VPN (Direct Network)\n"
         "\n"
         "Usage:\n"
-        "  tailremote                         Open the TailRemote desktop window\n"
-        "  tailremote start [--headless]      Launch host in background and wait until ready\n"
-        "  tailremote stop                    Stop the running TailRemote host\n"
-        "  tailremote status                  Show host status, URL, displays, and online peers\n"
-        "  tailremote url                     Print this device's HTTPS remote desktop URL\n"
-        "  tailremote update                  Check for updates and install if available\n"
-        "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
-        "  tailremote direct off              Disable Direct Network listener\n"
-        "  tailremote direct rotate-token     Generate a new Direct Network passcode\n"
-        "  tailremote display add [--width W] [--height H] [--hidpi]\n"
+        "  egremote                           Open the EGRemote desktop window\n"
+        "  egremote start [--headless]        Launch host in background and wait until ready\n"
+        "  egremote stop                      Stop the running EGRemote host\n"
+        "  egremote status                    Show host status and displays\n"
+        "  egremote direct on [--port N]      Enable Direct Network (LAN / VPN) listener\n"
+        "  egremote direct off                Disable Direct Network listener\n"
+        "  egremote direct reset-totp         Reset the Direct Network TOTP secret\n"
+        "  egremote display add [--width W] [--height H] [--hidpi]\n"
         "                                     Create or resize the virtual display\n"
-        "  tailremote display remove          Remove the virtual display\n"
-        "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
-        "  tailremote --help                  Show this help message\n"
-        "\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "  egremote display remove            Remove the virtual display\n"
+        "  egremote wake <mac> [--broadcast <ip>]\n"
+        "                                     Send a Wake-on-LAN magic packet\n"
+        "  egremote --help                    Show this help message\n",
         stdout);
     std::fflush(stdout);
-}
-
-int runUrl() {
-    auto status = fetchStatus();
-    if (!status) {
-        return fail("TailRemote is not running. Run `tailremote start` first.");
-    }
-    auto url = status->root().str("url");
-    if (url.empty()) {
-        auto reason = status->root().str("networkError");
-        return fail(reason.empty() ? "Tailscale HTTPS URL is not ready yet." : reason);
-    }
-    std::fprintf(stdout, "%s\n", url.c_str());
-    std::fflush(stdout);
-    return 0;
-}
-
-int runUpdate() {
-    auto checkRes = localApi(L"POST", L"/api/update/check", R"({"manual":true})", 15000);
-    if (checkRes.status == 0) {
-        if (isHostNotRunningError(checkRes.winHttpError)) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
-        }
-        return fail(checkRes.winHttpError == ERROR_WINHTTP_TIMEOUT
-                        ? "Timed out waiting for TailRemote host to check for updates."
-                        : ("Could not communicate with TailRemote host (WinHTTP error " +
-                           std::to_string(checkRes.winHttpError) + ")."));
-    }
-    auto checkDoc = JsonDoc::parse(checkRes.body);
-    if (checkRes.status != 200 || !checkDoc.isObject()) {
-        std::string err = checkDoc.isObject() ? checkDoc.root().str("error") : "";
-        return fail(err.empty() ? "Could not check for updates." : err);
-    }
-    auto root = checkDoc.root();
-    if (!root.boolean("ok", true)) {
-        std::string err = root.str("error");
-        return fail(err.empty() ? "Could not check for updates." : err);
-    }
-    auto updateObj = root["update"];
-    std::string current = root.str("currentVersion");
-    if (current.empty()) current = updateObj.str("current");
-    const bool updateAvailable = root.boolean("updateAvailable", false);
-    std::string latest = updateObj.str("available");
-    if (!updateAvailable || latest.empty() || latest == current) {
-        if (current.empty()) {
-            std::fputs("Up to date.\n", stdout);
-        } else {
-            std::fprintf(stdout, "Up to date (%s).\n", current.c_str());
-        }
-        std::fflush(stdout);
-        return 0;
-    }
-
-    auto installRes = localApi(L"POST", L"/api/update/install", {}, 15000);
-    if (installRes.status == 0) {
-        if (isHostNotRunningError(installRes.winHttpError)) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
-        }
-        return fail(installRes.winHttpError == ERROR_WINHTTP_TIMEOUT
-                        ? "Timed out waiting for TailRemote host to start update."
-                        : ("Could not communicate with TailRemote host (WinHTTP error " +
-                           std::to_string(installRes.winHttpError) + ")."));
-    }
-    auto installDoc = JsonDoc::parse(installRes.body);
-    if (installRes.status != 200) {
-        std::string err = installDoc.isObject() ? installDoc.root().str("error") : "";
-        return fail(err.empty() ? "Could not start update." : err);
-    }
-    std::fprintf(stdout, "Updating %s -> %s...\n", current.c_str(), latest.c_str());
-    std::fflush(stdout);
-    return 0;
 }
 
 std::optional<int> parseIntStrict(std::string_view s) {
@@ -192,13 +119,45 @@ std::optional<int> intFlag(const std::string& name, const std::vector<std::strin
 
 int runDirect(const std::vector<std::string>& args) {
     if (args.size() < 3) {
-        return fail("Usage: tailremote direct on [--port N] | off | rotate-token");
+        return fail("Usage: egremote direct on [--port N] | off | reset-totp");
     }
     const std::string& action = args[2];
+    if (action == "reset-totp") {
+        auto res = localApi(L"POST", L"/api/totp/reset", "{}", 10000);
+        if (res.status == 0) {
+            if (!isHostNotRunningError(res.winHttpError)) {
+                return fail(res.winHttpError == ERROR_WINHTTP_TIMEOUT
+                                ? "Timed out waiting for EGRemote host to reset TOTP."
+                                : ("Could not communicate with EGRemote host (WinHTTP error " +
+                                   std::to_string(res.winHttpError) + ")."));
+            }
+            DirectConfig cfg = loadDirectConfig();
+            std::string newSecret = totp::generateSecret();
+            if (newSecret.empty()) return fail("Could not generate TOTP secret.");
+            cfg.totpSecret = newSecret;
+            cfg.totpQrShown = false;
+            cfg.totpBound = false;
+            std::string saveErr;
+            if (!saveDirectConfig(cfg, &saveErr)) {
+                return fail(saveErr.empty() ? "Could not save Direct Network settings." : saveErr);
+            }
+            std::fputs("TOTP:     reset (starts on next `egremote start`)\n", stdout);
+            std::fflush(stdout);
+            return 0;
+        }
+        auto parsed = JsonDoc::parse(res.body);
+        if (res.status != 200 || !parsed.isObject()) {
+            std::string err = parsed.isObject() ? parsed.root().str("error") : "";
+            return fail(err.empty() ? "Could not reset TOTP." : err);
+        }
+        std::fputs("TOTP:     reset; show the new pairing QR code in the EGRemote panel.\n", stdout);
+        std::fflush(stdout);
+        return 0;
+    }
+
     auto payloadDoc = MutJsonDoc::object();
     std::optional<bool> setEnabled;
     std::optional<int> setPort;
-    bool rotateToken = false;
     if (action == "on") {
         setEnabled = true;
         payloadDoc.root().set("enabled", true);
@@ -209,9 +168,6 @@ int runDirect(const std::vector<std::string>& args) {
     } else if (action == "off") {
         setEnabled = false;
         payloadDoc.root().set("enabled", false);
-    } else if (action == "rotate-token") {
-        rotateToken = true;
-        payloadDoc.root().set("rotateToken", true);
     } else {
         return fail("Unknown direct subcommand: " + action);
     }
@@ -220,8 +176,8 @@ int runDirect(const std::vector<std::string>& args) {
     if (res.status == 0) {
         if (!isHostNotRunningError(res.winHttpError)) {
             return fail(res.winHttpError == ERROR_WINHTTP_TIMEOUT
-                            ? "Timed out waiting for TailRemote host to update Direct Network settings."
-                            : ("Could not communicate with TailRemote host (WinHTTP error " +
+                            ? "Timed out waiting for EGRemote host to update Direct Network settings."
+                            : ("Could not communicate with EGRemote host (WinHTTP error " +
                                std::to_string(res.winHttpError) + ")."));
         }
         DirectConfig cfg = loadDirectConfig();
@@ -231,24 +187,19 @@ int runDirect(const std::vector<std::string>& args) {
                 return fail("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).");
             cfg.port = static_cast<uint16_t>(*setPort);
         }
-        if (rotateToken || (cfg.enabled && cfg.token.empty())) {
-            std::string tokErr;
-            cfg.token = generateDirectToken(&tokErr);
-            if (cfg.token.empty()) return fail(tokErr.empty() ? "Failed to generate random token" : tokErr);
-        }
         std::string saveErr;
         if (!saveDirectConfig(cfg, &saveErr)) {
             return fail(saveErr.empty() ? "Could not save Direct Network settings." : saveErr);
         }
-        std::fprintf(stdout, "Direct:   %s (port %d; starts on next `tailremote start`)\n",
+        std::fprintf(stdout, "Direct:   %s (port %d; starts on next `egremote start`)\n",
                      cfg.enabled ? "enabled" : "disabled", cfg.port);
-        if (cfg.enabled && !cfg.token.empty()) {
+        if (cfg.enabled) {
             auto ifaces = listDirectInterfaces();
             if (!ifaces.empty()) {
                 std::fputs("URLs:\n", stdout);
                 for (const auto& iface : ifaces) {
-                    auto u = directShareURL(iface.address, cfg.port, cfg.token);
-                    std::fprintf(stdout, "  - %s\n", u.c_str());
+                    auto u = directBaseURL(iface.address, cfg.port);
+                    std::fprintf(stdout, "  - %s/\n", u.c_str());
                 }
             }
         }
@@ -264,10 +215,13 @@ int runDirect(const std::vector<std::string>& args) {
     bool enabled = parsed.root().boolean("enabled", false);
     int port = parsed.root().i32("port", int(DirectConfig::kDefaultPort));
     std::fprintf(stdout, "Direct:   %s (port %d)\n", enabled ? "enabled" : "disabled", port);
-    if (enabled && parsed["urls"].isArray() && parsed["urls"].size() > 0) {
+    if (enabled && parsed["addresses"].isArray() && parsed["addresses"].size() > 0) {
         std::fputs("URLs:\n", stdout);
-        parsed["urls"].forEachArray([](JsonVal u) {
-            if (u.isString()) std::fprintf(stdout, "  - %s\n", u.str().c_str());
+        parsed["addresses"].forEachArray([](JsonVal a) {
+            if (a.isObject()) {
+                auto u = a.str("url");
+                if (!u.empty()) std::fprintf(stdout, "  - %s/\n", u.c_str());
+            }
         });
     }
     std::fflush(stdout);
@@ -276,13 +230,13 @@ int runDirect(const std::vector<std::string>& args) {
 
 int runDisplay(const std::vector<std::string>& args) {
     if (args.size() < 3) {
-        return fail("Usage: tailremote display <add|remove> [--width W] [--height H] [--hidpi]");
+        return fail("Usage: egremote display <add|remove> [--width W] [--height H] [--hidpi]");
     }
     const auto& action = args[2];
     if (action == "remove") {
         auto res = localApi(L"DELETE", L"/api/displays/virtual", {}, 15000);
         if (res.status == 0) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
+            return fail("EGRemote is not running. Run `egremote start` first.");
         }
         auto parsed = JsonDoc::parse(res.body);
         if (res.status != 200) {
@@ -317,7 +271,7 @@ int runDisplay(const std::vector<std::string>& args) {
     payloadDoc.root().set("width", width).set("height", height).set("hiDPI", hiDPI);
     auto res = localApi(L"POST", L"/api/displays", payloadDoc.dump(), 15000);
     if (res.status == 0) {
-        return fail("TailRemote is not running. Run `tailremote start` first.");
+        return fail("EGRemote is not running. Run `egremote start` first.");
     }
     auto parsed = JsonDoc::parse(res.body);
     if (res.status != 200 || !parsed.isObject()) {
@@ -340,7 +294,7 @@ int runWake(const std::vector<std::string>& args) {
             if (i + 1 >= args.size()) return fail("Missing IPv4 address after --broadcast.");
             broadcastOverride = args[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::fputs("Usage: tailremote wake <peer|mac> [--broadcast <ip>]\n", stdout);
+            std::fputs("Usage: egremote wake <mac> [--broadcast <ip>]\n", stdout);
             std::fflush(stdout);
             return 0;
         } else if (!arg.empty() && arg[0] == '-') {
@@ -352,7 +306,7 @@ int runWake(const std::vector<std::string>& args) {
         }
     }
     if (target.empty()) {
-        return fail("Usage: tailremote wake <peer|mac> [--broadcast <ip>]");
+        return fail("Usage: egremote wake <mac> [--broadcast <ip>]");
     }
     if (!broadcastOverride.empty() && !wol::isValidBroadcastIPv4(broadcastOverride)) {
         return fail("Invalid broadcast IPv4 address: " + broadcastOverride);
@@ -372,26 +326,11 @@ int runWake(const std::vector<std::string>& args) {
             return 0;
         }
         return fail("No cached MAC address found for '" + target +
-                    "'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).");
+                    "'. Pass a MAC address (XX:XX:XX:XX:XX:XX).");
     }
 
-    std::vector<TailnetPeer> onlinePeers;
     const auto localLans = wol::activeLanInterfaces();
-    bool hasLocalMatch = false;
-    for (const auto& iface : targetInterfaces) {
-        if (wol::matchesSubnet(localLans, iface.subnet, iface.ip)) {
-            hasLocalMatch = true;
-            break;
-        }
-    }
-    if (!hasLocalMatch) {
-        auto ts = readTailnet();
-        if (ts.ok()) {
-            onlinePeers = availableDesktops(ts.net.peers);
-        }
-    }
-
-    auto wr = wol::wakeInterfaces(targetInterfaces, broadcastOverride, onlinePeers, deviceName(), &localLans);
+    auto wr = wol::wakeInterfaces(targetInterfaces, broadcastOverride, deviceName(), &localLans);
     if (!wr.ok) {
         return fail(wr.error.empty() ? "Could not send Wake-on-LAN packet." : wr.error);
     }
@@ -433,8 +372,8 @@ std::vector<std::string> commandLineArgs() {
 bool isCliCommand(const std::vector<std::string>& args) {
     if (args.size() < 2) return false;
     const auto& cmd = args[1];
-    return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
-           cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" ||
+    return cmd == "start" || cmd == "stop" || cmd == "status" ||
+           cmd == "direct" || cmd == "display" || cmd == "wake" ||
            cmd == "help" || cmd == "--help" || cmd == "-h";
 }
 
@@ -452,9 +391,7 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
     }
     if (cmd == "start") return cli::runStart();
     if (cmd == "stop") return cli::runStop();
-    if (cmd == "url") return runUrl();
     if (cmd == "status") return cli::runStatus();
-    if (cmd == "update") return runUpdate();
     if (cmd == "direct") return runDirect(args);
     if (cmd == "display") return runDisplay(args);
     if (cmd == "wake") return runWake(args);

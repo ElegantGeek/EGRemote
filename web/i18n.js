@@ -13,9 +13,8 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://dl.tailremote.com/i18n';
-const DEFAULT_FETCH_TIMEOUT_MS = 4000;
-const STORAGE_PREFIX = 'tailremote.i18n.';
+const LOCAL_PACK_BASE = '/i18n';
+const STORAGE_PREFIX = 'egremote.i18n.';
 
 const EN_DICT = {
   "stage.aria": "Remote desktop",
@@ -42,10 +41,11 @@ const EN_DICT = {
   "keys.hide": "Hide keyboard",
   "conn.connecting": "Connecting to your desktop…",
   "conn.connectingTo": "Connecting to {name}…",
-  "conn.authPrompt": "Enter access code to connect",
-  "conn.authPlaceholder": "Access code",
+  "conn.authPrompt": "Enter the 6-digit authenticator code to connect",
+  "conn.authPlaceholder": "Enter the 6-digit authenticator code",
   "conn.connect": "Connect",
-  "conn.badToken": "Incorrect passcode.",
+  "conn.badToken": "Incorrect code or expired.",
+  "conn.authRateLimited": "Too many attempts. Try again in {seconds} seconds.",
   "conn.switchDirection": "Disconnect and switch",
   "conn.cancel": "Cancel",
   "conn.reconnect": "Reconnect",
@@ -58,12 +58,12 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
+  "conn.sameDevice": "This is your own desktop. Choose another desktop from the EGRemote menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
   "conn.desktopUnavailable": "Sign in to your Linux desktop to start streaming.",
-  "conn.desktopRoot": "Sign in to your Linux desktop and run TailRemote as your regular user instead of root.",
+  "conn.desktopRoot": "Sign in to your Linux desktop and run EGRemote as your regular user instead of root.",
   "conn.activeOtherTab": "This display is active in another tab.",
   "conn.noWebRTC": "This browser cannot show the remote desktop. Try another browser.",
   "conn.directionSwitched": "Control switched to the other desktop.",
@@ -115,12 +115,9 @@ const EN_DICT = {
   "panel.off": "Off",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "Enable Remote Unlock in the Windows EGRemote app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
-  "panel.relayFixAction": "Copy AI fix prompt",
-  "panel.relayFixCopied": "Copied",
-  "panel.relayFixPrompt": "Read https://tailremote.com/SKILL.md and diagnose why TailRemote on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -164,17 +161,6 @@ const EN_DICT = {
   "transfer.etaMinutes": "{m}m {s}s left",
   "transfer.folderProgress": "{name}/ ({done}/{total} files)",
   "transfer.multiProgress": "{count} items ({done}/{total} files)",
-  "update.buttonAria": "Update host",
-  "update.buttonTitle": "Update host to v{version}",
-  "update.panelTitle": "New Version",
-  "update.action": "Update Host",
-  "update.downloading": "Downloading v{version}… {pct}%",
-  "update.verifying": "Verifying update…",
-  "update.installing": "Installing & restarting…",
-  "update.reconnectingTitle": "Updating host to v{version}…",
-  "update.reconnectingSub": "Reconnecting automatically once the host restarts.",
-  "update.completedToast": "Host updated to v{version}",
-  "update.failed": "Host update failed.",
 };
 
 const packs = Object.create(null);
@@ -235,38 +221,19 @@ function writeCachedPack(lang, pack) {
   } catch {}
 }
 
-function resolveBaseUrl() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_BASE__ : null;
-  if (typeof custom === 'string' && custom.trim()) {
-    return custom.trim().replace(/\/+$/, '');
-  }
-  return DEFAULT_CDN_BASE;
-}
-
-function resolveTimeoutMs() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_TIMEOUT_MS__ : null;
-  return Number.isFinite(custom) && custom > 0 ? custom : DEFAULT_FETCH_TIMEOUT_MS;
-}
-
 function fetchPack(lang) {
   if (typeof fetch !== 'function') return Promise.resolve(null);
   const existing = inFlight.get(lang);
   if (existing) return existing;
-  const url = resolveBaseUrl() + '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
-  const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  let timer = null;
+  const url = LOCAL_PACK_BASE + '/' + encodeURIComponent(lang) + '.json';
   const promise = (async () => {
     try {
-      if (controller) {
-        timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
-      }
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res || !res.ok) return null;
       return validatePack(await res.json());
     } catch {
       return null;
     } finally {
-      if (timer !== null) clearTimeout(timer);
       inFlight.delete(lang);
     }
   })();
@@ -436,7 +403,7 @@ export function localizeError(raw, code, status) {
   }
   if (code === 'no-physical-monitor') return t('mode.noPhysicalMonitor');
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in TailRemote on Windows.";
+    return "Virtual display isn't installed yet. Add it in EGRemote on Windows.";
   }
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';

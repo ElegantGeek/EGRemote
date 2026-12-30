@@ -9,9 +9,11 @@ namespace tv {
 
 struct DirectConfig {
     static constexpr uint16_t kDefaultPort = 7444;
-    bool enabled = false;
+    bool enabled = true;
     uint16_t port = kDefaultPort;
-    std::string token;
+    std::string totpSecret;
+    bool totpQrShown = false;
+    bool totpBound = false;
 };
 
 struct DirectInterface {
@@ -21,13 +23,9 @@ struct DirectInterface {
 };
 
 bool isValidDirectPort(int port);
-std::string generateDirectToken(std::string* err = nullptr);
-bool isShortDirectToken(std::string_view token);
-std::string normalizeShortDirectCandidate(std::string_view candidate);
-bool directTokenMatches(std::string_view candidate, std::string_view expected);
 bool constantTimeEqual(std::string_view a, std::string_view b);
 
-DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled);
+DirectConfig parseDirectConfig(JsonVal root);
 DirectConfig loadDirectConfig();
 bool saveDirectConfig(const DirectConfig& cfg, std::string* err = nullptr);
 
@@ -42,9 +40,7 @@ std::string resolveDirectHostIP(const std::string& hostHeader,
                                 const std::vector<DirectInterface>& active,
                                 const std::vector<DirectInterface>& linkLocal);
 std::string directBaseURL(const std::string& ip, uint16_t port);
-std::string directShareURL(const std::string& ip, uint16_t port, const std::string& token);
-std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token);
-void writeDirectStatus(MutJsonVal out, const DirectConfig& cfg, const std::string& error, bool includeToken);
-MutJsonDoc directStatusDoc(const DirectConfig& cfg, const std::string& error, bool includeToken);
+void writeDirectStatus(MutJsonVal out, const DirectConfig& cfg, const std::string& error, bool includeLocal);
+MutJsonDoc directStatusDoc(const DirectConfig& cfg, const std::string& error, bool includeLocal);
 
 } // namespace tv

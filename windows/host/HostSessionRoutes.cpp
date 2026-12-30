@@ -96,7 +96,6 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto& local = state.local;
     auto& available = state.available;
     auto& mutex = state.mutex;
-    auto& net = state.net;
     auto& rtc = state.rtc;
     auto& transfer = state.transfer;
     auto& sessions = state.sessions;
@@ -114,6 +113,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (r.method == "POST") {
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->second.owner == owner) {
+                        if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
                         kicked.push_back(std::move(it->second.session));
                         it = sessions.erase(it);
                     } else {
@@ -135,8 +135,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
     srv.Get("/api/control-state", control);
     srv.Post("/api/control-state", control);
     srv.Post("/api/offer", [&, isDirect, ownerOf](const Req& r, Res& res){
-        if (!test) state.updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
-        if (!isDirect && !test && local(r)) return replyError(res, "Open TailRemote from another tailnet device", 403);
+        if (!isDirect && !test && local(r)) return replyError(res, "Connect from another device using Direct Network", 403);
         if (!test) wakeDisplay();
         auto offerDoc = parseBody(r.body);
         if (!offerDoc) return replyError(res, "Invalid JSON body", 400);
@@ -147,7 +146,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!parseFrameRate(offer["fps"], fps, &parseErr) || !parseBitrateLimit(offer, cap, &parseErr))
             return replyError(res, parseErr, 400);
 
-        std::string dns, key, idErr;
+        std::string key, idErr;
         std::vector<std::string> hostIPs;
         if (!generateId(key, &idErr)) return replyError(res, idErr, 400);
         auto owner = ownerOf(r);
@@ -175,23 +174,19 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             return count;
         };
         Display targetDisplay{};
+        const std::string authSid = isDirect ? extractAuthCookie(r) : std::string();
         {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) return replyError(res, "Host session limit reached", 429);
             if (isDirect) {
-                if (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token)) {
+                if (!directCfg.enabled || !hasValidDirectSessionLocked(state, r)) {
                     return replyError(res, "Authentication required.", 401);
                 }
                 auto directIp = resolveDirectHostIP(r.get_header_value("Host"), owner);
                 if (directIp.empty()) return replyError(res, "No active IPv4 interface available for Direct Network.", 500);
                 hostIPs = {std::move(directIp)};
             } else {
-                hostIPs = net.candidateIps();
-                if (hostIPs.empty()) return replyError(res, "No Tailscale IP address", 400);
-                if (!test) {
-                    for (const auto& peer : net.peers) for (const auto& address : peer.ips)
-                        if (address == owner) dns = peer.dns;
-                }
+                hostIPs = {"127.0.0.1"};
             }
             auto outputs=available();
             auto d=std::find_if(outputs.begin(),outputs.end(),[&](const auto& display){return display.id==displayID;});
@@ -210,11 +205,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (survivingSessions() >= 8) {
                 rejectStatus = 429;
                 rejectMsg = "Host session limit reached";
-            } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
+            } else if (isDirect && (!directCfg.enabled || !hasValidDirectSessionLocked(state, r))) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
             } else {
-                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, session});
+                sessions.emplace(key, Active{owner, clientId, hostIPs, isDirect, authSid, session});
                 idleSince.reset();
             }
         }
@@ -225,20 +220,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         auto failOffer = [&](const std::string& msg) {
             {
                 std::lock_guard lock(mutex);
-                sessions.erase(key);
+                if (auto it = sessions.find(key); it != sessions.end()) eraseActiveLocked(state, it);
                 lastSessionError = msg;
                 state.lastSessionErrorCode.clear();
                 lastSessionErrorAtMs = GetTickCount64();
             }
             return replyError(res, msg, 400);
         };
-        if (!isDirect && !test && reverseActive(dns, offer.boolean("switchDirection",false))) {
-            std::lock_guard lock(mutex);
-            sessions.erase(key);
-            auto doc = MutJsonDoc::object();
-            doc.root().set("code", "reverse-control").set("error", "The other desktop is controlling this one.");
-            return reply(res, doc, 409);
-        }
         {
             std::lock_guard lock(mutex);
             if (!sessions.contains(key)) return replyError(res, "Session closed", 404);
@@ -270,8 +258,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::vector<std::shared_ptr<Session>> displaced;
         {
             std::lock_guard lock(mutex);
-            if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
-                sessions.erase(key);
+            if (isDirect && (!directCfg.enabled || !hasValidDirectSessionLocked(state, r))) {
+                if (auto it = sessions.find(key); it != sessions.end()) eraseActiveLocked(state, it);
                 return replyError(res, "Authentication required.", 401);
             }
             if (sessions.find(key) == sessions.end()) {
@@ -301,7 +289,6 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto sessionRoute = [&, ownerOf](const Req& r, Res& res) {
         std::shared_ptr<Session> session;
         std::vector<std::string> hostIPs;
-        std::string networkPath;
         bool sessDirect = false;
         {
             std::lock_guard lock(mutex);
@@ -309,17 +296,10 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (i == sessions.end() || i->second.owner != ownerOf(r)) return replyError(res, "Session closed", 404);
             session = i->second.session;
             sessDirect = i->second.direct;
-            if (!i->second.hostIPs.empty()) {
-                hostIPs = i->second.hostIPs;
-            } else if (!sessDirect) {
-                hostIPs = net.candidateIps();
-            }
-            if (!sessDirect) {
-                networkPath = lookupPeerNetworkInfo(net.peers, i->second.owner).networkPath;
-            }
+            hostIPs = i->second.hostIPs;
             if (r.method == "DELETE") {
                 recordSessionDiagLocked(state, session->diagnostics());
-                sessions.erase(i);
+                eraseActiveLocked(state, i);
             }
         }
         if (r.method == "DELETE") return replyEmpty(res);
@@ -384,7 +364,6 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                   .set("totalEncodeTime", s.seconds)
                   .set("error", s.error);
         if (!s.errorCode.empty()) doc.root().set("errorCode", s.errorCode);
-        if (!networkPath.empty()) doc.root().set("networkPath", networkPath);
         reply(res, doc);
     };
     auto handleDropTarget = [&transfer](double normX, double normY, const std::string& displayId, Res& res) {

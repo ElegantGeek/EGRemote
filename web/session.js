@@ -196,7 +196,7 @@ export function initSession({
   };
 
   const tabId = Math.random().toString(36).slice(2);
-  const tabChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tailremote.sessions') : null;
+  const tabChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('egremote.sessions') : null;
   const claimTab = (displayId) => tabChannel?.postMessage({ type: 'claim', tabId, displayId });
   if (tabChannel) {
     tabChannel.onmessage = ({ data }) => {
@@ -271,10 +271,6 @@ export function initSession({
       connectOverlayTimer = setTimeout(() => {
         if (generation === version) ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
       }, 1500);
-    } else if (ov()?.completedUpdateVersion) {
-      ov().showConnection(t('update.reconnectingTitle', { version: ov().completedUpdateVersion }));
-      $('connectionSub').textContent = t('update.reconnectingSub');
-      $('connectionSub').hidden = false;
     } else {
       ov()?.showConnection(t('conn.connectingTo', { name: host.name }));
     }
@@ -693,11 +689,6 @@ export function initSession({
     current?.onFirstFrame?.();
     current?.onPresentationPlaying?.();
     if (current?.isInputHealthy()) clearAutoReconnect(true);
-    const updatedVersion = ov()?.completedUpdateVersion ?? null;
-    if (updatedVersion !== null) {
-      getTransfer().showToast(t('update.completedToast', { version: updatedVersion }), 5000);
-      ov()?.clearCompletedUpdateVersion();
-    }
     clearTimeout(connectOverlayTimer);
     ov()?.clearSlowConnect();
     $('connection').hidden = true;

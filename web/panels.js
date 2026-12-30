@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
-import { localizeError, onLanguageChange, t } from './i18n.js';
+import { onLanguageChange, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 
 export { formatNetworkPath };
@@ -60,7 +60,6 @@ export function installPanels({
   getLatestRtcStats,
   scheduleHide,
   clearHideTimer,
-  onHostUpdate,
   showToast,
   restoreStageFocus,
 }) {
@@ -73,65 +72,8 @@ export function installPanels({
   let syncOpenDisplayPanel = null;
   let creatingVirtualDisplay = false;
 
-  let update = null;
-  const updateButton = $('updateButton');
-  const busyUpdate = () => ['downloading', 'verifying', 'installing'].includes(update?.state);
-
-  function refreshUpdate(next) {
-    update = next;
-    const state = update?.state || 'available';
-    updateButton.hidden = !update || !(update.available || ['available', 'downloading', 'verifying', 'installing', 'error'].includes(state));
-    updateButton.dataset.state = state;
-    const pct = Math.round(Math.min(1, Math.max(0, Number(update?.progress) || 0)) * 100);
-    updateButton.style.setProperty('--update-progress', state === 'downloading' ? pct : 30);
-    updateButton.title = t('update.buttonTitle', { version: update?.available || '' });
-    if (panel.open && activeTrigger === updateButton) {
-      if (update) renderUpdate();
-      else closePanel();
-    }
-  }
-
-  function renderUpdate() {
-    if (!update) return;
-    content.replaceChildren();
-    const card = el('div', null, 'updateCard');
-    const header = el('div', null, 'updateHeader');
-    header.append(el('span', t('update.panelTitle'), 'updateTitle'),
-      el('span', update.available ? `v${update.available}` : '', 'updateVersion'));
-    card.append(header);
-    if (update.notes) card.append(el('div', update.notes, 'updateNotes'));
-    if (busyUpdate()) {
-      const wrap = el('div', null, 'updateProgressWrap');
-      const track = el('div', null, 'updateProgressTrack');
-      const fill = el('div', null, 'updateProgressFill');
-      const pct = Math.round(Math.min(1, Math.max(0, Number(update.progress) || 0)) * 100);
-      if (update.state === 'downloading') fill.style.transform = `scaleX(${pct / 100})`;
-      else fill.classList.add('indeterminate');
-      track.append(fill);
-      wrap.append(track, el('div', t('update.' + update.state, { version: update.available, pct }), 'updateStatus'));
-      card.append(wrap);
-    }
-    if (update.state === 'error') card.append(el('div', update.error ? localizeError(update.error) : t('update.failed'), 'updateError'));
-    if (!busyUpdate()) {
-      const button = el('button', t('update.action'), 'updatePrimary');
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          const result = await api('/api/update/install', 'POST');
-          onHostUpdate(result.update);
-          if (result?.ok && result.update?.state === 'available') closePanel();
-        } catch (error) {
-          onHostUpdate({ ...update, state: 'error', error: error.detail || error.message });
-        }
-      };
-      card.append(button);
-    }
-    content.append(card);
-  }
-
-  updateButton.onclick = () => {
-    if (update && openPanel(t('update.panelTitle'), updateButton)) renderUpdate();
-  };
+  // Host update check/install are removed in EGRemote v1; ignore any snapshot.
+  function refreshUpdate() {}
 
   function closePanel() {
     if (!panel.open) return;
@@ -535,25 +477,42 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   const authCells = [...authForm.querySelectorAll('.authCode input')];
   let authPending = false;
   let authComposing = false;
-  let legacyToken = '';
+  let authLockedUntil = 0;
+  let authLockTimer = null;
   const authReady = () => authForm.classList.toggle('pending', authPending);
-  const canSubmitAuth = () => !authPending && (Boolean(legacyToken) || authCells.every(cell => cell.value));
+  const canSubmitAuth = () => !authPending && Date.now() >= authLockedUntil && authCells.every(cell => cell.value);
   const editAuth = () => {
-    legacyToken = '';
     authForm.classList.remove('invalid');
     $('authError').hidden = true;
     for (const cell of authCells) cell.removeAttribute('aria-invalid');
   };
+  const clearAuthLock = () => {
+    if (authLockTimer) { clearInterval(authLockTimer); authLockTimer = null; }
+    authLockedUntil = 0;
+    for (const cell of authCells) cell.disabled = false;
+  };
+  const lockAuth = (seconds) => {
+    authLockedUntil = Date.now() + seconds * 1000;
+    for (const cell of authCells) cell.disabled = true;
+    const render = () => {
+      const remaining = Math.max(0, Math.ceil((authLockedUntil - Date.now()) / 1000));
+      if (remaining <= 0) {
+        clearAuthLock();
+        editAuth();
+        authCells[0]?.focus();
+        return;
+      }
+      $('authError').textContent = t('conn.authRateLimited', { seconds: remaining });
+    };
+    render();
+    authLockTimer = setInterval(render, 1000);
+  };
   const fillAuth = (text, index) => {
     editAuth();
-    const raw = text.trim();
-    if (/^[a-f0-9]{7,}$/i.test(raw)) legacyToken = raw;
-    const code = raw.replace(/[\s-]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length >= 6) index = 0;
-    const chars = code.slice(0, 6 - index);
-    for (let i = 0; i < chars.length; i++) authCells[index + i].value = chars[i];
-    if (!chars.length) authCells[index].value = '';
-    authCells[Math.min(index + chars.length, 5)].focus();
+    const code = String(text ?? '').replace(/[^0-9]/g, '').slice(0, 6);
+    const start = code.length >= 6 ? 0 : index;
+    authCells.forEach((cell, i) => { cell.value = code[i - start] ?? ''; });
+    authCells[Math.min(start + code.length, 5)].focus();
     authReady();
     if (canSubmitAuth()) authForm.requestSubmit();
   };
@@ -584,9 +543,9 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     };
   });
   const showAuth = (invalid = false) => {
+    clearAuthLock();
     showConnection(t('conn.authPlaceholder'));
     authForm.reset();
-    legacyToken = '';
     authForm.hidden = false;
     $('authError').textContent = '';
     $('authError').hidden = true;
@@ -601,18 +560,28 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   });
   authForm.onsubmit = async (event) => {
     event.preventDefault();
-    if (authPending || (!legacyToken && !authCells.every(cell => cell.value))) return;
-    const token = legacyToken || authCells.map(cell => cell.value).join('');
+    if (authPending || Date.now() < authLockedUntil) return;
+    if (!authCells.every(cell => cell.value)) return;
+    const code = authCells.map(cell => cell.value).join('');
     authPending = true;
     authReady();
     try {
-      await api('/api/auth', 'POST', { token });
+      await api('/api/auth', 'POST', { code });
+      clearAuthLock();
       authForm.reset();
-      legacyToken = '';
       showConnection(t('conn.connecting'));
       await load();
-    } catch {
+    } catch (error) {
+      const limited = error.status === 429 || error.code === 'auth-rate-limited';
       showAuth(true);
+      const errEl = $('authError');
+      if (limited) {
+        const seconds = Number.isFinite(error.retryAfter) && error.retryAfter > 0 ? Math.ceil(error.retryAfter) : 30;
+        lockAuth(seconds);
+      } else {
+        errEl.textContent = error.message || t('conn.badToken');
+        errEl.hidden = false;
+      }
     } finally {
       authPending = false;
       authReady();

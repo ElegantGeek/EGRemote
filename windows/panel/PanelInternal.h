@@ -45,40 +45,36 @@ constexpr wchar_t portClass[] = L"TailRemote.PortPopover";
 constexpr wchar_t vddClass[] = L"TailRemote.VddDialog";
 
 
-constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_APP + 3, directDone = WM_APP + 4,
-               updateChecked = WM_APP + 5, updateStageMsg = WM_APP + 6, updateApplied = WM_APP + 7,
+constexpr UINT fetched = WM_APP + 1, serviceDone = WM_APP + 3, directDone = WM_APP + 4,
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
-               triggerManualUpdateCheck = WM_APP + 20,
-               triggerSilentUpdateCheck = WM_APP + 21, uiaActivateMsg = WM_APP + 22,
-               wakeDone = WM_APP + 23;
+               uiaActivateMsg = WM_APP + 22,
+               totpShowDone = WM_APP + 24, totpResetDone = WM_APP + 25;
 
 enum ID {
-    QR = 10,
-    Copy = 11,
     Login = 13,
     RemoteUnlock = 15,
-    TabTailscale = 20,
-    TabDirect = 21,
     DirToggle = 22,
     DirPortPill = 23,
     DirAddrCombo = 24,
     DirCopyBtn = 25,
-    DirResetBtn = 26,
+    TotpResetBtn = 26,
     DirQrBtn = 27,
     WinMinBtn = 28,
     WinCloseBtn = 29,
     FooterVersion = 30,
-    TsOpenConsole = 31,
-    TsCopyAiBtn = 32,
     DirCopyAiBtn = 33,
-    TsGetTailscale = 34,
-    StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
-    PeersTitle, EmptyLabel, FirstPeer
+    TotpShowBtn = 35,
+    TotpBoundStatus = 36,
+    TotpSecretLabel = 37,
+    TotpSecretText = 38,
+    TotpQr = 39,
+    TotpHint = 40,
+    TotpQrHint = 41,
+    StatusLabel, SectionLabel, DirectTitle, DirectSubtitle, NoInterface, TotpTitle,
+    LastControl
 };
 enum PortPopID { PortEdit = 151, PortApply = 152 };
 enum VddID { VddInstall = 301, VddCancel = 302 };
-
-enum class ShareTab { Tailscale, Direct };
 
 constexpr int kRowH = 56;
 constexpr int kHeaderH = 48;
@@ -101,8 +97,7 @@ struct ThemeState {
     }
     bool drawingPanel = false;
     ComPtr<IDWriteFactory> dwFactory;
-    ComPtr<IDWriteTextFormat> fmtRegular, fmtMedium, fmtSemiBold, fmtSmall, fmtHost, fmtPeer, fmtMono,
-        fmtTabMedium, fmtTabSemiBold;
+    ComPtr<IDWriteTextFormat> fmtRegular, fmtMedium, fmtSemiBold, fmtSmall, fmtHost, fmtMono;
     ComPtr<ID2D1Bitmap> cardShadowBmp, btnGlowBmp, greenGlowBmp, compactGlowBmp;
     int shadowDpi = 0;
     bool shadowDark = false;
@@ -123,14 +118,10 @@ struct DialogState {
     bool portHintError = false;
     bool portApplying = false;
 
-    std::optional<tv::updater::UpdateInfo> activeUpdateInfo;
-    std::string activeUpdateCurrentVer;
-    bool updateCheckBusy = false, updateApplyBusy = false, updatePromptOpen = false;
-    bool updateCheckManualPending = false;
-    float updateSpinAngle = 0.0f;
-
     HWND vddWindow = nullptr, vddStatusLbl = nullptr, vddInstallBtn = nullptr, vddCancelBtn = nullptr;
     bool vddBusy = false;
+
+    bool totpBusy = false;
 };
 
 extern ThemeState theme;
@@ -139,7 +130,6 @@ extern Snapshot model;
 extern HWND mainWindow;
 extern HWND hotButton;
 RECT controlScreenRect(int id);
-extern ShareTab shareTab;
 
 // Shared helpers implemented in Panel.cpp
 std::wstring T(tv::i18n::Key k);
@@ -167,7 +157,6 @@ void drawText(const std::wstring &text, IDWriteTextFormat *fmt, float x, float y
               DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING, bool underline = false, bool wrap = false);
 float measureTextWidth(const std::wstring &text, IDWriteTextFormat *fmt);
 float measureWrappedTextHeight(const std::wstring &text, IDWriteTextFormat *fmt, float maxWidth);
-void updateQrFont(HWND popup);
 ComPtr<ID2D1StrokeStyle> roundStroke();
 void drawBrandIcon(float x, float y, float w, float h);
 void drawLaptopTile(float x, float y, float w, float h, float radius, bool connectedTint = false, bool isDesktop = false);
@@ -175,14 +164,11 @@ void drawLinkIcon(float cx, float cy, COLORREF color);
 void drawCheckIcon(float cx, float cy, COLORREF color);
 void drawArrowUpRight(float cx, float cy, COLORREF color);
 void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool enabled);
-void drawRotateIcon(float cx, float cy, COLORREF color);
-void drawUpdateArrowCircle(float cx, float cy, float r, COLORREF circleColor, COLORREF arrowColor);
-void drawUpdateProgressRing(float cx, float cy, float r, bool determinate, float progress, float spinDeg,
-                            COLORREF trackColor, COLORREF arcColor);
 void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, bool enabled);
 void initThemeColors();
 void initThemeFonts();
 void readTextScale();
+void applyTextRenderingParams();
 void releaseRenderResources();
 
 struct PopupMenuItem {
@@ -199,8 +185,5 @@ void openPortPopover();
 void applyPortFromPopover();
 LRESULT CALLBACK vddProc(HWND w, UINT msg, WPARAM a, LPARAM b);
 void openVddDialog();
-void startUpdateCheck(bool manual);
-void promptAvailableUpdate();
-void startUpdateInstall();
 
 } // namespace panel_ui

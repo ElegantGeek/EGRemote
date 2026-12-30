@@ -174,7 +174,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto& local = state.local;
     auto& available = state.available;
     auto& mutex = state.mutex;
-    auto& net = state.net;
     auto& rtc = state.rtc;
     auto& transfer = state.transfer;
     auto& updaterMgr = state.updaterMgr;
@@ -206,7 +205,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         auto doc = MutJsonDoc::object();
         const std::string devId = settings::loadOrCreateDeviceId();
-        doc.root().set("service", "tailremote");
+        doc.root().set("service", "egremote");
         if (!devId.empty()) doc.root().set("deviceId", devId);
         doc.root().set("name", deviceName())
                   .set("deviceType", deviceType())
@@ -227,31 +226,21 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         const auto childExit = hasService ? lastServiceChildExit() : ServiceChildExit{};
         const bool sessionLocked = isCurrentProcessSessionLocked();
         const auto localLans = wol::activeLanInterfaces();
-        const auto cachedPeers =
-            (!isDirect && !localLans.empty()) ? wol::loadCachedPeers() : decltype(wol::loadCachedPeers()){};
-        const std::string skippedVer = hostLocal ? skippedUpdateVersion() : std::string{};
         const auto updateSnap = updaterMgr.snapshot();
 
-        std::string netAuthority;
-        std::string netError;
         std::string sessionErr;
         std::string sessionErrCode;
         std::string vddInstallErr;
         DirectConfig directCfgSnap;
         std::string directErrSnap;
-        std::vector<TailnetPeer> peersSnap;
         struct SessionRow {
             std::string id;
             bool direct = false;
             SessionDiag diag;
-            std::string peerId;
-            std::string networkPath;
         };
         std::vector<SessionRow> sessionRows;
         {
             std::lock_guard lock(mutex);
-            netAuthority = net.authority;
-            netError = net.error;
             sessionRows.reserve(sessions.size());
             for (const auto& [sid, active] : sessions) {
                 SessionRow row;
@@ -259,11 +248,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 row.direct = active.direct;
                 row.diag = active.session->diagnostics();
                 recordSessionDiagLocked(state, row.diag);
-                if (!active.direct) {
-                    auto info = lookupPeerNetworkInfo(net.peers, active.owner);
-                    row.peerId = std::move(info.peerId);
-                    row.networkPath = std::move(info.networkPath);
-                }
                 sessionRows.push_back(std::move(row));
             }
             if (state.lastSessionErrorCode == "session-locked" && !sessionLocked) {
@@ -278,9 +262,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             directCfgSnap = directCfg;
             directErrSnap = directError;
-            if (!cachedPeers.empty()) {
-                peersSnap = net.peers;
-            }
         }
 
         if (const std::string devId = settings::loadOrCreateDeviceId(); !devId.empty()) {
@@ -289,7 +270,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         payload.set("name", deviceName())
                .set("platform", "windows")
                .set("deviceType", deviceType())
-               .set("url", netAuthority.empty() ? std::string() : "https://" + netAuthority)
                .set("screenRecording", !outputs.empty())
                .set("accessibility", true)
                .set("stylus", stylusSupported());
@@ -310,7 +290,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("gpu", d.gpu).set("hdr", d.hdr);
         }
         payload.set("connections", static_cast<uint64_t>(sessionRows.size()))
-               .set("networkError", netError)
                .set("launchAtLogin", loginLaunch)
                .set("remoteUnlock", hasService)
                .set("displayModes", physicalModes)
@@ -332,8 +311,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (!d.encoder.empty()) item.set("encoder", d.encoder);
             if (!d.capture.empty()) item.set("capture", d.capture);
             if (!d.colorConvert.empty()) item.set("colorConvert", d.colorConvert);
-            if (!row.peerId.empty()) item.set("peerId", row.peerId);
-            if (!row.networkPath.empty()) item.set("networkPath", row.networkPath);
         }
         if (!sessionErr.empty()) {
             payload.set("lastSessionError", sessionErr);
@@ -351,111 +328,19 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         writeUpdateStatus(payload.addObj("update"), updateSnap);
         writeDirectStatus(payload.addObj("direct"), directCfgSnap, directErrSnap, hostLocal);
         writeLanList(payload.addArr("lan"), localLans);
-        if (!cachedPeers.empty()) {
-            struct WakeableRow {
-                std::string id, name, deviceType, mac, broadcast, subnet, lastSeen;
-            };
-            std::vector<WakeableRow> wakeable;
-            for (const auto& entry : cachedPeers) {
-                bool isOnline = false;
-                std::string lastSeen;
-                for (const auto& p : peersSnap) {
-                    if (p.id == entry.id || (!entry.dns.empty() && p.dns == entry.dns)) {
-                        if (p.online) {
-                            isOnline = true;
-                        } else {
-                            lastSeen = p.lastSeen;
-                        }
-                        break;
-                    }
-                }
-                if (isOnline) continue;
-                for (const auto& iface : entry.lan) {
-                    if (const auto* matchedLocal = wol::findMatchingLan(localLans, iface.subnet, iface.ip)) {
-                        const std::string& bcast = !matchedLocal->broadcast.empty() ? matchedLocal->broadcast : iface.broadcast;
-                        wakeable.push_back({entry.id, entry.name, entry.deviceType, iface.mac, bcast, iface.subnet, std::move(lastSeen)});
-                        break;
-                    }
-                }
-            }
-            if (!wakeable.empty()) {
-                tv::insertionSort(wakeable.begin(), wakeable.end(), [](const WakeableRow& a, const WakeableRow& b) {
-                    return a.name < b.name;
-                });
-                auto arr = payload.addArr("wakeablePeers");
-                for (const auto& w : wakeable) {
-                    auto row = arr.pushObj();
-                    row.set("id", w.id)
-                       .set("name", w.name)
-                       .set("mac", w.mac)
-                       .set("broadcast", w.broadcast)
-                       .set("subnet", w.subnet);
-                    if (!w.deviceType.empty()) row.set("deviceType", w.deviceType);
-                    if (!w.lastSeen.empty() && w.lastSeen.rfind("0001-", 0) != 0) row.set("lastSeen", w.lastSeen);
-                }
-            }
-        }
-        if (hostLocal) {
-            payload.set("skippedUpdateVersion", skippedVer);
-        }
         return doc;
     };
     srv.Get("/api/status", [&, buildStatusDoc](const Req& r, Res& res){
-        if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
         auto doc = buildStatusDoc(r);
         reply(res, doc);
     });
     srv.Post("/api/wake", [&, isDirect](const Req& r, Res& res) {
-        if (isDirect) return replyError(res, "Tailnet access required.", 403);
+        if (isDirect) return replyError(res, "Local access required.", 403);
         auto bodyDoc = parseBody(r.body);
         if (!bodyDoc || !bodyDoc.root().isObject()) {
             return replyError(res, "Invalid JSON body.", 400);
         }
         auto body = bodyDoc.root();
-        const bool hostLocal = local(r);
-        const std::string peerQuery = hostLocal ? body.str("peer") : std::string();
-        if (!peerQuery.empty()) {
-            auto cached = wol::findCachedPeer(peerQuery);
-            auto targetInterfaces = wol::resolveInterfaces(peerQuery, cached ? &*cached : nullptr);
-            if (!targetInterfaces.empty()) {
-                std::vector<TailnetPeer> peersSnap;
-                {
-                    std::lock_guard lock(mutex);
-                    peersSnap = net.peers;
-                }
-                const auto localLans = wol::activeLanInterfaces();
-                bool hasLocalMatch = false;
-                for (const auto& iface : targetInterfaces) {
-                    if (wol::matchesSubnet(localLans, iface.subnet, iface.ip)) {
-                        hasLocalMatch = true;
-                        break;
-                    }
-                }
-                std::vector<TailnetPeer> onlinePeers;
-                if (!hasLocalMatch) {
-                    onlinePeers = state.peerCache.getFresh(peersSnap);
-                }
-                auto wr = wol::wakeInterfaces(targetInterfaces, {}, onlinePeers, deviceName(), &localLans);
-                if (!wr.ok) return replyError(res, wr.error, wr.httpStatus);
-                auto out = MutJsonDoc::object();
-                out.root().set("ok", true).set("mac", wr.mac).set("via", wr.via).set("relayed", wr.relayed);
-                reply(res, out);
-                return;
-            }
-            auto rawMac = wol::normalizeMac(peerQuery);
-            if (!rawMac) {
-                return replyError(res, "No cached MAC address found for '" + peerQuery + "'.", 404);
-            }
-            std::string err;
-            int status = 500;
-            if (!wol::sendMagicPacket(*rawMac, {}, &err, &status)) {
-                return replyError(res, err.empty() ? "Could not send Wake-on-LAN packet." : err, status);
-            }
-            auto out = MutJsonDoc::object();
-            out.root().set("ok", true).set("mac", *rawMac).set("via", deviceName()).set("relayed", false);
-            reply(res, out);
-            return;
-        }
         auto mac = wol::normalizeMac(body.str("mac"));
         if (!mac) {
             return replyError(res, "Invalid MAC address. Expected XX:XX:XX:XX:XX:XX.", 400);
@@ -469,44 +354,6 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         auto out = MutJsonDoc::object();
         out.root().set("ok", true).set("mac", *mac).set("via", deviceName()).set("relayed", false);
         reply(res, out);
-    });
-    srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {
-        if (isDirect || !local(r)) return replyError(res, "Local access required.", 403);
-        bool manual = true;
-        if (!r.body.empty()) {
-            auto bodyDoc = JsonDoc::parse(r.body);
-            if (bodyDoc.root().isObject()) manual = bodyDoc.root().boolean("manual", true);
-        }
-        auto check = updaterMgr.checkNow(resolvedLanguage(), manual, skippedUpdateVersion());
-        auto doc = MutJsonDoc::object();
-        doc.root().set("ok", check.ok)
-                  .set("updateAvailable", check.updateAvailable)
-                  .set("currentVersion", check.currentVersion)
-                  .set("error", check.error);
-        writeUpdateStatus(doc.root().addObj("update"), updaterMgr.snapshot());
-        reply(res, doc);
-    });
-    srv.Post("/api/update/install", [&, isDirect](const Req& r, Res& res) {
-        const bool hostLocal = !isDirect && local(r);
-        bool relaunchPanel = false;
-        unsigned long panelPid = 0;
-        std::string manualLang;
-        if (hostLocal && !r.body.empty()) {
-            auto bodyDoc = JsonDoc::parse(r.body);
-            auto body = bodyDoc.root();
-            if (body.isObject()) {
-                relaunchPanel = body.boolean("relaunchPanel", false);
-                int64_t pidVal = body.i64("panelPid", 0);
-                if (pidVal > 0) panelPid = static_cast<unsigned long>(pidVal);
-                if (body.boolean("manual", false)) manualLang = resolvedLanguage();
-            }
-        }
-        if (!updaterMgr.installAvailable(relaunchPanel, panelPid, manualLang)) {
-            return replyError(res, "No update available.", 409);
-        }
-        auto doc = MutJsonDoc::object();
-        writeUpdateStatus(doc.root().addObj("update"), updaterMgr.snapshot());
-        reply(res, doc);
     });
     auto displayModeRoute = [&, ownerOf](const Req& r, Res& res) {
         if (!physicalModes) return replyError(res, "Physical display modes unavailable", 404);
@@ -668,7 +515,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 }
             } else {
                 auto outDoc = MutJsonDoc::object();
-                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the TailRemote panel on Windows to install it in one click.")
+                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the EGRemote panel on Windows to install it in one click.")
                              .set("code", "vdd-not-installed");
                 return reply(res, outDoc, 412);
             }
@@ -704,6 +551,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 std::lock_guard lock(mutex);
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->second.session->currentDisplayId() == removedId) {
+                        if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
                         ended.push_back(std::move(it->second.session));
                         it = sessions.erase(it);
                     } else {
@@ -728,11 +576,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto serveIndexHtml = [&, web, isDirect, buildStatusDoc](const Req& r, Res& res) {
         bool allowInline = !isDirect;
         if (isDirect) {
-            std::string tok;
-            { std::lock_guard lock(mutex); tok = directCfg.token; }
-            auto sc = res.headers.find("Set-Cookie");
-            bool bootstrapped = (sc != res.headers.end() && sc->second.find("Max-Age=0") == std::string::npos);
-            allowInline = bootstrapped || isDirectCookieValid(r, tok);
+            std::lock_guard lock(mutex);
+            allowInline = hasValidDirectSessionLocked(state, r);
         }
         if (allowInline && r.method == "GET") {
             std::string html = readSmallFile(fs::join(web, L"index.html"));

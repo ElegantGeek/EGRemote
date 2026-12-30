@@ -515,3 +515,15 @@ inline bool forEachRecursive(const std::wstring& root, Fn&& fn, DWORD* winErrOut
 }
 
 } // namespace tv::fs
+
+namespace tv {
+
+inline std::wstring executableDirectory() {
+    std::wstring path(32768, L'\0');
+    auto n = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
+    if (!n || n == path.size()) return {};
+    path.resize(n);
+    return fs::parentPath(path);
+}
+
+} // namespace tv

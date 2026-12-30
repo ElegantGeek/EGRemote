@@ -2,12 +2,10 @@
 #include "I18n.h"
 #include "SettingsStore.h"
 #include "SmallContainers.h"
-#include "Tailnet.h"
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <windows.h>
-#include <bcrypt.h>
 #include <array>
 #include <cstdio>
 
@@ -92,59 +90,6 @@ bool isValidDirectPort(int port) {
     return port >= 1024 && port <= 65535 && port != 7443 && port != 17581;
 }
 
-static constexpr char kCrockfordAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-static constexpr size_t kShortDirectTokenLen = 6;
-
-std::string generateDirectToken(std::string* err) {
-    uint8_t bytes[kShortDirectTokenLen]{};
-    if (BCryptGenRandom(nullptr, bytes, sizeof(bytes), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-        if (err) *err = "Failed to generate random token";
-        return {};
-    }
-    std::string out;
-    out.reserve(kShortDirectTokenLen);
-    for (uint8_t b : bytes) {
-        out.push_back(kCrockfordAlphabet[b & 31]);
-    }
-    return out;
-}
-
-bool isShortDirectToken(std::string_view token) {
-    if (token.size() != kShortDirectTokenLen) return false;
-    for (char c : token) {
-        bool found = false;
-        for (size_t i = 0; i < 32; ++i) {
-            if (kCrockfordAlphabet[i] == c) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) return false;
-    }
-    return true;
-}
-
-std::string normalizeShortDirectCandidate(std::string_view candidate) {
-    std::string out;
-    out.reserve(candidate.size());
-    for (unsigned char raw : candidate) {
-        if (raw == ' ' || raw == '\t' || raw == '\r' || raw == '\n' || raw == '-') continue;
-        unsigned char c = raw;
-        if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 32);
-        if (c == 'O') c = '0';
-        else if (c == 'I' || c == 'L') c = '1';
-        out.push_back(static_cast<char>(c));
-    }
-    return out;
-}
-
-bool directTokenMatches(std::string_view candidate, std::string_view expected) {
-    if (isShortDirectToken(expected)) {
-        return constantTimeEqual(normalizeShortDirectCandidate(candidate), expected);
-    }
-    return constantTimeEqual(candidate, expected);
-}
-
 bool constantTimeEqual(std::string_view a, std::string_view b) {
     if (a.empty() || a.size() != b.size()) return false;
     unsigned char diff = 0;
@@ -153,23 +98,22 @@ bool constantTimeEqual(std::string_view a, std::string_view b) {
     return diff == 0;
 }
 
-DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
+DirectConfig parseDirectConfig(JsonVal root) {
     DirectConfig cfg;
     auto sub = root["directNetwork"];
-    if (!sub.isObject() || !sub["enabled"].isBool()) {
-        cfg.enabled = !tailscaleInstalled;
-        return cfg;
-    }
-    cfg.enabled = sub.boolean("enabled", false);
+    if (!sub.isObject()) return cfg;
+    cfg.enabled = sub.boolean("enabled", true);
     int port = sub.i32("port", int(DirectConfig::kDefaultPort));
     cfg.port = isValidDirectPort(port) ? static_cast<uint16_t>(port) : DirectConfig::kDefaultPort;
-    cfg.token = sub.str("token");
+    cfg.totpSecret = sub.str("totpSecret");
+    cfg.totpQrShown = sub.boolean("totpQrShown", false);
+    cfg.totpBound = sub.boolean("totpBound", false);
     return cfg;
 }
 
 DirectConfig loadDirectConfig() {
     auto doc = settings::read();
-    return parseDirectConfig(doc.root(), isTailscaleInstalled());
+    return parseDirectConfig(doc.root());
 }
 
 bool saveDirectConfig(const DirectConfig& cfg, std::string* err) {
@@ -177,7 +121,9 @@ bool saveDirectConfig(const DirectConfig& cfg, std::string* err) {
         auto sub = root.addObj("directNetwork");
         sub.set("enabled", cfg.enabled)
            .set("port", cfg.port)
-           .set("token", cfg.token);
+           .set("totpSecret", cfg.totpSecret)
+           .set("totpQrShown", cfg.totpQrShown)
+           .set("totpBound", cfg.totpBound);
     }, err);
 }
 
@@ -344,49 +290,27 @@ std::string directBaseURL(const std::string& ip, uint16_t port) {
     return "http://" + ip + ":" + std::to_string(port);
 }
 
-std::string directShareURL(const std::string& ip, uint16_t port, const std::string& token) {
-    if (isShortDirectToken(token)) {
-        return "http://" + ip + ":" + std::to_string(port) + "/t/" + token;
-    }
-    return "http://" + ip + ":" + std::to_string(port) + "/?token=" + token;
-}
-
-std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token) {
-    if (isShortDirectToken(token)) {
-        return "HTTP://" + ip + ":" + std::to_string(port) + "/T/" + token;
-    }
-    return directShareURL(ip, port, token);
-}
-
-void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::string& error, bool includeToken) {
+void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::string& error, bool includeLocal) {
     auto ifaces = listDirectInterfaces();
     payload.set("enabled", cfg.enabled).set("port", cfg.port);
     auto addresses = payload.addArr("addresses");
-    std::vector<std::string> shareUrls;
     for (const auto& iface : ifaces) {
         auto row = addresses.pushObj();
         row.set("interface", iface.name)
            .set("address", iface.address)
            .set("label", iface.label)
            .set("url", directBaseURL(iface.address, cfg.port));
-        if (includeToken && !cfg.token.empty()) {
-            auto share = directShareURL(iface.address, cfg.port, cfg.token);
-            row.set("shareUrl", share);
-            row.set("qrUrl", directQRURL(iface.address, cfg.port, cfg.token));
-            shareUrls.push_back(std::move(share));
-        }
+    }
+    if (includeLocal) {
+        payload.set("totpQrShown", cfg.totpQrShown)
+               .set("totpBound", cfg.totpBound);
     }
     if (!error.empty()) payload.set("error", error);
-    if (includeToken && !cfg.token.empty()) {
-        payload.set("token", cfg.token);
-        auto urls = payload.addArr("urls");
-        for (const auto& u : shareUrls) urls.push(u);
-    }
 }
 
-MutJsonDoc directStatusDoc(const DirectConfig& cfg, const std::string& error, bool includeToken) {
+MutJsonDoc directStatusDoc(const DirectConfig& cfg, const std::string& error, bool includeLocal) {
     auto doc = MutJsonDoc::object();
-    writeDirectStatus(doc.root(), cfg, error, includeToken);
+    writeDirectStatus(doc.root(), cfg, error, includeLocal);
     return doc;
 }
 

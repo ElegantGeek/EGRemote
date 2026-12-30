@@ -1,7 +1,7 @@
 #pragma once
 #include "DirectNetwork.h"
+#include "HostSettings.h"
 #include "rtc/Session.h"
-#include "Tailnet.h"
 #include "transfer/Transfer.h"
 #include "updater/Updater.h"
 #include "TailHTTP.h"
@@ -20,13 +20,28 @@
 namespace tv::host_detail {
 using Req = http::Request;
 using Res = http::Response;
-struct Active { std::string owner, clientId; std::vector<std::string> hostIPs; bool direct = false; std::shared_ptr<Session> session; };
+struct Active {
+    std::string owner, clientId;
+    std::vector<std::string> hostIPs;
+    bool direct = false;
+    std::string authSid;
+    std::shared_ptr<Session> session;
+};
 using SessionMap = tv::FlatMap<std::string, Active>;
+struct AuthPeerState {
+    int level = 0;
+    int failCount = 0;
+    std::chrono::steady_clock::time_point lockedUntil{};
+    std::chrono::steady_clock::time_point lastFail{};
+};
 struct AuthFailures {
-    tv::FlatMap<std::string, std::vector<std::chrono::steady_clock::time_point>> byPeer;
+    tv::FlatMap<std::string, AuthPeerState> byPeer;
     void clear() {
         byPeer.clear();
     }
+};
+struct AuthSession {
+    std::chrono::steady_clock::time_point lastSeen{};
 };
 struct HostState {
     bool test = false;
@@ -37,8 +52,6 @@ struct HostState {
     std::wstring web;
     std::mutex mutex;
     std::mutex displayModeMutex;
-    Tailnet net;
-    PeerCache peerCache;
     DirectConfig directCfg;
     std::string directError;
     std::string lastSessionError;
@@ -46,6 +59,8 @@ struct HostState {
     uint64_t lastSessionErrorAtMs = 0;
     std::string lastVddInstallError;
     AuthFailures authFailures;
+    tv::FlatMap<std::string, AuthSession> authSessions;
+    uint64_t lastUsedTotpStep = 0;
     Rtc rtc;
     Transfer transfer;
     updater::RemoteManager updaterMgr;
@@ -53,28 +68,10 @@ struct HostState {
     bool restorePending = false;
     std::optional<std::chrono::steady_clock::time_point> idleSince;
     std::function<bool(const Req&)> local;
-    std::function<bool(int, int)> tailscaleProxyVerifier;
     std::function<std::vector<Display>()> available;
 
     explicit HostState(std::wstring transferDir = {}) : transfer(std::move(transferDir)) {}
 };
-struct PeerNetworkInfo {
-    std::string peerId;
-    std::string networkPath;
-};
-inline PeerNetworkInfo lookupPeerNetworkInfo(const std::vector<TailnetPeer>& peers, std::string_view owner) {
-    PeerNetworkInfo out;
-    for (const auto& peer : peers) {
-        for (const auto& ip : peer.ips) {
-            if (ip == owner) {
-                out.peerId = peer.id;
-                out.networkPath = peer.networkPathValue();
-                return out;
-            }
-        }
-    }
-    return out;
-}
 inline void recordSessionDiagLocked(HostState& state, const SessionDiag& d) {
     if (!d.error.empty()) {
         state.lastSessionError = d.error;
@@ -85,6 +82,10 @@ inline void recordSessionDiagLocked(HostState& state, const SessionDiag& d) {
         state.lastSessionErrorCode.clear();
     }
 }
+inline void eraseActiveLocked(HostState& state, SessionMap::iterator it) {
+    if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
+    state.sessions.erase(it);
+}
 void reply(Res& res, const MutJsonDoc& body, int status = 200);
 void replyEmpty(Res& res, int status = 200);
 void replyError(Res& res, std::string_view msg, int status = 400);
@@ -92,11 +93,13 @@ void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s);
 JsonDoc parseBody(const std::string& text);
 std::string peerIP(const Req& req);
 std::string directPeerIP(const Req& req);
-bool isDirectCookieValid(const Req& req, const std::string& token);
-void registerTailnetAuth(http::Server& server, HostState& state);
+std::string extractAuthCookie(const Req& req);
+bool hasValidDirectSessionLocked(HostState& state, const Req& req);
+bool hasValidDirectSession(HostState& state, const Req& req);
+void clearAuthSessionsLocked(HostState& state);
+void registerLocalGuard(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state);
-void registerPeersRoute(http::Server& server, HostState& state, std::function<void()> onLocalRequest = {});
 } // namespace tv::host_detail

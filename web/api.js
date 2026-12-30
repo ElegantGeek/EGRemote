@@ -1,6 +1,6 @@
 import { localizeError, localizeUnexpectedResponse, t } from './i18n.js';
 
-const CLIENT_ID_KEY = 'tailremote.clientId';
+const CLIENT_ID_KEY = 'egremote.clientId';
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 let cachedClientId = '';
 
@@ -113,6 +113,8 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
     error.status = response.status;
     error.code = data.code;
     error.authRequired = Boolean(data.authRequired);
+    const retryAfter = Number(response.headers.get('retry-after'));
+    error.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
     error.detail = rawError || `HTTP ${response.status}`;
     throw error;
   }

@@ -81,7 +81,7 @@ SemVer parseSemVer(std::string s) {
 
 bool httpGetToString(const std::wstring& url, std::string& body, std::string& error,
                      int connectTimeoutMs = 10000, int recvTimeoutMs = 15000) {
-    return tv::http::getString(url, body, error, L"TailRemote-Updater/1.0",
+    return tv::http::getString(url, body, error, L"EGRemote-Updater/1.0",
                                L"Accept: application/json\r\nCache-Control: no-cache\r\n",
                                2 * 1024 * 1024, connectTimeoutMs, recvTimeoutMs);
 }
@@ -142,9 +142,9 @@ bool isInstalledBuild() {
     if (dir.empty()) return false;
     if (fs::exists(fs::join(dir, L"Uninstall.exe"))) return true;
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-        auto loc = regReadString(root, L"Software\\TailRemote", L"InstallLocation");
+        auto loc = regReadString(root, L"Software\\EGRemote", L"InstallLocation");
         if (!loc.empty() && detail::pathsEquivalent(loc, dir)) return true;
-        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote", L"InstallLocation");
+        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EGRemote", L"InstallLocation");
         if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
     }
     return false;
@@ -153,6 +153,12 @@ bool isInstalledBuild() {
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride) {
+    (void)resolvedLang; (void)manual; (void)skippedVersion; (void)manifestUrlOverride;
+    CheckResult disabled;
+    disabled.currentVersion = currentVersion();
+    disabled.error = "Updates are disabled.";
+    return disabled;
+
     CheckResult res;
     res.currentVersion = currentVersion();
 
@@ -337,6 +343,8 @@ RemoteSnapshot RemoteManager::snapshot() const {
 
 void RemoteManager::checkIfStale(const std::string& resolvedLang, const std::string& skippedVersion,
                                  uint64_t minIntervalMs) {
+    (void)resolvedLang; (void)skippedVersion; (void)minIntervalMs;
+    return;
     {
         std::lock_guard lock(impl_->mutex);
         const ULONGLONG now = GetTickCount64();
@@ -348,6 +356,8 @@ void RemoteManager::checkIfStale(const std::string& resolvedLang, const std::str
 }
 
 void RemoteManager::checkAsync(const std::string& resolvedLang, const std::string& skippedVersion) {
+    (void)resolvedLang; (void)skippedVersion;
+    return;
     {
         std::lock_guard lock(impl_->mutex);
         if (impl_->checking || impl_->installPending ||
@@ -405,6 +415,11 @@ void RemoteManager::checkAsync(const std::string& resolvedLang, const std::strin
 
 CheckResult RemoteManager::checkNow(const std::string& resolvedLang, bool manual,
                                     const std::string& skippedVersion) {
+    (void)resolvedLang; (void)manual; (void)skippedVersion;
+    CheckResult disabled;
+    disabled.currentVersion = currentVersion();
+    disabled.error = "Updates are disabled.";
+    return disabled;
     {
         std::unique_lock lock(impl_->mutex);
         impl_->callbackCv.wait(lock, [&] { return !impl_->checking; });
@@ -453,6 +468,8 @@ CheckResult RemoteManager::checkNow(const std::string& resolvedLang, bool manual
 bool RemoteManager::installAvailable(bool relaunchPanel,
                                      unsigned long panelPid,
                                      const std::string& manualRefreshLang) {
+    (void)relaunchPanel; (void)panelPid; (void)manualRefreshLang;
+    return false;
     std::string refreshLanguage;
     RemoteSnapshot pending;
     {
