@@ -40,6 +40,8 @@ def _wait_for_snapshot(cdp: CDPClient, session: str, pred, label: str, timeout: 
                 spinnerDisplay: spinner ? getComputedStyle(spinner).display : '',
                 playIconDisplay: playIcon ? getComputedStyle(playIcon).display : '',
                 paused: video.paused,
+                muted: video.muted,
+                plays: window.__gesturePlays || [],
                 readyState: video.readyState,
                 videoWidth: video.videoWidth,
                 blockedCount: window.__playBlockedCount || 0,
@@ -53,6 +55,53 @@ def _wait_for_snapshot(cdp: CDPClient, session: str, pred, label: str, timeout: 
             return last
         time.sleep(0.05)
     raise RuntimeError(f"[{label}] Timed out waiting for state: {last!r}")
+
+
+def _check_audio_gestures(cdp: CDPClient, session: str, label: str) -> None:
+    def touch(kind, *points):
+        cdp.call("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points}, session_id=session)
+
+    dock = cdp.evaluate("""(() => {
+      window.__gesturePlays = [];
+      window.__pauseOnUnmute = true;
+      window.__releases = [];
+      window.addEventListener('pointerup', e => window.__releases.push(e.isPrimary), true);
+      const r = document.getElementById('mouseWheel').getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      if (!document.elementFromPoint(x, y)?.closest('#mouseDock')) throw Error('Mouse dock unavailable');
+      return {x, y};
+    })()""", session)
+    for first, second, target in [(1, 2, {"x": 235, "y": 360}), (2, 1, {"x": 235, "y": 360}), (2, 1, dock)]:
+        a = {"id": first, "x": 155, "y": 360}
+        b = {"id": second, **target}
+        touch("touchStart", a)
+        touch("touchStart", a, b)
+        touch("touchMove", {**a, "x": 80}, b)
+        touch("touchEnd")
+    releases = cdp.evaluate("window.__releases", session)
+    if releases != [True, False, False, True, False, True]:
+        raise RuntimeError(f"[{label}] Unexpected pinch release order: {releases}")
+
+    touch("touchStart", {"id": 1, "x": 195, "y": 360})
+    if not cdp.evaluate("!window.__gesturePlays.length && document.getElementById('screen').muted && !document.getElementById('screen').paused", session):
+        raise RuntimeError(f"[{label}] Premature unmute during pinch or touch down")
+    touch("touchEnd")
+    recovered = _wait_for_snapshot(cdp, session, lambda s: len(s["plays"]) >= 2 and not s["paused"], label)
+    if recovered["plays"] != ["unmuted", "muted"] or not recovered["muted"] or recovered["sawResumePrompt"]:
+        raise RuntimeError(f"[{label}] Muted playback recovery failed: {recovered!r}")
+
+    cdp.evaluate("window.__pauseOnUnmute = false; window.__gesturePlays = []", session)
+    _click_point(cdp, session, 195, 360)
+    plays = cdp.evaluate("window.__gesturePlays", session)
+    if plays != ["unmuted"]:
+        raise RuntimeError(f"[{label}] Unexpected mouse click play calls: {plays}")
+
+    cdp.evaluate("window.__pauseOnUnmute = true; window.__blockMuted = true; window.__gesturePlays = []", session)
+    touch("touchStart", {"id": 1, "x": 195, "y": 360})
+    touch("touchEnd")
+    blocked = _wait_for_snapshot(cdp, session, lambda s: s["resumeNeeded"] and not s["btnHidden"], label)
+    if blocked["plays"] != ["unmuted", "muted"] or not blocked["paused"]:
+        raise RuntimeError(f"[{label}] Unexpected blocked playback state: {blocked!r}")
 
 
 def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None:
@@ -138,7 +187,18 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
               const origPlay = HTMLMediaElement.prototype.play;
               HTMLMediaElement.prototype.play = function () {
                 if (this.id === 'screen' && !this.muted) {
+                  if (window.__gesturePlays) {
+                    window.__gesturePlays.push('unmuted');
+                    if (!window.__pauseOnUnmute) return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+                    this.pause();
+                    return new Promise((_, reject) => setTimeout(() =>
+                      reject(new DOMException('unmute blocked', 'NotAllowedError')), 350));
+                  }
                   return Promise.reject(new DOMException('unmuted autoplay blocked', 'NotAllowedError'));
+                }
+                if (this.id === 'screen' && window.__gesturePlays) {
+                  window.__gesturePlays.push('muted');
+                  if (window.__blockMuted) return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
                 }
                 return origPlay.apply(this, arguments);
               };
@@ -173,6 +233,11 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
             status_state.clear()
             status_state.update(copy.deepcopy(base_status))
             with cdp_case(ws_url, LOOPBACK_OFFER_JS + "\n" + inject_js) as (cdp, _target, session, diag):
+                if mode == "none":
+                    cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}, session_id=session)
+                    cdp.call("Emulation.setDeviceMetricsOverride", {
+                        "width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True,
+                    }, session_id=session)
                 cdp.call("Page.navigate", {"url": url + "display/autoplay-resume"}, session_id=session)
 
                 if mode == "none":
@@ -184,6 +249,7 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
                     )
                     if playing["sawResumePrompt"] or playing["resumeNeeded"] or not playing["btnHidden"]:
                         raise RuntimeError(f"[{label}] Resume prompt unexpectedly shown on normal autoplay: {playing!r}")
+                    _check_audio_gestures(cdp, session, label)
                 else:
                     blocked = _wait_for_snapshot(
                         cdp,
