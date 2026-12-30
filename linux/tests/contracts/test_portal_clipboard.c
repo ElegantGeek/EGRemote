@@ -562,6 +562,7 @@ void test_portal_clipboard(void) {
     pthread_mutex_unlock(&ps->mu);
     CHECK(pthread_join(rt, NULL) == 0);
 
+    before = atomic_load(&changes);
     pthread_mutex_lock(&d.mu);
     snprintf(d.host_payload, sizeof(d.host_payload), "raced-secret");
     d.read_delay_ms = 0;
@@ -570,6 +571,7 @@ void test_portal_clipboard(void) {
     mime[0] = '\0';
     CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == -1);
     CHECK(!info.empty && data == NULL && len == 0);
+    for (int i = 0; i < 100 && atomic_load(&changes) == before; ++i) usleep(10000);
 
     before = atomic_load(&changes);
     pthread_mutex_lock(&d.mu);
