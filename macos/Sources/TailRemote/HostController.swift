@@ -97,7 +97,7 @@ final class HostController {
             }
             next.port = port
         }
-        if rotateToken || (next.enabled && next.token.isEmpty) {
+        if rotateToken || (next.enabled && !DirectNetworkConfig.isShortToken(next.token)) {
             next.token = DirectNetworkConfig.generateToken()
         }
         return next

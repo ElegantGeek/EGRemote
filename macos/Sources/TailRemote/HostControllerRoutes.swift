@@ -13,7 +13,7 @@ extension HostController {
     func authorizeSessionAccess(_ req: HostRequest, sessionID: String) throws {
         if req.local { return }
         let callerIP = Self.normalizeClientIP(req.clientIP)
-        if media.sessionAccess(sessionID: sessionID, callerIP: callerIP, direct: req.direct) == .forbidden {
+        if media.sessionAccess(sessionID: sessionID, callerIP: callerIP, direct: req.direct, authorization: req.authorization) == .forbidden {
             throw PlatformError("Session access denied.", status: 403)
         }
     }
@@ -210,7 +210,7 @@ extension HostController {
     @inline(never)
     func handleOffer(_ req: HostRequest) async throws -> Any {
         if req.direct {
-            guard directConfig.enabled, req.directToken == directConfig.token else {
+            guard directConfig.enabled, req.authorization?.active == true else {
                 throw PlatformError("Direct access has expired.", status: 401)
             }
         }
@@ -236,7 +236,7 @@ extension HostController {
                         TSAccess.link(from: req.clientIP) { cont.resume(with: $0) }
                     }
                 }
-                hostIPs = link.hostIPs
+                hostIPs = link.hostIPs + (directConfig.enabled ? DirectNetwork.interfaces().map(\.address) : [])
                 viewer = link.viewer
             }
             let result = try await media.answer(
@@ -245,7 +245,8 @@ extension HostController {
                 codec: parsed.codec, preferredCodec: parsed.preferredCodec, hdr: parsed.hdr, hevcLevel: parsed.hevcLevel,
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
-                ownerClientIP: Self.normalizeClientIP(req.clientIP),
+                ownerClientIP: Self.normalizeClientIP(req.clientIP), authorization: req.authorization,
+                allowLAN: directConfig.enabled,
                 switchDirection: parsed.switchDirection, clientID: parsed.clientID, trace: parsed.trace
             )
             return ["sessionID": result.sessionID, "sdp": result.sdp]

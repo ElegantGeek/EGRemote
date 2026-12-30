@@ -3,7 +3,8 @@ import XCTest
 @testable import TailRemote
 
 final class SessionOwnershipTests: XCTestCase {
-    private let sampleSDP = [
+    private let grant = DirectAuthorization()
+    static let sampleSDP = [
         "v=0",
         "o=- 123456789 2 IN IP4 127.0.0.1",
         "s=-",
@@ -37,13 +38,12 @@ final class SessionOwnershipTests: XCTestCase {
     @MainActor
     private func createDirectSession(
         host: HostController,
-        token: String,
         displayID: String,
         clientIP: String,
         clientID: String? = "device-a-11111111"
     ) async throws -> String {
         var payload: [String: Any] = [
-            "sdp": sampleSDP,
+            "sdp": Self.sampleSDP,
             "displayID": displayID,
             "fps": 60,
             "audio": false,
@@ -53,7 +53,7 @@ final class SessionOwnershipTests: XCTestCase {
         let body = try JSONSerialization.data(withJSONObject: payload)
         let resp = await host.handle(HostRequest(
             method: "POST", path: "/api/offer", body: body,
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: clientIP, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(resp.status, 200)
@@ -73,54 +73,54 @@ final class SessionOwnershipTests: XCTestCase {
 
         let peerA = "203.0.113.5"
         let peerB = "203.0.113.9"
-        let sessionID = try await createDirectSession(host: host, token: token, displayID: displayID, clientIP: peerA)
+        let sessionID = try await createDirectSession(host: host, displayID: displayID, clientIP: peerA)
         XCTAssertEqual(host.media.sessionCount, 1)
 
         let peerBStats = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(sessionID)/stats", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerBStats.status, 403)
 
         let peerBStream = await host.handle(HostRequest(
             method: "POST", path: "/api/sessions/\(sessionID)/stream", body: Data("{\"maxBitrateMbps\":8,\"updateBitrate\":true}".utf8),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerBStream.status, 403)
 
         let peerBDisplay = await host.handle(HostRequest(
             method: "POST", path: "/api/sessions/\(sessionID)/display", body: Data("{\"displayId\":\"\(displayID)\"}".utf8),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerBDisplay.status, 403)
 
         let peerBAudio = await host.handle(HostRequest(
             method: "POST", path: "/api/sessions/\(sessionID)/audio", body: Data("{\"sdp\":\"v=0\"}".utf8),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerBAudio.status, 403)
 
         let peerBDelete = await host.handle(HostRequest(
             method: "DELETE", path: "/api/sessions/\(sessionID)", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerBDelete.status, 403)
 
         let nilCallerDelete = await host.handle(HostRequest(
             method: "DELETE", path: "/api/sessions/\(sessionID)", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: DirectAuthorization(),
             clientIP: nil, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(nilCallerDelete.status, 403)
 
         let crossTransportStats = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(sessionID)/stats", body: Data(),
-            local: false, direct: false, directToken: nil,
+            local: false, direct: false,
             clientIP: peerA, hostHeader: "mac.ts.net:7443"
         ))
         XCTAssertEqual(crossTransportStats.status, 403)
@@ -129,21 +129,21 @@ final class SessionOwnershipTests: XCTestCase {
 
         let peerAStats = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(sessionID)/stats", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: peerA, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerAStats.status, 200)
 
         let peerAMappedStream = await host.handle(HostRequest(
             method: "POST", path: "/api/sessions/\(sessionID)/stream", body: Data("{\"maxBitrateMbps\":8,\"updateBitrate\":true}".utf8),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: "::ffff:\(peerA)", hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerAMappedStream.status, 200)
 
         let peerADelete = await host.handle(HostRequest(
             method: "DELETE", path: "/api/sessions/\(sessionID)", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: peerA, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(peerADelete.status, 200)
@@ -151,7 +151,7 @@ final class SessionOwnershipTests: XCTestCase {
 
         let missingStats = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(sessionID)/stats", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: peerB, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(missingStats.status, 404)
@@ -169,34 +169,34 @@ final class SessionOwnershipTests: XCTestCase {
         }
 
         let peerA = "203.0.113.5"
-        let firstID = try await createDirectSession(host: host, token: token, displayID: displayID, clientIP: peerA)
-        let secondID = try await createDirectSession(host: host, token: token, displayID: displayID, clientIP: "::ffff:\(peerA)")
+        let firstID = try await createDirectSession(host: host, displayID: displayID, clientIP: peerA)
+        let secondID = try await createDirectSession(host: host, displayID: displayID, clientIP: "::ffff:\(peerA)")
         XCTAssertEqual(host.media.sessionCount, 2)
 
         let secondStatsFromIPv4 = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(secondID)/stats", body: Data(),
-            local: false, direct: true, directToken: token,
+            local: false, direct: true, authorization: grant,
             clientIP: peerA, hostHeader: "192.168.1.10:7444"
         ))
         XCTAssertEqual(secondStatsFromIPv4.status, 200)
 
         let localStats = await host.handle(HostRequest(
             method: "GET", path: "/api/sessions/\(firstID)/stats", body: Data(),
-            local: true, direct: false, directToken: nil,
+            local: true, direct: false,
             clientIP: "127.0.0.1", hostHeader: "127.0.0.1:17581"
         ))
         XCTAssertEqual(localStats.status, 200)
 
         let localStream = await host.handle(HostRequest(
             method: "POST", path: "/api/sessions/\(firstID)/stream", body: Data("{\"maxBitrateMbps\":8,\"updateBitrate\":true}".utf8),
-            local: true, direct: false, directToken: nil,
+            local: true, direct: false,
             clientIP: "127.0.0.1", hostHeader: "127.0.0.1:17581"
         ))
         XCTAssertEqual(localStream.status, 200)
 
         let localDeleteFirst = await host.handle(HostRequest(
             method: "DELETE", path: "/api/sessions/\(firstID)", body: Data(),
-            local: true, direct: false, directToken: nil,
+            local: true, direct: false,
             clientIP: "127.0.0.1", hostHeader: "127.0.0.1:17581"
         ))
         XCTAssertEqual(localDeleteFirst.status, 200)
@@ -204,7 +204,7 @@ final class SessionOwnershipTests: XCTestCase {
 
         let localDeleteSecond = await host.handle(HostRequest(
             method: "DELETE", path: "/api/sessions/\(secondID)", body: Data(),
-            local: true, direct: false, directToken: nil,
+            local: true, direct: false,
             clientIP: nil, hostHeader: "127.0.0.1:17581"
         ))
         XCTAssertEqual(localDeleteSecond.status, 200)
