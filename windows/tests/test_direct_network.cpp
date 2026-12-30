@@ -7,6 +7,7 @@
 #include <windns.h>
 #include <aclapi.h>
 #include <sddl.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <string>
@@ -266,8 +267,11 @@ int main() {
             CHECK(k != "host" && k != "port" && k != "scheme" && k != "token");
         }
 
-        auto dualProps = buildDirectMdnsTxtProperties("Workstation", "192.168.1.42", 7444, "http", serveUrl, "dev-win-0123456789");
-        CHECK(dualProps.size() == 7);
+        const std::string hostKey(43, 'K');
+        auto dualProps = buildDirectMdnsTxtProperties("Workstation", "192.168.1.42", 7444, "http", serveUrl,
+                                                       "dev-win-0123456789", hostKey);
+        CHECK(dualProps.size() == 8);
+        CHECK(std::find(dualProps.begin(), dualProps.end(), std::make_pair(std::string("k"), hostKey)) != dualProps.end());
         bool sawDualUrl = false, sawDualHost = false, sawDualPort = false, sawDualScheme = false, sawDualId = false;
         for (const auto& [k, v] : dualProps) {
             if (k == "url" && v == serveUrl) sawDualUrl = true;

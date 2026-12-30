@@ -16,6 +16,11 @@ enum class Key {
     TrayOpen,
     TrayUpdateAvailableFmt, // "Update Available (v{version})…"
     TrayQuit,
+    PairTitle,
+    PairContent,
+    PairOnce,
+    PairTrust,
+    PairDeny,
 
     // Panel header & status
     StatusStarting,
