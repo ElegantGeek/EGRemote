@@ -136,10 +136,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        host.onDirectEnabledChanged = { [weak self] _ in
+        host.onDirectEnabledChanged = { [weak self] enabled in
             guard let self else { return }
             self.tailnetRecovery.reconcileAutoRecovery(isConnected: self.isTailnetOnline)
-            guard self.wantsTailscalePolling else { return }
+            guard !enabled, self.wantsTailscalePolling else { return }
             if let model = self.mainWindow?.model { model.refreshPeers() } else { Task { await self.syncTailnetStatus() } }
         }
         Task {
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var wantsTailscalePolling: Bool {
-        !host.directConfig.enabled || (hubModel?.shareTab ?? HubViewModel.savedShareTab) == .tailscale
+        HubViewModel.shouldPoll(host: host, tab: hubModel?.shareTab ?? HubViewModel.savedShareTab, hasPeers: !peers.isEmpty || hubModel?.peers.isEmpty == false)
     }
     private var logTailnetErrors = false
     private lazy var tailnetRecovery = TailnetRecoveryController(
@@ -290,26 +290,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
             guard !Task.isCancelled else { return isTailnetOnline }
-            await server.setRemoteURL(access.url)
-            host.access = access
-            host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
+            await host.applyTailnetResult(.success(access), server: server)
         } catch is CancellationError {
             return isTailnetOnline
         } catch {
             guard !Task.isCancelled else { return isTailnetOnline }
-            if TSAccess.preservesRemoteOriginOnError(error) {
-                await server.markRemoteUnavailable()
-            } else {
-                await server.setRemoteURL(nil)
-            }
-            host.access = nil
-            host.networkError = error.localizedDescription
-            if logErrors {
-                NSLog("TailRemote Tailscale: %@", error.localizedDescription)
-            }
+            await host.applyTailnetResult(.failure(error), server: server)
+            if !host.retainsRemoteOrigin { clearPeers(error) }
+            if logErrors { NSLog("TailRemote Tailscale: %@", error.localizedDescription) }
         }
         mainWindow?.model.refreshLocal()
         return isTailnetOnline
+    }
+
+    private func clearPeers(_ error: Error) {
+        menuDiscoveryGen &+= 1
+        peers = []
+        discoveryMessage = error.localizedDescription
+        hubModel?.performBatch { [self] in hubModel?.peers = []; hubModel?.discoveryError = discoveryMessage }
+        if let openMenu { updatePeerItemsInPlace(in: openMenu) }
     }
 
     private static let peerItemTag = 100
@@ -422,11 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .success(let found):
                     self.peers = found
                     self.discoveryMessage = AppLanguage.t("menu.noPeers")
+                    self.updatePeerItemsInPlace(in: menu)
                 case .failure(let error):
-                    self.peers = []
-                    self.discoveryMessage = error.localizedDescription
+                    self.clearPeers(error)
                 }
-                self.updatePeerItemsInPlace(in: menu)
             }
         }
     }

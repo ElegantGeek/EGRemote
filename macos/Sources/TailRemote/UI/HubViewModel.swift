@@ -226,7 +226,13 @@ final class HubViewModel {
         ).flatMap { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
     }
 
-    var wantsTailscalePolling: Bool { !host.directConfig.enabled || shareTab == .tailscale }
+    var wantsTailscalePolling: Bool {
+        Self.shouldPoll(host: host, tab: shareTab, hasPeers: !peers.isEmpty)
+    }
+
+    static func shouldPoll(host: HostController, tab: ShareTab, hasPeers: Bool) -> Bool {
+        !host.directConfig.enabled || tab == .tailscale || host.access != nil || host.retainsRemoteOrigin || hasPeers
+    }
 
     init(
         host: HostController,

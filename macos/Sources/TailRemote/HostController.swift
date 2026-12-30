@@ -29,6 +29,27 @@ final class HostController {
     }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
     var access: TSAccess?
+    private(set) var retainsRemoteOrigin = false
+
+    func applyTailnetResult(_ result: Result<TSAccess, Error>, server: HostHTTPServer) async {
+        switch result {
+        case .success(let access):
+            await server.setRemoteURL(access.url)
+            retainsRemoteOrigin = true
+            self.access = access
+            networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
+        case .failure(let error):
+            if TSAccess.preservesRemoteOriginOnError(error) {
+                await server.markRemoteUnavailable()
+            } else {
+                await server.setRemoteURL(nil)
+                retainsRemoteOrigin = false
+            }
+            access = nil
+            networkError = error.localizedDescription
+        }
+    }
+
     var peersDiscoverer: (@Sendable ([TSAccess.Node], Bool) async throws -> [[String: Any]])?
     var networkError: String?
     var displayError: String?
