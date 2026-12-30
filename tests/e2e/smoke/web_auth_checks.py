@@ -1,14 +1,91 @@
 """Direct Network approval and code checks in headless Chrome."""
 
 import base64
+import hashlib
 import json
 import os
+import socket
+import ssl
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from . import CheckResult
 from .cdp import CDPClient
 from .web_harness import Diagnostics, LOOPBACK_OFFER_JS, SmokeHTTPHandler
+
+
+def certificate_spki(cert: bytes) -> bytes:
+    def tlv(offset: int) -> tuple[int, int]:
+        length = cert[offset + 1]
+        start = offset + 2
+        if length & 0x80:
+            count = length & 0x7f
+            length = int.from_bytes(cert[start:start + count], "big")
+            start += count
+        return start, start + length
+
+    tbs, _ = tlv(0)
+    field, end = tlv(tbs)
+    if cert[field] == 0xa0:  # explicit version
+        _, field = tlv(field)
+    for _ in range(5):  # serialNumber, signature, issuer, validity, subject
+        _, field = tlv(field)
+    _, stop = tlv(field)
+    if cert[field] != 0x30 or stop > end:
+        raise ValueError("Invalid SubjectPublicKeyInfo")
+    return cert[field:stop]
+
+
+def tls_host_key(origin: str) -> str:
+    url = urlsplit(origin)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_2
+    with socket.create_connection((url.hostname, url.port or 80), timeout=8) as conn:
+        with context.wrap_socket(conn, server_hostname=url.hostname) as tls:
+            cert = tls.getpeercert(binary_form=True)
+    spki = certificate_spki(cert)
+    return base64.urlsafe_b64encode(hashlib.sha256(spki).digest()).decode().rstrip("=")
+
+
+def unlock_direct(cdp: CDPClient, session: str, origin: str, code: str, timeout: float) -> CheckResult:
+    code = code.strip().upper()
+    key = tls_host_key(origin)
+    deadline = time.monotonic() + timeout
+    while not (info := cdp.evaluate("window.__smoke.authInfo", session)):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Missing HTTP GET /api/auth-info")
+        time.sleep(.05)
+    if not isinstance(info.get("deviceId"), str) or not info["deviceId"].strip():
+        raise RuntimeError("Missing Direct deviceId")
+    if info.get("hostKey") != key or "credential" in info:
+        raise RuntimeError("TLS SPKI mismatch or credential in HTTP auth-info")
+    gate = cdp.evaluate("""(() => {
+      const card = document.querySelector('.connectionCard');
+      const cells = card.querySelectorAll('#authForm input');
+      return location.origin === %s && cells.length === 6 && [...cells].every(c => c.checkVisibility())
+        && document.activeElement === cells[0] && !card.querySelector('#connectionSub').checkVisibility()
+        && ![...card.querySelectorAll('button, [role=button]')].some(b => b.checkVisibility());
+    })()""" % json.dumps(origin), session)
+    if not gate or len(code) != 6:
+        raise RuntimeError("Expected six visible code cells without buttons or subtitle")
+    for char in code:
+        cdp.call("Input.insertText", {"text": char}, session_id=session)
+    while not (auth := cdp.evaluate("window.__smoke.auth", session)):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Missing successful HTTP POST /api/auth")
+        time.sleep(.05)
+    if auth["request"] != {"method": "code", "code": code} or "credential" in auth["response"]:
+        raise RuntimeError("Unexpected code request or credential in HTTP auth response")
+    cookies = cdp.call("Network.getCookies", {"urls": [origin]}, session_id=session)["cookies"]
+    if not any(c["name"] == "tr_sess" and c["value"] and c["httpOnly"] and not c.get("secure") for c in cookies):
+        raise RuntimeError("Expected HttpOnly tr_sess cookie without Secure")
+    if not cdp.evaluate("fetch('/api/status').then(r => r.ok)", session):
+        raise RuntimeError("Direct session failed to authenticate")
+    return CheckResult("1a. Direct", True, f"{origin}, TLS 1.2 SPKI matches hostKey, HTTP code gate, tr_sess, no credential")
 
 
 class AuthSmokeHTTPHandler(SmokeHTTPHandler):
