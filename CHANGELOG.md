@@ -3,6 +3,18 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.4
+
+> TOTP pairing flow rework and LAN address selection fix. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **TOTP pairing flow reworked**: after generating the pairing QR code the panel now shows a Copy Link button (copies the `otpauth://` URI) next to the TOTP QR code, a 6-digit code input and Verify button below it, a full-width wrapped hint, and a secondary Reset TOTP entry. Manual secret text is no longer displayed. Verification is done through the new local-only `POST /api/totp/verify` endpoint (6 digits, replay protection shared with browser login); on success TOTP becomes bound, pairing closes, and only the Bound status + Reset TOTP remain. `POST /api/totp/show` is idempotent while pairing is pending so restarting or crashing the panel restores QR, copy link, input and Verify automatically; it returns 409 only once TOTP is bound. Browser login via `/api/auth` now also marks TOTP bound and closes the pairing channel. The panel keeps the verify request JSON body alive across the HTTP call (`RequestOptions::body` is a `string_view`), so submitting the 6-digit code from the UI reliably reaches the host.
+- **Code input control**: self-drawn 6-digit field with focus/caret, digits only, Backspace, Ctrl+V/paste filtering, Enter submit, placeholder, and UIA AutomationIds `TotpCodeEdit`, `TotpCopyBtn`, `TotpVerifyBtn`; `totpBusy` disables pairing controls while a request is in flight.
+- **Dynamic TOTP layout**: card height and every TOTP row are computed from one shared metrics function, so pending state fits on 1584x720 logical screens without scrolling and wraps cleanly on narrow widths; error `Invalid code. Try again.` is shown inline in orange.
+- **LAN address selection**: internal Hyper-V/WSL/Docker/Loopback virtual switches (`vEthernet (...)`), `/32` host-only addresses and non-EasyTier Wintun/VPN tunnel adapters (e.g. `vgate0` / `Rust Wintun Tunnel`) are excluded from shareable addresses; EasyTier adapters are labelled `EasyTier · <ip>` and physical LAN stays first, so `/api/status`, the panel dropdown, copy link and QR code all use the same filtered list. The panel remembers the selection by address string (no index drift after refresh), and selecting a non-LAN address shows a wrapped orange warning with the first LAN address; the layout shifts accordingly.
+- **i18n**: added 9-language strings for Verify, 6-digit placeholder, pairing hint, invalid code, incomplete code, and address warning; removed obsolete manual-secret / old hint keys; `test_i18n` updated for 112 keys (100 localized).
+- **Tests**: extended `test_direct_network` with shareable-address assertions (`vgate0` / `Rust Wintun Tunnel` and `/32` addresses excluded, `vEthernet (Default Switch)` excluded, EasyTier kept, LAN/EasyTier labels and rank); ownership guard includes `totpVerifyDone`.
+- Version bumped to 1.0.4.
+
 ## EGRemote v1.0.3
 
 > UI regression fix. Attribution to TailRemote by Lewis Orton and AGPL-3.0 remain unchanged.

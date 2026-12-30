@@ -53,10 +53,22 @@ void refresh() {
     }).detach();
 }
 
+int resolveDirectAddrIndex() {
+    if (model.directAddresses.empty())
+        return 0;
+    if (!selectedAddr.empty()) {
+        for (size_t i = 0; i < model.directAddresses.size(); ++i) {
+            if (model.directAddresses[i].address == selectedAddr)
+                return int(i);
+        }
+    }
+    return 0;
+}
+
 std::wstring currentDirectUrl() {
     if (model.directAddresses.empty())
         return {};
-    int idx = std::clamp(directAddrIndex, 0, int(model.directAddresses.size()) - 1);
+    int idx = std::clamp(resolveDirectAddrIndex(), 0, int(model.directAddresses.size()) - 1);
     return model.directAddresses[idx].url;
 }
 
@@ -77,6 +89,8 @@ void copyTextToClipboard(const std::wstring &text, UINT timerId, UINT durationMs
                         directCopied = true;
                     if (timerId == 13)
                         dirAiCopied = true;
+                    if (timerId == 14)
+                        totpCopied = true;
                     if (timerId) {
                         SetTimer(window, timerId, durationMs, nullptr);
                         render();
@@ -191,6 +205,27 @@ void requestTotpShow() {
     std::thread([owner] {
         auto res = std::make_unique<TotpShowResult>(panel::postTotpShow());
         postHeap(owner, totpShowDone, 0, std::move(res));
+    }).detach();
+}
+
+void requestTotpVerify() {
+    if (dialogs.totpBusy || !model.reachable || !model.totpQrShown || model.totpBound)
+        return;
+    if (totpCode.size() != 6) {
+        totpHint = T(tv::i18n::Key::TotpCodeIncomplete);
+        render();
+        return;
+    }
+    const std::string codeUtf8 = tv::i18n::toUtf8(totpCode);
+    dialogs.totpBusy = true;
+    render();
+    HWND owner = window;
+    std::thread([owner, codeUtf8] {
+        std::string err;
+        bool ok = panel::postTotpVerify(codeUtf8, &err);
+        std::unique_ptr<std::pair<bool, std::wstring>> payload(
+            new std::pair<bool, std::wstring>{ok, tv::i18n::toWide(err)});
+        postHeap(owner, totpVerifyDone, ok ? 1 : 0, std::move(payload));
     }).detach();
 }
 
@@ -309,16 +344,19 @@ void activate(int id) {
         return;
     }
     case DirAddrCombo: {
+        const int cur = resolveDirectAddrIndex();
         std::vector<PopupMenuItem> items;
         for (size_t i = 0; i < model.directAddresses.size(); ++i) {
-            items.push_back({UINT(3000 + i), model.directAddresses[i].label, int(i) == directAddrIndex, false});
+            items.push_back({UINT(3000 + i), model.directAddresses[i].label, int(i) == cur, false});
         }
         RECT r = controlScreenRect(DirAddrCombo);
         UINT choice = showPopupMenu(window, r.left, r.bottom + px(4), items);
         if (!window || !IsWindow(window))
             return;
         if (choice >= 3000 && choice < 3000 + model.directAddresses.size()) {
-            directAddrIndex = int(choice - 3000);
+            const int idx = int(choice - 3000);
+            selectedAddr = model.directAddresses[idx].address;
+            directAddrIndex = idx;
             render();
         }
         return;
@@ -335,8 +373,20 @@ void activate(int id) {
         confirmAndResetTotp();
         return;
     }
-    case TotpSecretText: {
-        copyTextToClipboard(totpSecret, 0);
+    case TotpCopyBtn: {
+        if (!totpOtpauth.empty())
+            copyTextToClipboard(tv::i18n::toWide(totpOtpauth), 14);
+        return;
+    }
+    case TotpCodeEdit: {
+        focused = TotpCodeEdit;
+        keyboardFocus = true;
+        SetFocus(window);
+        InvalidateRect(window, &controls[TotpCodeEdit].rect, FALSE);
+        return;
+    }
+    case TotpVerifyBtn: {
+        requestTotpVerify();
         return;
     }
     case Login: {

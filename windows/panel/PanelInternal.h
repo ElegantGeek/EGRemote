@@ -48,7 +48,7 @@ constexpr wchar_t vddClass[] = L"EGRemote.VddDialog";
 constexpr UINT fetched = WM_APP + 1, serviceDone = WM_APP + 3, directDone = WM_APP + 4,
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                uiaActivateMsg = WM_APP + 22,
-               totpShowDone = WM_APP + 24, totpResetDone = WM_APP + 25;
+               totpShowDone = WM_APP + 24, totpResetDone = WM_APP + 25, totpVerifyDone = WM_APP + 26;
 
 enum ID {
     Login = 13,
@@ -65,11 +65,13 @@ enum ID {
     DirCopyAiBtn = 33,
     TotpShowBtn = 35,
     TotpBoundStatus = 36,
-    TotpSecretLabel = 37,
-    TotpSecretText = 38,
     TotpQr = 39,
     TotpHint = 40,
-    TotpQrHint = 41,
+    TotpCopyBtn = 42,
+    TotpCodeEdit = 43,
+    TotpVerifyBtn = 44,
+    TotpVerifyHint = 45,
+    DirectAddrWarn = 46,
     StatusLabel, SectionLabel, DirectTitle, DirectSubtitle, NoInterface, TotpTitle,
     LastControl
 };

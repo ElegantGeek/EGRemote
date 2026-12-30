@@ -44,6 +44,7 @@ enum class Key {
     DirectApplyBtn,
     DirectRotateTooltip,
     DirectInvalidPort,
+    DirectAddrWarnFmt,
 
     // My Devices section
     SectionMyDevices,
@@ -124,13 +125,15 @@ enum class Key {
     TotpTitle,
     TotpShowButton,
     TotpShowButtonHint,
+    TotpVerifyButton,
+    TotpCodePlaceholder,
+    TotpVerifyHint,
+    TotpVerifyFailed,
+    TotpCodeIncomplete,
     TotpResetButton,
     TotpResetConfirmTitle,
     TotpResetConfirmBody,
     TotpBoundStatus,
-    TotpSecretLabel,
-    TotpQrHint,
-    TotpShowAlreadyShown,
     TotpShowFailed,
     TotpResetFailed,
 

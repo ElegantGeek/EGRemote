@@ -24,10 +24,12 @@ extern std::string appliedLanguage;
 extern std::optional<QrCode> directQr;
 extern std::wstring directQrText;
 extern std::optional<QrCode> totpQr;
-extern std::wstring totpSecret;
 extern std::string totpOtpauth;
 extern std::wstring totpHint;
+extern std::wstring totpCode;
+extern bool totpCopied;
 extern int directAddrIndex;
+extern std::wstring selectedAddr;
 extern bool directToggleInFlight;
 extern std::optional<bool> desiredDirectEnabled;
 extern float currentCardH, targetCardH;
@@ -88,8 +90,10 @@ void copyAiPrompt(const std::wstring &context, const std::wstring &rawError, con
                   UINT timerId);
 void pumpDirectToggleQueue();
 void toggleDirectOptimistic(bool next);
+int resolveDirectAddrIndex();
 void requestTotpShow();
 void requestTotpReset();
+void requestTotpVerify();
 
 // PanelDraw.cpp
 void paint();

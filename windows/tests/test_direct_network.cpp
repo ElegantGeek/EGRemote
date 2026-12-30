@@ -2,6 +2,7 @@
 #include "SettingsStore.h"
 #include "WinFs.h"
 #include <winsock2.h>
+#include <iphlpapi.h>
 #include <aclapi.h>
 #include <sddl.h>
 #include <atomic>
@@ -30,6 +31,36 @@ int main() {
     CHECK(!isExcludedDirectIPv4("198.180.1.1"));
     CHECK(!isExcludedDirectIPv4("192.168.1.10"));
     CHECK(!isExcludedDirectIPv4("100.64.0.1"));
+
+    // 1b. Adapter classification: internal virtual switches excluded, EasyTier/VPN labelled explicitly
+    CHECK(isExcludedVirtualAdapter("vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter"));
+    CHECK(isExcludedVirtualAdapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"));
+    CHECK(isExcludedVirtualAdapter("DockerNAT", "Hyper-V Virtual Ethernet Adapter"));
+    CHECK(isExcludedVirtualAdapter("Loopback Adapter", "Microsoft Loopback Adapter"));
+    CHECK(!isExcludedVirtualAdapter("Ethernet", "Realtek PCIe GbE Family Controller"));
+    CHECK(!isExcludedVirtualAdapter("EasyTier", "EasyTier Tunnel"));
+    CHECK(classifyDirectInterface("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL) == "EasyTier");
+    CHECK(classifyDirectInterface("10.144.144.6", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL) == "VPN");
+    CHECK(classifyDirectInterface("192.168.1.152", "Ethernet", "Realtek PCIe GbE Family Controller",
+                                   IF_TYPE_ETHERNET_CSMACD) == "LAN");
+    CHECK(isShareableDirectAddress("192.168.1.152", "Ethernet", "Realtek PCIe GbE Family Controller",
+                                   IF_TYPE_ETHERNET_CSMACD, 24));
+    CHECK(isShareableDirectAddress("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL, 24));
+    CHECK(!isShareableDirectAddress("172.30.207.0", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL, 24));
+    CHECK(!isShareableDirectAddress("172.30.225.91", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL, 32));
+    CHECK(!isShareableDirectAddress("192.168.1.99", "Ethernet", "Realtek PCIe GbE Family Controller",
+                                    IF_TYPE_ETHERNET_CSMACD, 32));
+    CHECK(!isShareableDirectAddress("172.25.16.1", "vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter",
+                                    IF_TYPE_ETHERNET_CSMACD, 20));
+    {
+        DirectInterface lanIf{"Ethernet", "192.168.1.152", "LAN \xC2\xB7 192.168.1.152"};
+        DirectInterface ezIf{"EasyTier", "10.144.144.6", "EasyTier \xC2\xB7 10.144.144.6"};
+        DirectInterface vpnIf{"vgate0", "172.30.207.0", "VPN \xC2\xB7 172.30.207.0"};
+        CHECK(directInterfaceRank(lanIf, IF_TYPE_ETHERNET_CSMACD, true, true) == 0);
+        CHECK(directInterfaceRank(lanIf, IF_TYPE_ETHERNET_CSMACD, true, false) == 1);
+        CHECK(directInterfaceRank(ezIf, IF_TYPE_TUNNEL, false, false) == 4);
+        CHECK(directInterfaceRank(vpnIf, IF_TYPE_TUNNEL, false, false) == 4);
+    }
 
     // 2. Link-local IPv4 host resolution (RFC 3927 169.254.0.0/16)
     CHECK(isLinkLocalDirectIPv4("169.254.1.2"));

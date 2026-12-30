@@ -69,20 +69,89 @@ static int wrappedTextHeightDip(const std::wstring &text, int widthDip) {
     return std::max(18, int(std::ceil(h / scaleF)));
 }
 
-float desiredCardHeight() {
-    const float errShift = model.directError.empty() ? 0.0f : 42.0f;
-    if (!model.directEnabled)
-        return 72.0f + errShift;
-    const int hintW = std::max(120, width - 72);
-    if (model.totpQrShown) {
-        if (totpQr.has_value()) {
-            const int qrHintH = wrappedTextHeightDip(controls[TotpQrHint].text, hintW);
-            const int extraErr = totpHint.empty() ? 0 : 4 + wrappedTextHeightDip(controls[TotpHint].text, hintW);
-            return 332.0f + float(qrHintH) + 12.0f + float(extraErr) + errShift;
-        }
-        return 236.0f + float(wrappedTextHeightDip(controls[TotpHint].text, hintW)) + 14.0f + errShift;
+struct PanelMetrics {
+    int errShift = 0;
+    bool warnVisible = false;
+    int warnH = 0;
+    int warnY = 0;
+    int copyY = 0, qrY = 0, directRowBottom = 0, secY = 0;
+    int totpTitleY = 0, totpBoundStatusY = 0;
+    int showBtnY = 0;
+    int hintY = 0, hintH = 0; // TotpHint in idle/bound/pending-error
+    int pendingRowY = 0, pendingQrY = 0, pendingCopyY = 0;
+    int inputY = 0, inputW = 170, verifyX = 214, verifyW = 80;
+    int verifyHintY = 0, verifyHintH = 0;
+    int resetBtnY = 0, resetBtnW = 150;
+    int cardBottom = 0;
+    bool idle = false, pending = false, bound = false;
+};
+
+static PanelMetrics computeMetrics() {
+    PanelMetrics m;
+    m.errShift = model.directError.empty() ? 0 : 42;
+    if (!model.directEnabled) {
+        m.cardBottom = 72 + m.errShift;
+        return m;
     }
-    return std::max(250.0f, 236.0f + float(wrappedTextHeightDip(controls[TotpHint].text, hintW)) + 12.0f + errShift);
+    const int cardTop = 82;
+    const int hintW = std::max(120, width - 72);
+    m.warnVisible = controls[DirectAddrWarn].visible && !controls[DirectAddrWarn].text.empty();
+    m.warnH = m.warnVisible ? wrappedTextHeightDip(controls[DirectAddrWarn].text, hintW) : 0;
+    m.warnY = cardTop + 120 + m.errShift;
+    const int warnShift = m.warnVisible ? m.warnH + 6 : 0;
+    m.copyY = cardTop + 127 + m.errShift + warnShift;
+    m.qrY = cardTop + 78 + m.errShift + warnShift;
+    if (m.warnVisible)
+        m.qrY = std::max(m.qrY, m.warnY + m.warnH + 6);
+    m.directRowBottom = std::max(m.copyY + 30, m.qrY + 88);
+    m.secY = m.directRowBottom + 10;
+    m.totpTitleY = m.secY;
+    m.totpBoundStatusY = m.secY;
+    m.bound = model.totpBound;
+    m.pending = model.totpQrShown && !model.totpBound;
+    m.idle = !m.pending && !m.bound;
+    if (m.idle) {
+        m.showBtnY = m.secY + 28;
+        m.hintY = m.secY + 60;
+        m.hintH = std::max(18, wrappedTextHeightDip(controls[TotpHint].text, hintW));
+        m.cardBottom = m.hintY + m.hintH + 12;
+    } else if (m.pending) {
+        m.pendingRowY = m.secY + 24;
+        m.pendingCopyY = m.pendingRowY;
+        m.pendingQrY = m.pendingRowY;
+        m.inputY = m.pendingRowY + 38;
+        const int leftAvail = std::max(120, width - 36 - 88 - 36 - 12);
+        m.verifyW = 80;
+        m.inputW = std::clamp(leftAvail - 8 - m.verifyW, 90, 170);
+        m.verifyX = 36 + m.inputW + 8;
+        const int rowBottom = std::max(m.pendingRowY + 88, m.inputY + 30);
+        int y = rowBottom + 8;
+        if (!totpHint.empty()) {
+            m.hintY = rowBottom + 6;
+            m.hintH = std::max(18, wrappedTextHeightDip(controls[TotpHint].text, hintW));
+            y = m.hintY + m.hintH + 4;
+        }
+        m.verifyHintY = y;
+        m.verifyHintH = std::max(18, wrappedTextHeightDip(controls[TotpVerifyHint].text, hintW));
+        m.resetBtnY = m.verifyHintY + m.verifyHintH + 8;
+        m.resetBtnW = 150;
+        m.cardBottom = m.resetBtnY + 30 + 12;
+    } else {
+        m.resetBtnY = m.secY + 28;
+        m.resetBtnW = 150;
+        int y = m.resetBtnY + 30;
+        if (!totpHint.empty()) {
+            m.hintY = y + 8;
+            m.hintH = std::max(18, wrappedTextHeightDip(controls[TotpHint].text, hintW));
+            y = m.hintY + m.hintH;
+        }
+        m.cardBottom = y + 12;
+    }
+    return m;
+}
+
+float desiredCardHeight() {
+    return float(computeMetrics().cardBottom);
 }
 
 void fitWindowHeight() {
@@ -186,9 +255,11 @@ void layout() {
     // Scrollable middle content (Direct Network card)
     putScrollable(SectionLabel, 22, 54, width - 44, 20);
 
-    int cardTop = 82;
-    const int errShift = model.directError.empty() ? 0 : 42;
+    const int cardTop = 82;
+    const PanelMetrics m = computeMetrics();
+    const int errShift = m.errShift;
     float scaleF = float(dpi * textScale) / 9600.0f;
+    const int hintW = std::max(120, width - 72);
 
     float dirTitleW = std::min(float(width - 190), measureTextWidth(controls[DirectTitle].text, fmtHost.Get()) /
                                                        scaleF + 6.0f);
@@ -206,25 +277,24 @@ void layout() {
     }
     putScrollable(DirAddrCombo, 36, cardTop + 88 + errShift, std::min(220, width - 170), 28);
     putScrollable(NoInterface, 36, cardTop + 92 + errShift, std::min(260, width - 160), 20);
-    putScrollable(DirCopyBtn, 36, cardTop + 127 + errShift, 116, 30);
-    putScrollable(DirQrBtn, width - 36 - 88, cardTop + 78 + errShift, 88, 88);
+    putScrollable(DirectAddrWarn, 36, m.warnY, hintW, m.warnH > 0 ? m.warnH : 18);
+    putScrollable(DirCopyBtn, 36, m.copyY, 116, 30);
+    putScrollable(DirQrBtn, width - 36 - 88, m.qrY, 88, 88);
 
-    // TOTP section
-    putScrollable(TotpTitle, 36, cardTop + 176 + errShift, width - 150, 21);
-    putScrollable(TotpBoundStatus, width - 150, cardTop + 176 + errShift, 114, 21);
-    putScrollable(TotpShowBtn, 36, cardTop + 204 + errShift, 150, 30);
-    putScrollable(TotpResetBtn, 36, cardTop + 204 + errShift, 150, 30);
-    const int hintW = width - 72;
-    const int qrVisible = totpQr.has_value() ? 1 : 0;
-    const int qrHintH = wrappedTextHeightDip(controls[TotpQrHint].text, hintW);
-    const int totpHintH = wrappedTextHeightDip(controls[TotpHint].text, hintW);
-    const int qrHintY = cardTop + 332 + errShift;
-    const int totpHintY = qrVisible ? qrHintY + qrHintH + 4 : cardTop + 236 + errShift;
-    putScrollable(TotpHint, 36, totpHintY, hintW, totpHintH);
-    putScrollable(TotpQr, 36, cardTop + 236 + errShift, 88, 88);
-    putScrollable(TotpSecretLabel, 136, cardTop + 236 + errShift, width - 172, 18);
-    putScrollable(TotpSecretText, 136, cardTop + 256 + errShift, width - 172, 20);
-    putScrollable(TotpQrHint, 36, qrHintY, hintW, qrHintH);
+    // TOTP section: layout driven by the same metrics as desiredCardHeight()
+    putScrollable(TotpTitle, 36, m.totpTitleY, width - 150, 21);
+    putScrollable(TotpBoundStatus, width - 150, m.totpBoundStatusY, 114, 21);
+    putScrollable(TotpShowBtn, 36, m.showBtnY, 150, 30);
+    putScrollable(TotpCopyBtn, 36, m.pendingCopyY, 116, 30);
+    putScrollable(TotpQr, width - 36 - 88, m.pendingQrY, 88, 88);
+    putScrollable(TotpCodeEdit, 36, m.inputY, m.inputW, 30);
+    putScrollable(TotpVerifyBtn, m.verifyX, m.inputY, m.verifyW, 30);
+    putScrollable(TotpVerifyHint, 36, m.verifyHintY, hintW, m.verifyHintH);
+    putScrollable(TotpResetBtn, 36, m.resetBtnY, m.resetBtnW, 30);
+    if (m.hintY > 0)
+        putScrollable(TotpHint, 36, m.hintY, hintW, m.hintH);
+    else
+        putScrollable(TotpHint, 36, m.secY + 60, hintW, 18);
 
     // Fixed footer: measure checkbox widths dynamically for right alignment.
     int loginW = std::clamp(int(std::ceil(measureTextWidth(controls[Login].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
@@ -272,6 +342,8 @@ struct RenderCache {
     bool remoteUnlock = false;
     bool fastPoll = false;
     bool dirAiCopied = false;
+    bool directAddrWarn = false;
+    std::wstring directAddrWarnText;
 };
 RenderCache renderCache{};
 } // namespace
@@ -311,8 +383,6 @@ void render(bool forceLayout) {
         set(TotpShowBtn, T(tv::i18n::Key::TotpShowButton));
         set(TotpResetBtn, T(tv::i18n::Key::TotpResetButton));
         set(TotpBoundStatus, T(tv::i18n::Key::TotpBoundStatus));
-        set(TotpSecretLabel, T(tv::i18n::Key::TotpSecretLabel));
-        set(TotpQrHint, T(tv::i18n::Key::TotpQrHint));
         updateTooltipText(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockTooltip));
         updateTooltipText(DirPortPill, T(tv::i18n::Key::DirectPortTooltip));
         updateTooltipText(TotpResetBtn, T(tv::i18n::Key::TotpResetButton));
@@ -321,6 +391,17 @@ void render(bool forceLayout) {
 
     const bool showExpanded = model.directEnabled;
     const bool hasDirectErr = !model.directError.empty();
+
+    // Drop cached pairing state whenever the host says pairing is no longer pending.
+    if (model.totpBound || !model.totpQrShown) {
+        if (totpQr.has_value() || !totpOtpauth.empty() || !totpCode.empty() || totpCopied) {
+            totpQr.reset();
+            totpOtpauth.clear();
+            totpCode.clear();
+            totpCopied = false;
+            needLayout = true;
+        }
+    }
     set(DirectTitle, T(tv::i18n::Key::DirectCardTitle));
     set(DirPortPill, L":" + std::to_wstring(model.directPort));
     std::wstring sub = hasDirectErr        ? T(tv::i18n::Key::AiDirectFailed)
@@ -339,12 +420,34 @@ void render(bool forceLayout) {
         needLayout = true;
     }
 
+    bool addrWarnVisible = false;
+    std::wstring addrWarnText;
     if (!model.directAddresses.empty()) {
-        directAddrIndex = std::clamp(directAddrIndex, 0, int(model.directAddresses.size()) - 1);
-        set(DirAddrCombo, model.directAddresses[directAddrIndex].label);
+        directAddrIndex = std::clamp(resolveDirectAddrIndex(), 0, int(model.directAddresses.size()) - 1);
+        const auto &selAddr = model.directAddresses[directAddrIndex];
+        set(DirAddrCombo, selAddr.label);
+        addrWarnVisible = showExpanded && !selAddr.label.starts_with(L"LAN");
+        if (addrWarnVisible) {
+            std::wstring firstLanIp;
+            for (const auto &a : model.directAddresses) {
+                if (a.label.starts_with(L"LAN")) {
+                    firstLanIp = a.address;
+                    break;
+                }
+            }
+            addrWarnText = tv::i18n::format(T(tv::i18n::Key::DirectAddrWarnFmt), L"{ip}",
+                                            firstLanIp.empty() ? selAddr.address : firstLanIp);
+        }
     } else {
         set(DirAddrCombo, L"");
     }
+    if (addrWarnVisible != c.directAddrWarn || addrWarnText != c.directAddrWarnText) {
+        c.directAddrWarn = addrWarnVisible;
+        c.directAddrWarnText = addrWarnText;
+        needLayout = true;
+    }
+    set(DirectAddrWarn, addrWarnText);
+    showIfChanged(DirectAddrWarn, addrWarnVisible);
 
     auto share = showExpanded ? currentDirectUrl() : L"";
     if (directQrText != share) {
@@ -371,28 +474,45 @@ void render(bool forceLayout) {
     enableIfChanged(DirCopyBtn, showExpanded && !share.empty());
     enableIfChanged(DirQrBtn, showExpanded && directQr.has_value());
 
-    // TOTP section
+    // TOTP section: idle (no QR yet) / pending verification / bound.
+    const bool totpBound = showExpanded && model.totpBound;
+    const bool totpPending = showExpanded && model.totpQrShown && !model.totpBound;
+    const bool totpIdle = showExpanded && !model.totpQrShown && !model.totpBound;
+    const bool totpBusy = dialogs.totpBusy;
+    set(TotpCopyBtn, T(totpCopied ? tv::i18n::Key::BtnCopied : tv::i18n::Key::BtnCopyLink));
+    set(TotpVerifyBtn, T(tv::i18n::Key::TotpVerifyButton));
+    set(TotpCodeEdit, totpCode.empty() ? T(tv::i18n::Key::TotpCodePlaceholder) : totpCode);
+    set(TotpVerifyHint, T(tv::i18n::Key::TotpVerifyHint));
+
     showIfChanged(TotpTitle, showExpanded);
-    showIfChanged(TotpBoundStatus, showExpanded && model.totpBound);
-    showIfChanged(TotpShowBtn, showExpanded && !model.totpQrShown);
-    showIfChanged(TotpResetBtn, showExpanded && model.totpQrShown);
-    const std::wstring totpHintText =
-        totpHint.empty()
-            ? (showExpanded && !model.totpQrShown
-                   ? T(tv::i18n::Key::TotpShowButtonHint)
-                   : (showExpanded && model.totpQrShown && !totpQr.has_value()
-                          ? T(tv::i18n::Key::TotpShowAlreadyShown)
-                          : L""))
-            : totpHint;
+    showIfChanged(TotpBoundStatus, totpBound);
+    showIfChanged(TotpShowBtn, totpIdle);
+    showIfChanged(TotpCopyBtn, totpPending);
+    showIfChanged(TotpQr, totpPending && totpQr.has_value());
+    showIfChanged(TotpCodeEdit, totpPending);
+    showIfChanged(TotpVerifyBtn, totpPending);
+    showIfChanged(TotpVerifyHint, totpPending);
+    showIfChanged(TotpResetBtn, totpPending || totpBound);
+
+    std::wstring totpHintText;
+    bool showTotpHint = false;
+    if (totpIdle) {
+        totpHintText = totpHint.empty() ? T(tv::i18n::Key::TotpShowButtonHint) : totpHint;
+        showTotpHint = true;
+    } else if ((totpPending || totpBound) && !totpHint.empty()) {
+        totpHintText = totpHint;
+        showTotpHint = true;
+    }
+    if (controls[TotpHint].text != totpHintText || controls[TotpHint].visible != showTotpHint)
+        needLayout = true;
     set(TotpHint, totpHintText);
-    showIfChanged(TotpHint, showExpanded && !totpHintText.empty());
-    showIfChanged(TotpQr, showExpanded && totpQr.has_value());
-    showIfChanged(TotpSecretLabel, showExpanded && totpQr.has_value());
-    showIfChanged(TotpSecretText, showExpanded && totpQr.has_value());
-    set(TotpSecretText, totpSecret);
-    showIfChanged(TotpQrHint, showExpanded && totpQr.has_value());
-    enableIfChanged(TotpShowBtn, showExpanded && !dialogs.totpBusy);
-    enableIfChanged(TotpResetBtn, showExpanded && !dialogs.totpBusy);
+    showIfChanged(TotpHint, showTotpHint);
+
+    enableIfChanged(TotpShowBtn, totpIdle && !totpBusy && model.reachable);
+    enableIfChanged(TotpResetBtn, (totpPending || totpBound) && !totpBusy && model.reachable);
+    enableIfChanged(TotpCopyBtn, totpPending && !totpBusy && !totpOtpauth.empty());
+    enableIfChanged(TotpCodeEdit, totpPending && !totpBusy);
+    enableIfChanged(TotpVerifyBtn, totpPending && !totpBusy && model.reachable);
 
     if (model.totpQrShown != c.totpQrShown) {
         c.totpQrShown = model.totpQrShown;
@@ -448,6 +568,11 @@ void render(bool forceLayout) {
     if (needHeaderRedraw) {
         RECT hdr{0, 0, px(width), px(kHeaderH)};
         RedrawWindow(window, &hdr, nullptr, RDW_INVALIDATE);
+    }
+    // Restore the pending pairing UI automatically after a panel restart or crash.
+    if (showExpanded && model.totpQrShown && !model.totpBound && !totpQr.has_value() && !dialogs.totpBusy &&
+        model.reachable) {
+        requestTotpShow();
     }
 }
 

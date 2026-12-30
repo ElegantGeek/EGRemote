@@ -38,19 +38,24 @@ std::string stripPort(const std::string& authority) {
     return colon != std::string::npos ? authority.substr(0, colon) : authority;
 }
 
-std::string classifyInterface(const std::string& ip, const std::string& friendlyName, ULONG ifType) {
+std::string classifyInterface(const std::string& ip, const std::string& friendlyName,
+                              const std::string& description, ULONG ifType) {
     std::array<int, 4> parts{};
     const auto lowerName = toLower(friendlyName);
+    const auto lowerDesc = toLower(description);
+    const auto has = [&](const char* needle) {
+        return lowerName.find(needle) != std::string::npos || lowerDesc.find(needle) != std::string::npos;
+    };
+    if (has("easytier")) return "EasyTier";
     const bool looksVpn = ifType == IF_TYPE_TUNNEL ||
-                          lowerName.find("wireguard") != std::string::npos ||
-                          lowerName.find("zerotier") != std::string::npos ||
-                          lowerName.find("vpn") != std::string::npos ||
+                          has("wintun") || has("wireguard") || has("tailscale") || has("zerotier") ||
+                          has("netbird") || has("vpn") || has("tunnel") ||
                           lowerName.starts_with("utun") ||
                           lowerName.starts_with("wg") ||
                           lowerName.starts_with("zt");
+    if (looksVpn) return "VPN";
     if (parseIPv4(ip, parts)) {
         if (parts[0] == 100 && parts[1] >= 64 && parts[1] <= 127) return "VPN";
-        if (looksVpn) return "VPN";
         if (parts[0] == 192 && parts[1] == 168) return "LAN";
         if (parts[0] == 10 || (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31)) {
             if (ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211) return "LAN";
@@ -61,6 +66,32 @@ std::string classifyInterface(const std::string& ip, const std::string& friendly
 }
 
 } // namespace
+
+bool isExcludedVirtualAdapter(const std::string& friendlyName, const std::string& description) {
+    const std::string lowerName = toLower(friendlyName);
+    const std::string lowerDesc = toLower(description);
+    if (lowerName.starts_with("vethernet (")) return true;
+    const auto has = [&](const char* needle) {
+        return lowerName.find(needle) != std::string::npos || lowerDesc.find(needle) != std::string::npos;
+    };
+    return has("hyper-v virtual ethernet") || has("default switch") ||
+           has("wsl") || has("docker") || has("loopback");
+}
+
+std::string classifyDirectInterface(const std::string& ip, const std::string& friendlyName,
+                                    const std::string& description, uint32_t ifType) {
+    return classifyInterface(ip, friendlyName, description, static_cast<ULONG>(ifType));
+}
+
+bool isShareableDirectAddress(const std::string& ip, const std::string& friendlyName,
+                              const std::string& description, uint32_t ifType, uint8_t prefixLen) {
+    if (prefixLen == 32) return false;
+    if (isExcludedVirtualAdapter(friendlyName, description)) return false;
+    const std::string kind = classifyDirectInterface(ip, friendlyName, description, ifType);
+    // Non-EasyTier VPN/Wintun tunnels (e.g. vgate0 /32 proxy tunnels) are host-local and unreachable from peers.
+    if (kind == "VPN") return false;
+    return true;
+}
 
 bool isLinkLocalDirectIPv4(std::string_view ip) {
     return ip.starts_with("169.254.");
@@ -80,7 +111,7 @@ int directInterfaceRank(const DirectInterface& item, uint32_t ifType, bool isHar
         if (physicalLan) return hasGateway ? 0 : 1;
         return hasGateway ? 2 : 3;
     }
-    if (item.label.starts_with("VPN")) return 4;
+    if (item.label.starts_with("EasyTier") || item.label.starts_with("VPN")) return 4;
     if (item.label.starts_with("Private")) return 5;
     return 6;
 }
@@ -172,6 +203,8 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
         }
 
         std::string friendly = adapter->FriendlyName ? wideToUtf8(adapter->FriendlyName) : "";
+        std::string description = adapter->Description ? wideToUtf8(adapter->Description) : "";
+        if (isExcludedVirtualAdapter(friendly, description)) continue;
         for (auto* ua = adapter->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
             if (!ua->Address.lpSockaddr || ua->Address.lpSockaddr->sa_family != AF_INET) continue;
             auto* sin = reinterpret_cast<const sockaddr_in*>(ua->Address.lpSockaddr);
@@ -183,7 +216,9 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
             if (linkLocal && !collectLinkLocal) continue;
             if (!insertUnique(seen, ip)) continue;
 
-            std::string kind = classifyInterface(ip, friendly, adapter->IfType);
+            if (ua->OnLinkPrefixLength == 32) continue;
+            std::string kind = classifyInterface(ip, friendly, description, adapter->IfType);
+            if (kind == "VPN") continue;
             DirectInterface entry{friendly.empty() ? ip : friendly, ip, kind + " \xC2\xB7 " + ip};
             if (linkLocal) {
                 const bool physical = isHardware &&

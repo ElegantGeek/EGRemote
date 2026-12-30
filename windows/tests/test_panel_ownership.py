@@ -36,7 +36,7 @@ def main() -> int:
         return 1
 
     # Every heap-posting worker site must use postHeap.
-    for message in ("fetched", "directToggleStepDone", "directDone", "totpShowDone", "totpResetDone"):
+    for message in ("fetched", "directToggleStepDone", "directDone", "totpShowDone", "totpResetDone", "totpVerifyDone"):
         if not re.search(r"postHeap\s*\([^;]*\b" + re.escape(message) + r"\b", source, re.S):
             print(f"FAIL: heap message '{message}' does not use postHeap")
             return 1

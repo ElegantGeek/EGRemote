@@ -16,6 +16,11 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
         KillTimer(w, 13);
         render();
     }
+    if (timer == 14) {
+        totpCopied = false;
+        KillTimer(w, 14);
+        render();
+    }
     if (timer == 7) {
         LARGE_INTEGER now{};
         QueryPerformanceCounter(&now);
@@ -101,19 +106,25 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
             render();
             return 0;
         }
-        model.totpQrShown = true;
         if (res->alreadyShown) {
+            // Host reports TOTP is already bound (409): collapse to bound state.
+            model.totpBound = true;
+            model.totpQrShown = false;
             totpQr.reset();
-            totpSecret.clear();
             totpOtpauth.clear();
-            totpHint = T(tv::i18n::Key::TotpShowAlreadyShown);
+            totpCode.clear();
+            totpHint.clear();
+            totpCopied = false;
             render();
+            refresh();
             return 0;
         }
+        model.totpQrShown = true;
+        model.totpBound = false;
         totpOtpauth = res->otpauth;
-        totpSecret = tv::i18n::toWide(res->secret);
         totpQr = QrCode::encodeText(totpOtpauth.c_str());
         totpHint.clear();
+        totpCopied = false;
         render();
         return 0;
     }
@@ -127,13 +138,36 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
             model.totpQrShown = false;
             model.totpBound = false;
             totpQr.reset();
-            totpSecret.clear();
             totpOtpauth.clear();
+            totpCode.clear();
             totpHint.clear();
+            totpCopied = false;
             render();
             refresh();
         } else {
             totpHint = T(tv::i18n::Key::TotpResetFailed);
+            render();
+        }
+        return 0;
+    }
+    case totpVerifyDone: {
+        std::unique_ptr<std::pair<bool, std::wstring>> payload(
+            reinterpret_cast<std::pair<bool, std::wstring> *>(b));
+        dialogs.totpBusy = false;
+        if (!window || !IsWindow(w) || !payload)
+            return 0;
+        if (payload->first) {
+            model.totpBound = true;
+            model.totpQrShown = false;
+            totpQr.reset();
+            totpOtpauth.clear();
+            totpCode.clear();
+            totpHint.clear();
+            totpCopied = false;
+            render();
+            refresh();
+        } else {
+            totpHint = T(tv::i18n::Key::TotpVerifyFailed);
             render();
         }
         return 0;

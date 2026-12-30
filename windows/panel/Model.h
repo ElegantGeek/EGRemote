@@ -13,7 +13,7 @@
 
 namespace panel {
 struct DirectAddress {
-    std::wstring label, url;
+    std::wstring label, address, url;
 };
 struct Snapshot {
     std::wstring name;
@@ -132,6 +132,7 @@ inline Snapshot fetch(std::optional<bool> setting) {
             if (!a.isObject()) return;
             s.directAddresses.push_back({
                 wide(a.str("label")),
+                wide(a.str("address")),
                 wide(a.str("url")),
             });
         });
@@ -197,6 +198,31 @@ inline bool postTotpReset(std::string *errOut = nullptr) {
     }
     if (resp.status != 200) {
         auto doc = tv::JsonDoc::parse(resp.body);
+        if (errOut) {
+            *errOut = doc.isObject() ? doc.root().str("error") : "host request failed";
+            if (errOut->empty()) *errOut = "host request failed";
+        }
+        return false;
+    }
+    return true;
+}
+inline bool postTotpVerify(const std::string &code, std::string *errOut = nullptr) {
+    const std::wstring headers = jsonHeaders();
+    tv::http::RequestOptions opts;
+    opts.method = L"POST";
+    opts.path = L"/api/totp/verify";
+    opts.headers = headers.c_str();
+    // RequestOptions::body is a string_view: keep the JSON body alive for the whole request.
+    const std::string body = "{\"code\":\"" + code + "\"}";
+    opts.body = body;
+    opts.maxBytes = 32768;
+    auto resp = tv::http::requestDirect(L"127.0.0.1", apiPort(), opts, 2000, 2000, 2000, 8000);
+    if (!resp.transportOk) {
+        if (errOut) *errOut = "host unavailable";
+        return false;
+    }
+    auto doc = tv::JsonDoc::parse(resp.body);
+    if (resp.status != 200) {
         if (errOut) {
             *errOut = doc.isObject() ? doc.root().str("error") : "host request failed";
             if (errOut->empty()) *errOut = "host request failed";

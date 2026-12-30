@@ -6,9 +6,9 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{WinMinBtn, WinCloseBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn,
-                         TotpShowBtn, TotpResetBtn, TotpSecretLabel, TotpSecretText, TotpQr, TotpQrHint, TotpHint,
-                         DirQrBtn, FooterVersion, RemoteUnlock, Login};
+    std::vector<int> ids{WinMinBtn, WinCloseBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirectAddrWarn,
+                         DirCopyBtn, TotpShowBtn, TotpCopyBtn, TotpCodeEdit, TotpVerifyBtn, TotpVerifyHint,
+                         TotpResetBtn, TotpQr, TotpHint, DirQrBtn, FooterVersion, RemoteUnlock, Login};
     std::erase_if(ids, [](int id) { return id < 0 || id >= int(controls.size()) || !controls[id].visible; });
     return ids;
 }
@@ -23,12 +23,14 @@ std::wstring automationIdFor(int id) {
     case DirToggle:     return L"DirToggle";
     case DirCopyBtn:    return L"DirCopyBtn";
     case TotpShowBtn:   return L"TotpShowBtn";
+    case TotpCopyBtn:   return L"TotpCopyBtn";
+    case TotpCodeEdit:  return L"TotpCodeEdit";
+    case TotpVerifyBtn: return L"TotpVerifyBtn";
+    case TotpVerifyHint: return L"TotpVerifyHint";
     case TotpResetBtn:  return L"TotpResetBtn";
-    case TotpSecretLabel: return L"TotpSecretLabel";
-    case TotpSecretText: return L"TotpSecretText";
     case TotpQr:        return L"TotpQr";
-    case TotpQrHint:    return L"TotpQrHint";
     case TotpHint:      return L"TotpHint";
+    case DirectAddrWarn: return L"DirectAddrWarn";
     case DirPortPill:   return L"DirPortPill";
     case DirAddrCombo:  return L"DirAddrCombo";
     case DirQrBtn:      return L"DirQrBtn";
@@ -56,6 +58,8 @@ std::wstring nameFor(int id) {
 
 long controlTypeFor(int id) {
     if (isToggleId(id)) return UIA_CheckBoxControlTypeId;
+    if (id == TotpCodeEdit) return UIA_EditControlTypeId;
+    if (id == TotpVerifyHint || id == DirectAddrWarn || id == TotpHint) return UIA_TextControlTypeId;
     return UIA_ButtonControlTypeId;
 }
 

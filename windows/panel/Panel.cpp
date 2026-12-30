@@ -15,9 +15,11 @@ std::wstring totpHint;
 std::optional<QrCode> directQr;
 std::wstring directQrText;
 std::optional<QrCode> totpQr;
-std::wstring totpSecret;
 std::string totpOtpauth;
+std::wstring totpCode;
+bool totpCopied = false;
 int directAddrIndex = 0;
+std::wstring selectedAddr;
 bool directToggleInFlight = false;
 std::optional<bool> desiredDirectEnabled;
 float currentCardH = 72.0f, targetCardH = 72.0f;
@@ -37,8 +39,8 @@ int width = 520, height = 434;
 
 static std::vector<int> focusOrder() {
     std::vector<int> order{WinMinBtn, WinCloseBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
-                           DirCopyBtn, TotpShowBtn, TotpResetBtn, TotpSecretText, DirQrBtn,
-                           FooterVersion, RemoteUnlock, Login};
+                           DirCopyBtn, TotpShowBtn, TotpCopyBtn, TotpCodeEdit, TotpVerifyBtn, TotpResetBtn,
+                           DirQrBtn, FooterVersion, RemoteUnlock, Login};
     return order;
 }
 
@@ -89,12 +91,63 @@ static bool inScrollableMiddle(POINT pt) {
     return pt.y >= px(kHeaderH) && pt.y < px(height - kFooterH);
 }
 
+static bool canEditTotpCode() {
+    return focused == TotpCodeEdit && controls[TotpCodeEdit].visible && controls[TotpCodeEdit].enabled;
+}
+
+static void appendTotpDigits(const std::wstring &text) {
+    if (!canEditTotpCode())
+        return;
+    bool changed = false;
+    for (wchar_t ch : text) {
+        if (ch >= L'0' && ch <= L'9' && totpCode.size() < 6) {
+            totpCode.push_back(ch);
+            changed = true;
+        }
+    }
+    if (!changed)
+        return;
+    if (!totpHint.empty())
+        totpHint.clear();
+    render();
+}
+
+static void eraseTotpDigit() {
+    if (!canEditTotpCode() || totpCode.empty())
+        return;
+    totpCode.pop_back();
+    if (!totpHint.empty())
+        totpHint.clear();
+    render();
+}
+
+static void pasteTotpCode() {
+    if (!canEditTotpCode())
+        return;
+    if (!OpenClipboard(window))
+        return;
+    std::wstring pasted;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        if (auto *p = static_cast<const wchar_t *>(GlobalLock(h))) {
+            pasted = p;
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    appendTotpDigits(pasted);
+}
+
 static LRESULT onLeftButtonDown(HWND w, LPARAM b) {
     POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
     if (maxContentScroll() > 0 && inScrollableMiddle(pt)) {
         RECT thumb = scrollThumbHitRect();
         scrollDragThumb = PtInRect(&thumb, pt) != 0;
         if (scrollDragThumb || hitControl(pt) == 0) {
+            if (focused == TotpCodeEdit) {
+                focused = 0;
+                keyboardFocus = false;
+                InvalidateRect(w, nullptr, FALSE);
+            }
             scrollDragging = true;
             scrollDragStartY = pt.y;
             scrollDragStartScroll = scrollY;
@@ -103,10 +156,15 @@ static LRESULT onLeftButtonDown(HWND w, LPARAM b) {
         }
     }
     int id = hitControl(pt);
+    if (!id && focused == TotpCodeEdit) {
+        focused = 0;
+        keyboardFocus = false;
+        InvalidateRect(w, nullptr, FALSE);
+    }
     if (id && controls[id].enabled) {
         SetFocus(w);
         focused = hovered = pressedControl = id;
-        keyboardFocus = false;
+        keyboardFocus = (id == TotpCodeEdit);
         SetCapture(w);
         InvalidateRect(w, nullptr, FALSE);
     }
@@ -212,7 +270,12 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                         return TRUE;
                     }
                 }
-                if (hitControl(pt) != 0) {
+                const int hitId = hitControl(pt);
+                if (hitId == TotpCodeEdit) {
+                    SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+                    return TRUE;
+                }
+                if (hitId != 0) {
                     SetCursor(LoadCursorW(nullptr, IDC_HAND));
                     return TRUE;
                 }
@@ -240,7 +303,33 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_KILLFOCUS:
         InvalidateRect(w, nullptr, FALSE);
         return 0;
+    case WM_CHAR:
+        if (canEditTotpCode()) {
+            if (a == L'\b') {
+                eraseTotpDigit();
+            } else if (a >= L'0' && a <= L'9') {
+                wchar_t digit[2]{wchar_t(a), 0};
+                appendTotpDigits(digit);
+            }
+            return 0;
+        }
+        break;
+    case WM_PASTE:
+        if (canEditTotpCode())
+            pasteTotpCode();
+        return 0;
     case WM_KEYDOWN:
+        if (canEditTotpCode()) {
+            if (a == VK_RETURN) {
+                if (!(b & (1L << 30)))
+                    requestTotpVerify();
+                return 0;
+            }
+            if (a == 'V' && (GetKeyState(VK_CONTROL) < 0)) {
+                pasteTotpCode();
+                return 0;
+            }
+        }
         if (a == VK_TAB) {
             auto order = focusOrder();
             std::erase_if(order, [](int id) { return !controls[id].visible || !controls[id].enabled; });
@@ -366,7 +455,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return handlePanelTimer(w, a);
     case WM_DESTROY:
         RemovePropW(w, L"EGRemote.ApiPort");
-        for (UINT_PTR tid : {1u, 4u, 5u, 7u, 9u, 13u})
+        for (UINT_PTR tid : {1u, 4u, 5u, 7u, 9u, 13u, 14u})
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))
             DestroyWindow(portWindow);

@@ -25,6 +25,7 @@ constexpr char kZhHansBlob[] =
     "应用\0"
     "重置分享链接和口令\0"
     "端口必须在 1024 到 65535 之间（不能为 7443 或 17581）。\0"
+    "这是组网/虚拟网卡地址，普通局域网设备访问不了；局域网连接请选 LAN · {ip}\0"
     "我的设备\0"
     "正在查找设备…\0"
     "暂无其他设备。请在另一台电脑上打开 EGRemote。\0"
@@ -87,15 +88,17 @@ constexpr char kZhHansBlob[] =
     "动态验证码 (TOTP)\0"
     "显示绑定二维码（仅一次）\0"
     "绑定二维码只能显示一次。\0"
+    "验证\0"
+    "输入 6 位动态码\0"
+    "打开验证器 App 扫码或点「复制链接」添加，再输入其中的 6 位动态码完成验证。\0"
+    "验证码错误，请重试。\0"
+    "请输入 6 位数字验证码。\0"
     "重置 TOTP\0"
     "重置 TOTP？\0"
     "这将更换密钥并让所有直连网络浏览器退出登录。\0"
     "已绑定 TOTP\0"
-    "手动密钥\0"
-    "绑定二维码已显示。如需更换请重置 TOTP。\0"
-    "绑定二维码已经显示过，请重置 TOTP 后重新显示。\0"
     "无法显示绑定二维码。\0"
-    "无法重置 TOTP。\0";
+    "无法重置 TOTP。\0";;
 
 
 constexpr char kZhHantBlob[] =
@@ -125,6 +128,7 @@ constexpr char kZhHantBlob[] =
     "套用\0"
     "重設分享連結與密碼\0"
     "連接埠必須介於 1024 與 65535 之間（不含 7443 與 17581）。\0"
+    "這是組網/虛擬網卡位址，一般區域網路裝置無法存取；區域網路連線請選 LAN · {ip}\0"
     "我的裝置\0"
     "正在尋找裝置…\0"
     "尚無其他裝置。請在另一部電腦上開啟 EGRemote。\0"
@@ -187,15 +191,17 @@ constexpr char kZhHantBlob[] =
     "動態驗證碼 (TOTP)\0"
     "顯示綁定二維碼（僅一次）\0"
     "綁定二維碼只能顯示一次。\0"
+    "驗證\0"
+    "輸入 6 位動態碼\0"
+    "開啟驗證器 App 掃描 QR 碼或點「複製連結」新增，再輸入其中的 6 位動態碼完成驗證。\0"
+    "驗證碼錯誤，請重試。\0"
+    "請輸入 6 位數字驗證碼。\0"
     "重設 TOTP\0"
     "重設 TOTP？\0"
     "這將更換密鑰並登出所有直連網路瀏覽器。\0"
     "已綁定 TOTP\0"
-    "手動密鑰\0"
-    "綁定二維碼已顯示。如需更換請重設 TOTP。\0"
-    "綁定二維碼已經顯示過，請重設 TOTP 後重新顯示。\0"
     "無法顯示綁定二維碼。\0"
-    "無法重設 TOTP。\0";
+    "無法重設 TOTP。\0";;
 
 
 constexpr char kJaBlob[] =
@@ -225,6 +231,7 @@ constexpr char kJaBlob[] =
     "適用\0"
     "共有リンクとパスコードを再生成\0"
     "ポートは 1024〜65535 の範囲で指定してください（7443 と 17581 を除く）。\0"
+    "これはメッシュ/VPN アダプターのアドレスで、通常の LAN 機器からは接続できません。LAN 接続には LAN · {ip} を選んでください\0"
     "マイデバイス\0"
     "デバイスを検索中…\0"
     "他のデバイスがありません。別の PC で EGRemote を開いてください。\0"
@@ -287,15 +294,17 @@ constexpr char kJaBlob[] =
     "認証コード (TOTP)\0"
     "ペアリング QR コードを表示（1 回のみ）\0"
     "ペアリング QR コードは 1 回しか表示できません。\0"
+    "確認\0"
+    "6 桁の認証コード\0"
+    "認証アプリで QR コードをスキャンするか「リンクをコピー」を押して追加し、表示される 6 桁のコードを入力して認証を完了してください。\0"
+    "認証コードが正しくありません。もう一度お試しください。\0"
+    "6 桁の数字コードを入力してください。\0"
     "TOTP をリセット\0"
     "TOTP をリセットしますか？\0"
     "シークレットが再生成され、Direct Network のすべてのブラウザーがサインアウトされます。\0"
     "TOTP はバインド済み\0"
-    "手動キー\0"
-    "ペアリング QR コードを表示しました。新しいコードを作成するには TOTP をリセットしてください。\0"
-    "ペアリング QR コードは既に表示されています。新しいコードを表示するには TOTP をリセットしてください。\0"
     "ペアリング QR コードを表示できませんでした。\0"
-    "TOTP をリセットできませんでした。\0";
+    "TOTP をリセットできませんでした。\0";;
 
 
 constexpr char kKoBlob[] =
@@ -325,6 +334,7 @@ constexpr char kKoBlob[] =
     "적용\0"
     "공유 링크 및 암호 재설정\0"
     "포트는 1024~65535 사이여야 합니다(7443 및 17581 제외).\0"
+    "이 주소는 메시/VPN 어댑터 주소라 일반 LAN 기기에서 접근할 수 없습니다. LAN 연결에는 LAN · {ip}를 선택하세요.\0"
     "내 기기\0"
     "기기 검색 중…\0"
     "다른 기기가 없습니다. 다른 컴퓨터에서 EGRemote를 실행하세요.\0"
@@ -387,15 +397,17 @@ constexpr char kKoBlob[] =
     "인증 코드 (TOTP)\0"
     "페어링 QR 코드 표시 (1회만)\0"
     "페어링 QR 코드는 한 번만 표시할 수 있습니다.\0"
+    "확인\0"
+    "6자리 코드\0"
+    "인증 앱에서 QR 코드를 스캔하거나 “링크 복사”를 눌러 추가한 뒤, 6자리 코드를 입력해 인증을 완료하세요.\0"
+    "인증 코드가 올바르지 않습니다. 다시 시도하세요.\0"
+    "6자리 숫자 코드를 입력하세요.\0"
     "TOTP 초기화\0"
     "TOTP를 초기화할까요?\0"
     "비밀 키가 교체되고 모든 Direct Network 브라우저가 로그아웃됩니다.\0"
     "TOTP 바인딩됨\0"
-    "수동 키\0"
-    "페어링 QR 코드가 표시되었습니다. 새 코드를 만들려면 TOTP를 초기화하세요.\0"
-    "페어링 QR 코드가 이미 표시되었습니다. 새 코드를 표시하려면 TOTP를 초기화하세요.\0"
     "페어링 QR 코드를 표시할 수 없습니다.\0"
-    "TOTP를 초기화할 수 없습니다.\0";
+    "TOTP를 초기화할 수 없습니다.\0";;
 
 
 constexpr char kDeBlob[] =
@@ -425,6 +437,7 @@ constexpr char kDeBlob[] =
     "Übernehmen\0"
     "Link und Zugriffstoken zurücksetzen\0"
     "Port muss zwischen 1024 und 65535 liegen (außer 7443 und 17581).\0"
+    "Dies ist eine Mesh-/VPN-Adapter-Adresse, die normale LAN-Geräte nicht erreichen können. Für LAN-Verbindungen wähle LAN · {ip}\0"
     "Meine Geräte\0"
     "Suche nach Geräten…\0"
     "Noch keine weiteren Geräte. Öffne EGRemote auf einem anderen Computer.\0"
@@ -487,15 +500,17 @@ constexpr char kDeBlob[] =
     "Authenticator (TOTP)\0"
     "Kopplungs-QR-Code anzeigen (einmalig)\0"
     "Der Kopplungs-QR-Code kann nur einmal angezeigt werden.\0"
+    "Bestätigen\0"
+    "6-stelliger Code\0"
+    "Öffne deine Authenticator-App, um den QR-Code zu scannen oder auf „Link kopieren“ zu tippen, und gib dann den 6-stelligen Code ein, um die Bestätigung abzuschließen.\0"
+    "Ungültiger Code. Versuche es erneut.\0"
+    "Gib den 6-stelligen Code ein.\0"
     "TOTP zurücksetzen\0"
     "TOTP zurücksetzen?\0"
     "Dadurch wird das Geheimnis ersetzt und alle Direct-Network-Browser werden abgemeldet.\0"
     "TOTP ist gebunden\0"
-    "Manueller Schlüssel\0"
-    "Kopplungs-QR-Code angezeigt. Setzen Sie TOTP zurück, um einen neuen zu erstellen.\0"
-    "Der Kopplungs-QR-Code wurde bereits angezeigt. Setzen Sie TOTP zurück, um einen neuen anzuzeigen.\0"
     "Der Kopplungs-QR-Code konnte nicht angezeigt werden.\0"
-    "TOTP konnte nicht zurückgesetzt werden.\0";
+    "TOTP konnte nicht zurückgesetzt werden.\0";;
 
 
 constexpr char kFrBlob[] =
@@ -525,6 +540,7 @@ constexpr char kFrBlob[] =
     "Appliquer\0"
     "Réinitialiser le lien et le code\0"
     "Le port doit être compris entre 1024 et 65535 (hors 7443 et 17581).\0"
+    "Il s’agit d’une adresse d’adaptateur mesh/VPN inaccessible aux appareils LAN ordinaires. Pour une connexion LAN, choisissez LAN · {ip}\0"
     "Mes appareils\0"
     "Recherche d’appareils…\0"
     "Aucun autre appareil. Ouvrez EGRemote sur un autre ordinateur.\0"
@@ -587,15 +603,17 @@ constexpr char kFrBlob[] =
     "Authentificateur (TOTP)\0"
     "Afficher le QR code d’association (une fois)\0"
     "Le QR code d’association ne peut être affiché qu’une seule fois.\0"
+    "Vérifier\0"
+    "Code à 6 chiffres\0"
+    "Ouvrez votre application d’authentification pour scanner le QR code ou touchez « Copier le lien », puis saisissez le code à 6 chiffres pour terminer la vérification.\0"
+    "Code invalide. Réessayez.\0"
+    "Saisissez le code à 6 chiffres.\0"
     "Réinitialiser TOTP\0"
     "Réinitialiser TOTP ?\0"
     "Cela remplace le secret et déconnecte tous les navigateurs Direct Network.\0"
     "TOTP est associé\0"
-    "Clé manuelle\0"
-    "QR code d’association affiché. Réinitialisez TOTP pour en créer un nouveau.\0"
-    "Le QR code d’association a déjà été affiché. Réinitialisez TOTP pour en afficher un nouveau.\0"
     "Impossible d’afficher le QR code d’association.\0"
-    "Impossible de réinitialiser TOTP.\0";
+    "Impossible de réinitialiser TOTP.\0";;
 
 
 constexpr char kEsBlob[] =
@@ -625,6 +643,7 @@ constexpr char kEsBlob[] =
     "Aplicar\0"
     "Restablecer enlace y código\0"
     "El puerto debe estar entre 1024 y 65535 (excepto 7443 y 17581).\0"
+    "Esta es una dirección de adaptador mesh/VPN a la que los dispositivos LAN normales no pueden acceder. Para conexiones LAN elige LAN · {ip}\0"
     "Mis dispositivos\0"
     "Buscando dispositivos…\0"
     "Aún no hay otros dispositivos. Abre EGRemote en otro equipo.\0"
@@ -687,15 +706,17 @@ constexpr char kEsBlob[] =
     "Autenticador (TOTP)\0"
     "Mostrar código QR de vinculación (una vez)\0"
     "El código QR de vinculación solo puede mostrarse una vez.\0"
+    "Verificar\0"
+    "Código de 6 dígitos\0"
+    "Abre tu app de autenticación para escanear el código QR o toca «Copiar enlace», luego introduce el código de 6 dígitos para completar la verificación.\0"
+    "Código no válido. Inténtalo de nuevo.\0"
+    "Introduce el código de 6 dígitos.\0"
     "Restablecer TOTP\0"
     "¿Restablecer TOTP?\0"
     "Esto reemplaza el secreto y cierra la sesión de todos los navegadores de Direct Network.\0"
     "TOTP vinculado\0"
-    "Clave manual\0"
-    "Código QR de vinculación mostrado. Restablece TOTP para crear uno nuevo.\0"
-    "El código QR de vinculación ya se mostró. Restablece TOTP para mostrar uno nuevo.\0"
     "No se pudo mostrar el código QR de vinculación.\0"
-    "No se pudo restablecer TOTP.\0";
+    "No se pudo restablecer TOTP.\0";;
 
 
 constexpr char kPtBlob[] =
@@ -725,6 +746,7 @@ constexpr char kPtBlob[] =
     "Aplicar\0"
     "Redefinir link e código\0"
     "A porta deve estar entre 1024 e 65535 (exceto 7443 e 17581).\0"
+    "Este é um endereço de adaptador mesh/VPN inacessível a dispositivos LAN comuns. Para conexões LAN, escolha LAN · {ip}\0"
     "Meus dispositivos\0"
     "Procurando dispositivos…\0"
     "Ainda não há outros dispositivos. Abra o EGRemote em outro computador.\0"
@@ -787,12 +809,14 @@ constexpr char kPtBlob[] =
     "Autenticador (TOTP)\0"
     "Mostrar código QR de pareamento (uma vez)\0"
     "O código QR de pareamento só pode ser mostrado uma vez.\0"
+    "Verificar\0"
+    "Código de 6 dígitos\0"
+    "Abra o app autenticador para escanear o QR code ou toque em “Copiar link” e insira o código de 6 dígitos para concluir a verificação.\0"
+    "Código inválido. Tente novamente.\0"
+    "Digite o código de 6 dígitos.\0"
     "Redefinir TOTP\0"
     "Redefinir TOTP?\0"
     "Isso substitui o segredo e desconecta todos os navegadores do Direct Network.\0"
     "TOTP vinculado\0"
-    "Chave manual\0"
-    "Código QR de pareamento mostrado. Redefina o TOTP para criar um novo.\0"
-    "O código QR de pareamento já foi mostrado. Redefina o TOTP para mostrar um novo.\0"
     "Não foi possível mostrar o código QR de pareamento.\0"
-    "Não foi possível redefinir o TOTP.\0";
+    "Não foi possível redefinir o TOTP.\0";;

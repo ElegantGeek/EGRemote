@@ -30,6 +30,13 @@ void replyError(Res& res, std::string_view msg, int status) {
 JsonDoc parseBody(const std::string& text) {
     return JsonDoc::parse(text);
 }
+bool isSixDigitsCode(const std::string& code) {
+    if (code.size() != 6) return false;
+    for (char c : code) {
+        if (c < '0' || c > '9') return false;
+    }
+    return true;
+}
 } // namespace host_detail
 using namespace host_detail;
 
@@ -306,18 +313,21 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         {
             std::lock_guard lock(mutex);
             if (!state.directCfg.enabled) return replyError(res, "Direct Network is disabled.", 403);
-            if (state.directCfg.totpQrShown) {
-                return replyError(res, "The setup QR code has already been shown. Reset TOTP to show a new one.", 409);
+            if (state.directCfg.totpBound) {
+                return replyError(res, "TOTP is already bound. Reset TOTP to pair a new device.", 409);
             }
             if (state.directCfg.totpSecret.empty()) {
                 state.directCfg.totpSecret = totp::generateSecret();
                 if (state.directCfg.totpSecret.empty()) return replyError(res, "Could not generate TOTP secret", 500);
+                saveNeeded = true;
+            }
+            if (!state.directCfg.totpQrShown) {
+                state.directCfg.totpQrShown = true;
+                saveNeeded = true;
             }
             secret = state.directCfg.totpSecret;
             otpauth = totp::otpauthUri(secret, deviceName());
-            state.directCfg.totpQrShown = true;
             cfgCopy = state.directCfg;
-            saveNeeded = true;
         }
         if (saveNeeded && !test) {
             std::string saveErr;
@@ -327,6 +337,44 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
         auto out = MutJsonDoc::object();
         out.root().set("otpauth", otpauth).set("secret", secret);
+        reply(res, out);
+    });
+    server.Post("/api/totp/verify", [&](const Req& r, Res& res) {
+        if (!localOnly(r, res)) return;
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc) return replyError(res, "Invalid JSON body", 400);
+        auto body = bodyDoc.root();
+        if (!body.isObject()) return replyError(res, "Expected a JSON object", 400);
+        const std::string code = body["code"].isString() ? body.str("code") : std::string();
+        DirectConfig cfgCopy;
+        {
+            std::lock_guard lock(mutex);
+            if (!state.directCfg.enabled) return replyError(res, "Direct Network is disabled.", 403);
+            if (state.directCfg.totpSecret.empty()) return replyError(res, "TOTP is not set up.", 400);
+            if (!state.directCfg.totpQrShown || state.directCfg.totpBound) {
+                return replyError(res, "No pending TOTP pairing. Reset TOTP to start again.", 409);
+            }
+            if (!isSixDigitsCode(code)) return replyError(res, "Invalid code", 400);
+            uint64_t matchedStep = 0;
+            if (!totp::verify(state.directCfg.totpSecret, code, totp::unixNow(), totp::kDefaultWindow,
+                              &matchedStep) ||
+                matchedStep <= state.lastUsedTotpStep) {
+                return replyError(res, "Invalid code", 401);
+            }
+            state.lastUsedTotpStep = matchedStep;
+            state.directCfg.totpBound = true;
+            state.directCfg.totpQrShown = false;
+            state.authFailures.clear();
+            cfgCopy = state.directCfg;
+        }
+        if (!test) {
+            std::string saveErr;
+            if (!saveDirectConfig(cfgCopy, &saveErr)) {
+                return replyError(res, saveErr.empty() ? "Could not save settings" : saveErr, 500);
+            }
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
         reply(res, out);
     });
     server.Post("/api/totp/reset", [&](const Req& r, Res& res) {

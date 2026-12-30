@@ -115,7 +115,7 @@ void drawQrCode(const QrCode &qr, float bw, float bh) {
 }
 
 void drawPrimaryButton(int id, float bw, float bh, bool hot, bool pressed, bool enabled) {
-    bool copied = (id == DirCopyBtn && directCopied) || (id == DirCopyAiBtn && dirAiCopied);
+    bool copied = (id == DirCopyBtn && directCopied) || (id == TotpCopyBtn && totpCopied);
     COLORREF fg = copied ? goodText : accentText;
     if (enabled) {
         ensureShadows();
@@ -135,7 +135,7 @@ void drawPrimaryButton(int id, float bw, float bh, bool hot, bool pressed, bool 
     }
     const auto &control = controls[id];
     const std::wstring &name = control.text;
-    if (id == DirCopyBtn) {
+    if (id == DirCopyBtn || id == TotpCopyBtn) {
         float tw = measureTextWidth(name, fmtSemiBold.Get());
         float iconW = pxf(14.0f), gap = pxf(6.0f);
         float totalW = iconW + gap + tw;
@@ -190,30 +190,27 @@ void drawControl(int id) {
     case NoInterface:
     case TotpTitle:
     case TotpBoundStatus:
-    case TotpSecretLabel:
-    case TotpSecretText:
     case TotpHint:
-    case TotpQrHint: {
+    case TotpVerifyHint:
+    case DirectAddrWarn: {
         IDWriteTextFormat *fmt = (id == DirectTitle || id == TotpTitle) ? fmtHost.Get()
                                : id == SectionLabel                      ? fmtMedium.Get()
-                               : id == TotpSecretText                    ? fmtMono.Get()
                                : id == TotpBoundStatus                    ? fmtSmall.Get()
                                : id == DirectSubtitle || id == NoInterface || id == TotpHint ||
-                                     id == TotpSecretLabel || id == TotpQrHint
+                                     id == TotpVerifyHint || id == DirectAddrWarn
                                                                             ? fmtSmall.Get()
                                                                             : fmtRegular.Get();
         bool isErrHint = (id == DirectSubtitle && !model.directError.empty()) ||
-                         (id == TotpHint && !totpHint.empty() && totpHint[0] != L'\0');
+                         (id == TotpHint && !totpHint.empty() && totpHint[0] != L'\0') ||
+                         id == DirectAddrWarn;
         COLORREF col = id == TotpBoundStatus       ? good
-                     : id == TotpSecretText          ? (enabled ? ink : muted)
                      : isErrHint                     ? warnOrange
                      : id == DirectTitle || id == TotpTitle ? ink
                                                             : muted;
         DWRITE_TEXT_ALIGNMENT align = id == TotpBoundStatus ? DWRITE_TEXT_ALIGNMENT_TRAILING
                                                             : DWRITE_TEXT_ALIGNMENT_LEADING;
-        const bool wrap = (id == TotpQrHint || id == TotpHint);
-        drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col, align, hot && id == TotpSecretText,
-                 wrap);
+        const bool wrap = (id == TotpVerifyHint || id == DirectAddrWarn || id == TotpHint);
+        drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col, align, false, wrap);
         break;
     }
     case DirToggle:
@@ -251,8 +248,28 @@ void drawControl(int id) {
         break;
     case DirCopyBtn:
     case TotpShowBtn:
+    case TotpCopyBtn:
+    case TotpVerifyBtn:
         drawPrimaryButton(id, float(bw), float(bh), hot, pressed, enabled);
         break;
+    case TotpCodeEdit: {
+        const bool active = focused == TotpCodeEdit && GetFocus() == window;
+        COLORREF fill = !enabled ? bg : active ? (darkMode ? RGB(42, 46, 54) : card) : (darkMode ? RGB(42, 46, 54) : card);
+        COLORREF edge = !enabled ? line : active ? accent : hovered == id ? muted : line;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, active ? 1.6f : 1.0f, 1.0f);
+        const bool empty = totpCode.empty();
+        auto *tf = empty ? fmtRegular.Get() : fmtMono.Get();
+        COLORREF col = !enabled ? muted : empty ? muted : ink;
+        drawText(controls[id].text, tf, pxf(10.0f), 0.0f, float(bw) - pxf(20.0f), float(bh), col);
+        if (active && enabled) {
+            float textW = empty ? 0.0f : measureTextWidth(totpCode, fmtMono.Get());
+            float caretX = std::min(pxf(10.0f) + textW + pxf(1.0f), float(bw) - pxf(6.0f));
+            auto caretBr = makeBrush(accent);
+            rt->DrawLine(D2D1::Point2F(caretX, pxf(7.0f)), D2D1::Point2F(caretX, float(bh) - pxf(7.0f)),
+                         caretBr.Get(), pxf(1.5f));
+        }
+        break;
+    }
     case TotpResetBtn:
         drawOutlineButton(id, float(bw), float(bh), hot, pressed, enabled);
         break;
@@ -444,8 +461,8 @@ void paint() {
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82) - scrollY), float(client.right),
                                             pxf(82 + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
         for (int id : {DirectTitle, DirToggle, DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo,
-                       NoInterface, DirCopyBtn, DirQrBtn, TotpTitle, TotpBoundStatus, TotpShowBtn, TotpResetBtn,
-                       TotpHint, TotpQr, TotpSecretLabel, TotpSecretText, TotpQrHint})
+                       DirectAddrWarn, NoInterface, DirCopyBtn, DirQrBtn, TotpTitle, TotpBoundStatus, TotpShowBtn,
+                       TotpCopyBtn, TotpCodeEdit, TotpVerifyBtn, TotpVerifyHint, TotpResetBtn, TotpHint, TotpQr})
             drawControl(id);
         rt->PopAxisAlignedClip();
         rt->SetTransform(D2D1::Matrix3x2F::Identity());

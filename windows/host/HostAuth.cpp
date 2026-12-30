@@ -295,8 +295,9 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                     if (!sid.empty()) {
                         state.authSessions[sid] = AuthSession{now};
                         state.lastUsedTotpStep = matchedStep;
-                        if (!directCfg.totpBound) {
+                        if (!directCfg.totpBound || directCfg.totpQrShown) {
                             directCfg.totpBound = true;
+                            directCfg.totpQrShown = false;
                             boundChanged = true;
                             cfgToSave = directCfg;
                         }

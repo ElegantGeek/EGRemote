@@ -79,6 +79,7 @@ constexpr char kEnBlob[] =
     "Apply\0"
     "Reset share link and passcode\0"
     "Port must be between 1024 and 65535 (excluding 7443 and 17581).\0"
+    "This is a mesh/VPN adapter address that ordinary LAN devices cannot reach. For LAN connections choose LAN · {ip}\0"
     "My Devices\0"
     "Looking for devices…\0"
     "No other devices yet. Open EGRemote on another computer.\0"
@@ -141,13 +142,15 @@ constexpr char kEnBlob[] =
     "Authenticator (TOTP)\0"
     "Show Pairing QR Code (once)\0"
     "The setup QR code can only be shown once.\0"
+    "Verify\0"
+    "6-digit code\0"
+    "Open your authenticator app to scan the QR code or tap “Copy Link”, then enter the 6-digit code to finish verification.\0"
+    "Invalid code. Try again.\0"
+    "Enter the 6-digit code.\0"
     "Reset TOTP\0"
     "Reset TOTP?\0"
     "This replaces the secret and signs out all Direct Network browsers.\0"
     "TOTP is bound\0"
-    "Manual key\0"
-    "Pairing QR code shown. Reset TOTP to create a new one.\0"
-    "The pairing QR code has already been shown. Reset TOTP to show a new one.\0"
     "Could not show the pairing QR code.\0"
     "Could not reset TOTP.\0"
     "Enabled, but no active network connection was found.\0"
@@ -161,7 +164,7 @@ constexpr char kEnBlob[] =
     "Could not check for updates: {error}\0"
     "Virtual Display Error\0"
     "Could not set up virtual display: {error}\0"
-    "Direct network couldn’t start on this port.\0";
+    "Direct network couldn’t start on this port.\0";;
 
 #include "I18nLocales.inc"
 
