@@ -6,6 +6,14 @@ import { findSelectedCandidatePair } from './rtc-stats.js';
 
 export const $ = (id) => document.getElementById(id);
 
+export function syncHdrComposition(session, stats) {
+  if (!/\bAndroid\b/i.test(navigator.userAgent || '')) return;
+  if (stats && stats.framesEncoded > 0) session.streamHdr = stats.hdr === true;
+  const state = session?.pc.connectionState;
+  const hdr = session?.streamHdr ?? session?.preferHdr;
+  $('screen').classList.toggle('hdr-gpu', Boolean(hdr) && state !== 'disconnected' && state !== 'failed');
+}
+
 const redactToken = (s) => String(s ?? '').replace(/\btoken=[^\s&'"`,;)\]]+/gi, 'token=<redacted>');
 
 const TOUCH_CURSORS = {
@@ -424,6 +432,7 @@ export function initOverlay({
               if (generation !== hudGeneration || getCurrent() !== curSession) return;
               if (rec.framesEncoded === 0) hudPathFetchedAt = 0;
               curSession.hdr = rec.hdr === true;
+              syncHdrComposition(curSession, rec);
               hudPath = rec.networkPath || '';
               setRevealRelayState(hudPath);
             })
