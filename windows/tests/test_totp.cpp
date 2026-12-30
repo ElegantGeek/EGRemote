@@ -17,23 +17,22 @@ static int g_checks = 0;
     } while (0)
 
 int main() {
-    // 1. RFC 6238 SHA-1 test vectors (secret "12345678901234567890", 8 digits)
+    // 1. RFC 6238 SHA-1 test vectors (secret Base32 = "12345678901234567890", 8 digits)
     {
-        std::string secret;
-        CHECK(base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", secret));
-        CHECK(secret == "12345678901234567890");
+        const std::string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         CHECK(generateCode(secret, 59 / 30, 8) == "94287082");
         CHECK(generateCode(secret, 1111111109ULL / 30, 8) == "07081804");
         CHECK(generateCode(secret, 1234567890ULL / 30, 8) == "89005924");
         CHECK(generateCode(secret, 2000000000ULL / 30, 8) == "69279037");
         CHECK(generateCode(secret, 20000000000ULL / 30, 8) == "65353130");
         CHECK(codeAt(secret, 1111111109ULL, 8) == "07081804");
+        // lowercase / spaces / hyphen tolerant Base32 input
+        CHECK(codeAt("gezd gnbv-gy3t qojq gezd gnbv-gy3t qojq", 59ULL, 8) == "94287082");
     }
 
     // 2. 6-digit codes (RFC 4226 HOTP vectors truncated to 6 digits)
     {
-        std::string secret;
-        CHECK(base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", secret));
+        const std::string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         CHECK(generateCode(secret, 0, 6) == "755224");
         CHECK(generateCode(secret, 1, 6) == "287082");
         CHECK(generateCode(secret, 2, 6) == "359152");
@@ -89,6 +88,9 @@ int main() {
         CHECK(!verify(secret, "abcdef", now));
         CHECK(!verify(secret, "12a456", now));
         CHECK(!verify("", cur, now));
+        CHECK(generateCode("not!valid", 0, 6).empty());
+        CHECK(codeAt("not!valid", now).empty());
+        CHECK(!verify("not!valid", "123456", now));
         // highest matching step wins when a short code could match multiple steps
         const std::string wrong = cur == "000000" ? "111111" : "000000";
         CHECK(!verify(secret, wrong, now, 1));
@@ -104,6 +106,16 @@ int main() {
 
     // 7. unixNow() sanity (after 2020-01-01)
     CHECK(unixNow() > 1577836800ULL);
+
+    // 8. Regression: simulated real authenticator (Base32 secret decoded to raw key bytes)
+    {
+        const std::string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        const std::string realAuthenticatorCode = "287082"; // RFC 4226 / RFC 6238 at T=59s (6-digit)
+        CHECK(generateCode(secret, 59 / 30, 6) == realAuthenticatorCode);
+        CHECK(verify(secret, realAuthenticatorCode, 59, 0));
+        CHECK(codeAt(secret, 59ULL, 8) == "94287082");
+        CHECK(!verify(secret, "94287082", 59, 0)); // 8-digit code is not accepted by 6-digit login
+    }
 
     std::printf("test_totp: ALL %d CHECKS PASSED\n", g_checks);
     return 0;

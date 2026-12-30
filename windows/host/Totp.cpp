@@ -55,6 +55,24 @@ std::string urlEncode(std::string_view s) {
     }
     return out;
 }
+std::string generateCodeFromRaw(std::string_view rawKey, uint64_t step, int digits) {
+    if (rawKey.empty() || digits < 6 || digits > 8) return {};
+    uint8_t msg[8];
+    for (int i = 0; i < 8; ++i) msg[7 - i] = static_cast<uint8_t>((step >> (i * 8)) & 0xFF);
+    uint8_t hash[20]{};
+    if (!hmacSha1(rawKey, msg, sizeof(msg), hash)) return {};
+    const int offset = hash[19] & 0x0F;
+    uint32_t binary = (static_cast<uint32_t>(hash[offset] & 0x7F) << 24) |
+                      (static_cast<uint32_t>(hash[offset + 1]) << 16) |
+                      (static_cast<uint32_t>(hash[offset + 2]) << 8) |
+                      static_cast<uint32_t>(hash[offset + 3]);
+    uint32_t mod = 1;
+    for (int i = 0; i < digits; ++i) mod *= 10;
+    const uint32_t code = binary % mod;
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%0*u", digits, code);
+    return std::string(buf);
+}
 } // namespace
 
 std::string base32Encode(std::string_view bytes) {
@@ -104,22 +122,9 @@ std::string generateSecret(std::string* err) {
 }
 
 std::string generateCode(std::string_view secret, uint64_t step, int digits) {
-    if (secret.empty() || digits < 6 || digits > 8) return {};
-    uint8_t msg[8];
-    for (int i = 0; i < 8; ++i) msg[7 - i] = static_cast<uint8_t>((step >> (i * 8)) & 0xFF);
-    uint8_t hash[20]{};
-    if (!hmacSha1(secret, msg, sizeof(msg), hash)) return {};
-    const int offset = hash[19] & 0x0F;
-    uint32_t binary = (static_cast<uint32_t>(hash[offset] & 0x7F) << 24) |
-                      (static_cast<uint32_t>(hash[offset + 1]) << 16) |
-                      (static_cast<uint32_t>(hash[offset + 2]) << 8) |
-                      static_cast<uint32_t>(hash[offset + 3]);
-    uint32_t mod = 1;
-    for (int i = 0; i < digits; ++i) mod *= 10;
-    const uint32_t code = binary % mod;
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%0*u", digits, code);
-    return std::string(buf);
+    std::string raw;
+    if (secret.empty() || !base32Decode(secret, raw) || raw.empty()) return {};
+    return generateCodeFromRaw(raw, step, digits);
 }
 
 std::string codeAt(std::string_view secret, uint64_t unixSec, int digits) {
@@ -128,6 +133,8 @@ std::string codeAt(std::string_view secret, uint64_t unixSec, int digits) {
 
 bool verify(std::string_view secret, std::string_view code, uint64_t unixSec, int window, uint64_t* matchedStep) {
     if (secret.empty()) return false;
+    std::string raw;
+    if (!base32Decode(secret, raw) || raw.empty()) return false;
     if (code.size() != static_cast<size_t>(kDigits)) return false;
     for (char c : code) {
         if (c < '0' || c > '9') return false;
@@ -137,7 +144,7 @@ bool verify(std::string_view secret, std::string_view code, uint64_t unixSec, in
     for (int delta = w; delta >= -w; --delta) {
         if (delta < 0 && nowStep < static_cast<uint64_t>(-delta)) continue;
         const uint64_t step = static_cast<uint64_t>(static_cast<int64_t>(nowStep) + delta);
-        const std::string expected = generateCode(secret, step, kDigits);
+        const std::string expected = generateCodeFromRaw(raw, step, kDigits);
         if (expected.size() != code.size()) continue;
         unsigned char diff = 0;
         for (size_t i = 0; i < code.size(); ++i)

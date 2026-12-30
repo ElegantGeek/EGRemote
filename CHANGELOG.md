@@ -3,6 +3,15 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.2
+
+> Critical login fix. Attribution to TailRemote by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Fixed TOTP HMAC key encoding**: `generateCode` / `codeAt` / `verify` now decode the stored RFC 4648 Base32 secret to raw key bytes before HMAC-SHA1 (previously the Base32 text was used directly as the HMAC key, so codes from real authenticator apps never matched and login always failed). Invalid or empty Base32 secrets now produce an empty code / verification failure.
+- **Regression tests**: RFC 6238/4226 vectors now pass Base32 secrets directly to the public API, added a simulated-authenticator regression assertion, and added invalid-Base32 coverage.
+- **Session teardown hardening**: when a Direct session is displaced by a new connection, its authenticated session cookie state is invalidated as well.
+- **Reverified**: Windows x64 rebuild and test suite; version bumped to `1.0.2`.
+
 ## EGRemote v1.0.1
 
 > Maintenance cleanup release. Attribution to TailRemote by Lewis Orton and the AGPL-3.0 license remain unchanged.

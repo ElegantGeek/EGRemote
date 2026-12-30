@@ -268,6 +268,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (!clientId.empty()) {
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->first != key && it->second.clientId != clientId) {
+                        if (!it->second.authSid.empty()) state.authSessions.erase(it->second.authSid);
                         displaced.push_back(std::move(it->second.session));
                         it = sessions.erase(it);
                     } else {
