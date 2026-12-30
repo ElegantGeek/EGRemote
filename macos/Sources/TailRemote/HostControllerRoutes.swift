@@ -4,7 +4,7 @@ import ApplicationServices
 extension HostController {
     private static let supportedFrameRates = [30, 60, 90, 120]
 
-    private static func normalizeClientIP(_ raw: String?) -> String? {
+    static func normalizeClientIP(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let normalized = DirectNetwork.normalizeMappedIPv4(raw).lowercased()
         return normalized.isEmpty ? nil : normalized
@@ -209,6 +209,7 @@ extension HostController {
 
     @inline(never)
     func handleOffer(_ req: HostRequest) async throws -> Any {
+        let clientIP = Self.normalizeClientIP(req.clientIP)
         if req.direct {
             guard directConfig.enabled, req.authorization?.active == true else {
                 throw PlatformError("Direct access has expired.", status: 401)
@@ -245,7 +246,7 @@ extension HostController {
                 codec: parsed.codec, preferredCodec: parsed.preferredCodec, hdr: parsed.hdr, hevcLevel: parsed.hevcLevel,
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
-                ownerClientIP: Self.normalizeClientIP(req.clientIP), authorization: req.authorization,
+                ownerClientIP: clientIP, authorization: req.authorization,
                 allowLAN: directConfig.enabled,
                 switchDirection: parsed.switchDirection, clientID: parsed.clientID, trace: parsed.trace
             )

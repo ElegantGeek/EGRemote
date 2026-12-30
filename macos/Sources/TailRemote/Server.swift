@@ -97,6 +97,7 @@ actor HostHTTPServer {
     var auth: DirectAuth
     let credentials: DirectCredentials
     let prompt: PairPrompt
+    let onDeny: @MainActor @Sendable (String) -> Void
     let onRevoke: @MainActor @Sendable (String) -> Void
     private(set) var identity: DirectIdentity?
     var directConfig = DirectNetworkConfig()
@@ -170,11 +171,13 @@ actor HostHTTPServer {
         settings: URL = SettingsStore.defaultURL,
         prompt: PairPrompt = .system,
         denied: DirectDenyList = .process,
+        onDeny: @escaping @MainActor @Sendable (String) -> Void = { _ in },
         onRevoke: @escaping @MainActor @Sendable (String) -> Void = { _ in }
     ) {
         self.credentials = DirectCredentials(settings: settings)
         self.prompt = prompt
         self.auth = DirectAuth(denied: denied)
+        self.onDeny = onDeny
         self.onRevoke = onRevoke
         self.pacer = pacer
         self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)

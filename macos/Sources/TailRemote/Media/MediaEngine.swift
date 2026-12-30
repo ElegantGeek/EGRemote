@@ -197,10 +197,10 @@ final class MediaEngine {
         }
     }
 
-    func endDirectViewers() {
-        var ids: [String] = []
-        for (id, session) in sessions where session.direct { ids.append(id) }
-        for id in ids { close(sessionID: id) }
+    func endDirectViewers(from ip: String? = nil) {
+        for (id, session) in sessions where session.direct && (ip == nil || session.ownerClientIP == ip) {
+            close(sessionID: id)
+        }
     }
 
     func endViewers(address: String?) {
@@ -299,7 +299,7 @@ final class MediaEngine {
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
             if let clientID, !clientID.isEmpty {
-                closeOtherClients(keeping: clientID, excluding: id)
+                closeOtherClients(keeping: clientID, excluding: id, owner: authorization?.id)
             }
             return (id, result.sdp)
         } catch {
@@ -400,9 +400,9 @@ final class MediaEngine {
         return result
     }
 
-    private func closeOtherClients(keeping clientID: String, excluding currentID: String) {
+    private func closeOtherClients(keeping clientID: String, excluding currentID: String, owner: UUID?) {
         let displaced = sessions.compactMap { (sessionID, session) -> (String, ActiveSession)? in
-            guard sessionID != currentID, session.clientID != clientID else { return nil }
+            guard sessionID != currentID, session.authorization?.id == owner, session.clientID != clientID else { return nil }
             return (sessionID, session)
         }
         for (sessionID, session) in displaced {

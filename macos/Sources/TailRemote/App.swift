@@ -102,9 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server = HostHTTPServer(
             webRoot: resources,
             port: serverPort,
-            handler: { [host] request in
-                await host.handle(request)
-            },
+            handler: { [host] in await host.handle($0) },
             createUpload: { filename, destination, relativePath, transferId, isDirectory, destinationPath in
                 try await HTTPFileIO.run {
                     try transfer.createUploadFileWithLease(
@@ -123,7 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
-            localKeyURL: localKeyURL, onRevoke: { [host] in host.media.revoke($0) }
+            localKeyURL: localKeyURL, denied: host.directDenyList,
+            onDeny: { [host] in host.media.endDirectViewers(from: $0) },
+            onRevoke: { [host] in host.media.revoke($0) }
         )
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }

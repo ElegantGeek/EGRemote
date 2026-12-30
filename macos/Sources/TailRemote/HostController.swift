@@ -17,7 +17,10 @@ final class HostController {
     let dropProbe = DropTargetProbe()
     var nativeFileDrag = NativeFileDrag()
 
-    init(displays: PlatformDisplays? = nil) {
+    let directDenyList: DirectDenyList
+
+    init(displays: PlatformDisplays? = nil, directDenyList: DirectDenyList = .process) {
+        self.directDenyList = directDenyList
         self.displays = displays ?? PlatformDisplays()
     }
     lazy var pasteAtAction: @MainActor (_ normX: Double, _ normY: Double, _ displayID: CGDirectDisplayID) async -> Bool = { [weak self] normX, normY, displayID in
@@ -229,6 +232,11 @@ final class HostController {
     }
 
     func handle(_ req: HostRequest) async -> HostResponse {
+        if req.direct {
+            guard let clientIP = Self.normalizeClientIP(req.clientIP), !directDenyList.contains(clientIP) else {
+                return .error("Direct access denied.", status: 403)
+            }
+        }
         do {
             if let syncPayload = try handleSyncRoute(req) {
                 return try .json(syncPayload)

@@ -53,7 +53,8 @@ final class UnifiedAuthTests: XCTestCase {
     let peer = OSAllocatedUnfairLock<PairPeer?>(initialState: nil)
     let client = ["name": "Studio iPad", "platform": "iPadOS"]
 
-    func start(prompt: PairPrompt? = nil, preferredPort: UInt16 = 0) async throws {
+    func start(prompt: PairPrompt? = nil, preferredPort: UInt16 = 0,
+               beforeHandle: @escaping @Sendable (HostRequest) async -> Void = { _ in }) async throws {
         let approval = prompt ?? PairPrompt(available: { [available] in available.withLock { $0 } },
                                            show: { [choice, peer] request in
             peer.withLock { $0 = request }
@@ -65,7 +66,7 @@ final class UnifiedAuthTests: XCTestCase {
         })
         let config = DirectNetworkConfig(enabled: true, port: preferredPort, token: "A3K9M7")
         let controller = await MainActor.run {
-            let host = HostController()
+            let host = HostController(directDenyList: denyList)
             host.directConfig = config
             host.access = TSAccess(url: URL(string: "https://mac.ts.net:7443")!, addresses: ["100.64.0.10"],
                                    peers: [TSAccess.Node(dictionary: ["ID": "viewer", "DNSName": "ipad.ts.net.",
@@ -74,10 +75,14 @@ final class UnifiedAuthTests: XCTestCase {
         }
         host = controller
         let instance = HostHTTPServer(webRoot: root.appendingPathComponent("web"), port: 0,
-                                      handler: { await controller.handle($0) },
+                                      handler: { request in
+                                          await beforeHandle(request)
+                                          return await controller.handle(request)
+                                      },
                                       createUpload: { _, _, _, _, _, _ in throw CocoaError(.fileWriteUnknown) },
                                       downloadLookup: { _ in nil }, tailscaleProxyVerifier: { _, _, _ in true },
                                       settings: settings, prompt: approval, denied: denyList,
+                                      onDeny: { controller.media.endDirectViewers(from: $0) },
                                       onRevoke: { controller.media.revoke($0) })
         server = instance
         _ = Task { try await instance.run() }
@@ -196,8 +201,12 @@ final class UnifiedAuthTests: XCTestCase {
         XCTAssertNotEqual(newCookie, cookie)
         let access = try await call("device", tls: true, cookie: newCookie)
         XCTAssertEqual(access.status, 200)
+        let connected = try await call("offer", offer(), tls: true, cookie: newCookie)
+        XCTAssertEqual(connected.status, 200)
         let revoke = try await call("direct/credentials/" + id, delete: true, local: true)
         XCTAssertEqual(revoke.status, 200)
+        let remaining = await host.media.sessionCount
+        XCTAssertEqual(remaining, 0)
         let missing = try await call("direct/credentials/" + id, delete: true, local: true)
         XCTAssertEqual(missing.status, 404)
         let invalid = try await call("auth", body, tls: true)
@@ -248,9 +257,33 @@ final class UnifiedAuthTests: XCTestCase {
     }
 
     func testDenySurvivesReconfigureAndDoesNotBlockTailnet() async throws {
-        try await start()
+        let queued = expectation(description: "Direct device request reached the controller queue")
+        let gate = AsyncStream<Void>.makeStream()
+        try await start { request in
+            if request.direct && request.path == "/api/device" {
+                queued.fulfill()
+                for await _ in gate.stream {}
+            }
+        }
         let login = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        var body = try await offer()
+        body["clientId"] = "first"
+        let first = try await call("offer", body, cookie: login.sessionCookie())
+        XCTAssertEqual(first.status, 200)
+        let other = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        body["clientId"] = "second"
+        let second = try await call("offer", body, cookie: other.sessionCookie())
+        XCTAssertEqual(second.status, 200)
+        let active = await host.media.sessionCount
+        XCTAssertEqual(active, 2)
+        async let waiting = call("device", cookie: login.sessionCookie())
+        await fulfillment(of: [queued], timeout: 2)
         let denied = try await pair(.deny)
+        gate.continuation.finish()
+        let dispatched = try await waiting
+        XCTAssertEqual(dispatched.status, 403)
+        let remaining = await host.media.sessionCount
+        XCTAssertEqual(remaining, 0)
         XCTAssertEqual(denied.status, 403)
         XCTAssertEqual(peer.withLock { $0?.ip }, "127.0.0.1")
         let blocked = try await call("device", cookie: login.sessionCookie())

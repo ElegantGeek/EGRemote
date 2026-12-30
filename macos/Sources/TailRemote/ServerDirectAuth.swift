@@ -122,8 +122,13 @@ extension HostHTTPServer {
             guard !Task.isCancelled else { return }
             auth.promptTask = nil
             guard let request = auth.requests[handle], request.deadline > .now else { return }
-            if choice == .deny { auth.denied.insert(ip) }
-            auth.requests[handle]?.choice = choice
+            if choice == .deny {
+                auth.requests[handle] = nil
+                auth.denied.insert(ip)
+                await onDeny(ip)
+            } else {
+                auth.requests[handle]?.choice = choice
+            }
         }
         return try .json(["request": handle, "expiresIn": 60], status: 202)
     }
