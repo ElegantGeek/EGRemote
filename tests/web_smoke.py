@@ -25,6 +25,7 @@ from typing import Any
 if __package__:
     from .e2e.smoke.web_auth_checks import AuthSmokeHTTPHandler, run_auth_checks
     from .e2e.smoke.web_bar_checks import run_bar_checks
+    from .e2e.smoke.clipboard import run_empty_clipboard_check
     from .e2e.smoke.cdp import CDPClient
     from .e2e.smoke.web_ime_checks import run_ime_checks
     from .e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_touch_cursor_pulse_check
@@ -36,6 +37,7 @@ if __package__:
 else:
     from e2e.smoke.web_auth_checks import AuthSmokeHTTPHandler, run_auth_checks
     from e2e.smoke.web_bar_checks import run_bar_checks
+    from e2e.smoke.clipboard import run_empty_clipboard_check
     from e2e.smoke.cdp import CDPClient
     from e2e.smoke.web_ime_checks import run_ime_checks
     from e2e.smoke.web_checks import run_direct_touch_pan_and_drag_check, run_display_panel_scroll_check, run_folder_drop_error_check, run_touch_cursor_pulse_check
@@ -381,6 +383,8 @@ def main() -> int:
             )
             if kb_check != {"lockCalls": [[]], "unlockCalls": 1, "tabPrevented": True}:
                 raise RuntimeError(f"Unexpected fullscreen Keyboard Lock check result: {kb_check!r}")
+
+            run_empty_clipboard_check(ws_url, f"http://127.0.0.1:{port}", status_state, wait_until)
 
             # 6) Cross-OS Swap Ctrl / Cmd toggles and swaps ControlLeft <-> MetaLeft in binary DataChannel frames
             run_swap_ctrl_cmd_check(cdp, session_id, status_state, wait_until)

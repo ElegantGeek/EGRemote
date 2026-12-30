@@ -188,6 +188,7 @@ window.__answerLoopback = async (options, sessionID, {small, manual, bars, pause
   window.__stopLoopbackVideo?.();
   const host = new RTCPeerConnection();
   window.__loopbackHostPc = host;
+  host.ondatachannel = ({channel}) => { if (channel.label === 'input') window.__hostInput = channel; };
   const canvas = document.createElement('canvas');
   canvas.width = small ? 320 : 640;
   canvas.height = small ? 180 : 360;

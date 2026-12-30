@@ -515,6 +515,9 @@ if(BUILD_TESTING)
     tests/contracts/test_portal_streams.c
     tests/contracts/test_portal_gnome.c
     tests/contracts/test_portal_clipboard.c
+    src/transfer/tr_transfer.c
+    src/transfer/tr_transfer_clipboard.c
+    src/transfer/tr_transfer_export.c
     src/capture/tr_portal_session.c
     src/capture/portal/tr_portal_clipboard.c
     src/capture/portal/tr_portal_clipboard_io.c
@@ -555,6 +558,7 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   target_link_libraries(test_portal_pipewire PRIVATE
+    tailhttp
     PkgConfig::WAYLAND_CLIENT
     dl
     pthread

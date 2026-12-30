@@ -4,6 +4,7 @@
 
 #include "capture/tr_portal_internal.h"
 #include "tr_input.h"
+#include "transfer/tr_transfer.h"
 
 #ifdef TAILREMOTE_HAS_SDBUS
 #include <errno.h>
@@ -412,6 +413,68 @@ static void test_fd_boundaries(void) {
     close(stop_fd);
 }
 
+struct export_events {
+    atomic_int probes;
+    atomic_int frames;
+};
+
+static bool receive_clipboard(void *ctx, const uint8_t *frame, size_t len, uint64_t revision) {
+    struct export_events *events = ctx;
+    if (!frame) {
+        atomic_fetch_add(&events->probes, 1);
+        return true;
+    }
+    int n = atomic_load(&events->frames);
+    const uint8_t empty[] = {0x12, 0, 0, 0, 0, 0};
+    const uint8_t text[] = {0x12, 0, 2, 0, 0, 0, 'o', 'k'};
+    if (!n) CHECK(len == sizeof(empty) && !memcmp(frame, empty, len));
+    else CHECK(len == sizeof(text) && !memcmp(frame, text, len));
+    CHECK(revision == (uint64_t)n + 1);
+    atomic_fetch_add(&events->frames, 1);
+    return true;
+}
+
+static void wait_for_count(atomic_int *count, int expected) {
+    for (int i = 0; i < 100 && atomic_load(count) < expected; i++) usleep(10000);
+    CHECK(atomic_load(count) == expected);
+}
+
+static void check_clipboard_export(struct clip_portal_mock *d, atomic_int *changes) {
+    int before = atomic_load(changes);
+    emit_owner_changed(d, false, false, NULL, 0);
+    for (int i = 0; i < 100 && atomic_load(changes) == before; i++) usleep(10000);
+    CHECK(atomic_load(changes) > before);
+    pthread_mutex_lock(&d->mu);
+    strcpy(d->host_mime, "text/plain;charset=utf-8");
+    strcpy(d->host_payload, "ok");
+    pthread_mutex_unlock(&d->mu);
+
+    tr_transfer_t *transfer = tr_transfer_create();
+    CHECK(transfer);
+    struct export_events events = {0};
+    tr_transfer_monitor_clipboard(transfer, receive_clipboard, &events);
+    wait_for_count(&events.frames, 1);
+
+    const char *types[] = {"text/plain;charset=utf-8"};
+    emit_owner_changed(d, false, false, types, 1);
+    wait_for_count(&events.frames, 2);
+    emit_owner_changed(d, false, false, types, 1);
+    wait_for_count(&events.frames, 3);
+
+    tr_transfer_clipboard_begin(transfer);
+    CHECK(tr_transfer_clipboard_set_text(transfer, "ok", 2) == 0);
+    tr_transfer_clipboard_suppress(transfer);
+    emit_owner_changed(d, false, true, types, 1);
+    int probes = atomic_load(&events.probes);
+    tr_clipboard_notify_changed();
+    wait_for_count(&events.probes, probes + 1);
+    CHECK(atomic_load(&events.frames) == 3);
+
+    emit_owner_changed(d, false, false, types, 1);
+    wait_for_count(&events.frames, 4);
+    tr_transfer_destroy(transfer);
+}
+
 void test_portal_clipboard(void) {
     test_fd_boundaries();
 
@@ -466,9 +529,9 @@ void test_portal_clipboard(void) {
     char mime[128] = {0};
     uint8_t *data = NULL;
     size_t len = 0;
-    bool empty = false;
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == -1);
-    CHECK(!empty && data == NULL);
+    tr_clipboard_info_t info;
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == -1);
+    CHECK(!info.empty && data == NULL);
 
     int before = atomic_load(&changes);
     pthread_mutex_lock(&d.mu);
@@ -481,8 +544,8 @@ void test_portal_clipboard(void) {
     CHECK(atomic_load(&changes) > before);
 
     snprintf(mime, sizeof(mime), "text/uri-list");
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == 0);
-    CHECK(!empty && strcmp(mime, "text/plain;charset=utf-8") == 0);
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == 0);
+    CHECK(!info.empty && strcmp(mime, "text/plain;charset=utf-8") == 0);
     CHECK(len == 19 && strcmp((const char *)data, "gnome46-copied-text") == 0);
     free(data);
 
@@ -505,8 +568,8 @@ void test_portal_clipboard(void) {
     d.emit_pw_during_read = true;
     pthread_mutex_unlock(&d.mu);
     mime[0] = '\0';
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == -1);
-    CHECK(!empty && data == NULL && len == 0);
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == -1);
+    CHECK(!info.empty && data == NULL && len == 0);
 
     before = atomic_load(&changes);
     pthread_mutex_lock(&d.mu);
@@ -517,7 +580,7 @@ void test_portal_clipboard(void) {
     emit_owner_changed(&d, false, false, png_mimes, 1);
     for (int i = 0; i < 100 && atomic_load(&changes) == before; ++i) usleep(10000);
     mime[0] = '\0';
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == 0);
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == 0);
     CHECK(strcmp(mime, "image/png") == 0 && len == 9 && memcmp(data, "\x89PNG-fake", 9) == 0);
     free(data);
 
@@ -525,9 +588,8 @@ void test_portal_clipboard(void) {
     emit_owner_changed(&d, false, false, NULL, 0);
     for (int i = 0; i < 100 && atomic_load(&changes) == before; ++i) usleep(10000);
     mime[0] = '\0';
-    empty = false;
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == -1);
-    CHECK(empty && data == NULL);
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == -1);
+    CHECK(info.empty && data == NULL);
 
     pthread_mutex_lock(&d.mu);
     d.emit_external_before_set_reply = true;
@@ -546,7 +608,7 @@ void test_portal_clipboard(void) {
     usleep(30000);
 
     snprintf(mime, sizeof(mime), "text/html");
-    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &empty) == 0);
+    CHECK(tr_clipboard_read_ex(mime, sizeof(mime), &data, &len, &info) == 0);
     CHECK(strcmp(mime, "text/html") == 0 && len == 9 && strcmp((const char *)data, "<b>hi</b>") == 0);
     free(data);
 
@@ -617,6 +679,7 @@ void test_portal_clipboard(void) {
     }
     pthread_mutex_unlock(&d.mu);
 
+    check_clipboard_export(&d, &changes);
     tr_portal_session_close(ps);
     CHECK(!tr_clipboard_has_event_backend());
     tr_portal_session_unref(ps);
