@@ -14,49 +14,88 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
             "width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False,
         }, sid)
 
-    def gesture(element, dx=0, touch=False):
-        x, y = evaluate(f"""(() => {{
+    def mouse(event, x, y):
+        cdp.call("Input.dispatchMouseEvent", {
+            "type": event, "x": x, "y": y, "button": "left",
+            "buttons": int(event != "mouseReleased"), "clickCount": 1,
+        }, sid)
+
+    def center(element):
+        return evaluate(f"""(() => {{
           const r = document.getElementById('{element}').getBoundingClientRect();
           return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
         }})()""")
+
+    def gesture(element, dx=0, touch=False, cancel=False):
+        x, y = center(element)
         if touch:
-            for event, points in [("touchStart", [x]), ("touchMove", [x + dx]), ("touchEnd", [])]:
+            end = "touchCancel" if cancel else "touchEnd"
+            for event, points in [("touchStart", [x]), ("touchMove", [x + dx]), (end, [])]:
                 cdp.call("Input.dispatchTouchEvent", {
                     "type": event, "touchPoints": [{"x": px, "y": y} for px in points],
                 }, sid)
             return
         for event, px in [("mousePressed", x), ("mouseMoved", x + dx), ("mouseReleased", x + dx)]:
-            cdp.call("Input.dispatchMouseEvent", {
-                "type": event, "x": px, "y": y, "button": "left",
-                "buttons": int(event != "mouseReleased"), "clickCount": 1,
-            }, sid)
+            mouse(event, px, y)
 
-    def interrupt_drag(interrupt):
+    def check_vertical_release():
+        x, y = center("pinBarButton")
+        mouse("mousePressed", x, y)
+        mouse("mouseMoved", x, y + 80)
+        mouse("mouseReleased", x, y + 80)
+        if not evaluate("document.activeElement === stage"):
+            raise RuntimeError("Vertical release left focus on the toolbar")
+        wait_until(lambda: evaluate("revealBar.classList.contains('visible')"), "Toolbar did not auto-hide")
+        check(0, collapsed=True)
+        gesture("revealBar")
+        check(0)
+
+    def miss_mouse_release():
+        x, y = evaluate("""(() => {
+          const bar = document.getElementById('toolbar');
+          const r = bar.getBoundingClientRect();
+          return [r.left + r.width / 2, r.top + 3];
+        })()""")
+        evaluate("window.addEventListener('pointerup', e => e.stopImmediatePropagation(), {capture:true, once:true})")
+        mouse("mousePressed", x, y)
+        mouse("mouseReleased", x, y)
+        return x, y
+
+    def check_drag_start():
+        x, y = miss_mouse_release()
+        cdp.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x + 100, "y": y, "buttons": 0}, sid)
+        check(0)
+
+        mouse("mousePressed", x, y)
+        mouse("mouseMoved", x, y + 60)
+        evaluate("new Promise(resolve => setTimeout(resolve, 3000))")
+        check(0)
+        mouse("mouseMoved", x + 80, y + 60)
+        mouse("mouseReleased", x + 80, y + 60)
+        check(offset=80)
+
+    def interrupt_drag(interrupt, expected):
         x, y = evaluate("""(() => {
           const r = pinBarButton.getBoundingClientRect();
           pinBarButton.addEventListener('pointerdown', e => window.barPointer = e.pointerId, {once: true});
           return [r.left + r.width / 2, r.top + r.height / 2];
         })()""")
 
-        def mouse(event, dx):
-            cdp.call("Input.dispatchMouseEvent", {
-                "type": event, "x": x + dx, "y": y, "button": "left",
-                "buttons": int(event != "mouseReleased"), "clickCount": 1,
-            }, sid)
-
-        mouse("mousePressed", 0)
-        mouse("mouseMoved", 80)
-        mouse("mouseMoved", 90)
+        mouse("mousePressed", x, y)
+        mouse("mouseMoved", x + 80, y)
+        mouse("mouseMoved", x + 90, y)
         if not evaluate("document.getElementById('toolbar').hasPointerCapture(window.barPointer)"):
             raise RuntimeError("Toolbar did not capture pointer")
+        check(offset=expected)
         evaluate(interrupt)
-        mouse("mouseMoved", 100)
+        mouse("mouseMoved", x + 100, y)
         if evaluate("viewer.classList.contains('bar-dragging')"):
             raise RuntimeError(f"Drag still active after {interrupt}")
-        mouse("mouseReleased", 100)
-        check(0)
+        check(offset=expected)
+        mouse("mouseReleased", x + 100, y)
+        check(offset=expected)
 
-    def check(side, collapsed=False):
+    def check(side=0, collapsed=False, *, offset=None):
         state = evaluate("""(async () => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           const toolbar = document.getElementById("toolbar");
@@ -72,7 +111,7 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
             panel: panel.open && panel.getBoundingClientRect().left >= 0 &&
               panel.getBoundingClientRect().right <= innerWidth};
         })()""")
-        expected = side * state["limit"]
+        expected = side * state["limit"] if offset is None else offset
         if (side and not state["limit"] or state["collapsed"] != collapsed or state["pinned"] != "false"
                 or any(abs(state[k] - expected) > 0.01 for k in ("bar", "pill"))):
             raise RuntimeError(f"Expected bar offset {expected}, collapsed={collapsed}, got {state}")
@@ -89,8 +128,31 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
     viewport(1440)
     reload_viewer()
     check(0)
-    interrupt_drag("window.dispatchEvent(new Event('blur'))")
-    interrupt_drag("document.getElementById('toolbar').releasePointerCapture(window.barPointer)")
+    check_vertical_release()
+    check_drag_start()
+    gesture("pinBarButton", -80)
+    check(0)
+    evaluate("""(() => {
+      const bar = document.getElementById('toolbar');
+      bar.style.width = '100%';
+      bar.addEventListener('pointerdown', () => bar.style.removeProperty('width'), {capture: true, once: true});
+    })()""")
+    check(0)
+    gesture("pinBarButton", 80)
+    check(offset=80)
+    gesture("pinBarButton", -80)
+    check(0)
+    interrupt_drag("window.dispatchEvent(new Event('blur'))", 90)
+    interrupt_drag("document.getElementById('toolbar').releasePointerCapture(window.barPointer)", 180)
+    reload_viewer()
+    check(offset=180)
+    gesture("pinBarButton", -180)
+    check(0)
+    cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": True}, sid)
+    miss_mouse_release()
+    gesture("qualityButton", -80, touch=True, cancel=True)
+    check(offset=-80)
+    cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": False}, sid)
     gesture("pinBarButton", 900)
     right = check(1)
     gesture("qualityButton")
