@@ -1,5 +1,6 @@
 #include "tr_panel_state.h"
 #include "host/tr_update.h"
+#include "host/tr_host.h"
 #include "tr_capture.h"
 #include "tr_json.h"
 #include "tr_proc.h"
@@ -41,15 +42,6 @@ static void update_qr_cache(tr_panel_state_t *st) {
     }
 }
 
-static bool is_short_direct_token(const char *tok) {
-    static const char alphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    if (!tok || strlen(tok) != 6) return false;
-    for (int i = 0; i < 6; ++i) {
-        if (!strchr(alphabet, tok[i])) return false;
-    }
-    return true;
-}
-
 void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     if (st->direct_port == 0) st->direct_port = 7444;
 
@@ -64,16 +56,14 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     }
     const char *addr = st->direct_addrs[st->direct_addr_index];
     char qr_target[300];
-    if (is_short_direct_token(st->direct_token)) {
-        snprintf(st->direct_url, sizeof(st->direct_url), "http://%s:%u/t/%s",
-                 addr, (unsigned)st->direct_port, st->direct_token);
-        snprintf(qr_target, sizeof(qr_target), "HTTP://%s:%u/T/%s",
-                 addr, (unsigned)st->direct_port, st->direct_token);
-    } else {
-        snprintf(st->direct_url, sizeof(st->direct_url), "http://%s:%u/?token=%s",
-                 addr, (unsigned)st->direct_port, st->direct_token);
-        snprintf(qr_target, sizeof(qr_target), "%s", st->direct_url);
+    tr_host_format_direct_share_url(addr, st->direct_port, st->direct_token,
+                                    st->direct_url, sizeof(st->direct_url));
+    if (!st->device_id[0] || !st->host_key[0]) {
+        st->direct_qr_valid = false;
+        st->direct_qr_url[0] = '\0';
+        return;
     }
+    snprintf(qr_target, sizeof(qr_target), "%s?id=%s&k=%s", st->direct_url, st->device_id, st->host_key);
 
     if (st->direct_qr_valid && strcmp(st->direct_qr_url, qr_target) == 0) {
         return;
@@ -415,6 +405,8 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
     }
     tr_panel_sync_peer_incoming_flags(st);
 
+    snprintf(st->device_id, sizeof(st->device_id), "%s", tr_jv_str(tr_jv_get(root, "deviceId"), ""));
+    snprintf(st->host_key, sizeof(st->host_key), "%s", tr_jv_str(tr_jv_get(root, "hostKey"), ""));
     const tr_jv_t *dn = tr_jv_get(root, "direct");
     if (tr_jv_is_obj(dn)) {
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
@@ -623,6 +615,8 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->active_sessions != src->active_sessions) { dst->active_sessions = src->active_sessions; changed = true; }
         if (dst->direct_enabled != src->direct_enabled) { dst->direct_enabled = src->direct_enabled; changed = true; }
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }
+        changed |= copy_str_changed(dst->device_id, sizeof(dst->device_id), src->device_id);
+        changed |= copy_str_changed(dst->host_key, sizeof(dst->host_key), src->host_key);
         changed |= copy_str_changed(dst->direct_token, sizeof(dst->direct_token), src->direct_token);
         changed |= copy_str_changed(dst->direct_error, sizeof(dst->direct_error), src->direct_error);
 

@@ -65,6 +65,8 @@ typedef struct {
     bool direct_enabled;
     uint16_t direct_port;
     char direct_token[64];
+    char device_id[64];
+    char host_key[44];
     char direct_addrs[8][64];
     size_t direct_addr_count;
     size_t direct_addr_index;

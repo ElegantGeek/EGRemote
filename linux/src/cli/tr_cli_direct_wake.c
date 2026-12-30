@@ -1,5 +1,6 @@
 #include "cli/tr_cli.h"
 #include "host/tr_host.h"
+#include "host/direct/tr_direct.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "wol/tr_wol.h"
@@ -61,12 +62,12 @@ static void print_direct_summary(bool enabled, uint16_t port, const char *token,
 }
 
 static void print_direct_usage(FILE *stream) {
-    fprintf(stream, "Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token\n");
+    fprintf(stream, "Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>\n");
 }
 
 int tr_cli_cmd_direct(int argc, char **argv) {
     if (argc < 1) {
-        return tr_cli_fail("Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token");
+        return tr_cli_fail("Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>");
     }
 
     const char *action = argv[0];
@@ -75,6 +76,8 @@ int tr_cli_cmd_direct(int argc, char **argv) {
         return 0;
     }
 
+    if (argc == 1 && !strcmp(action, "credentials")) return tr_direct_credentials(NULL);
+    if (argc == 2 && !strcmp(action, "revoke")) return tr_direct_credentials(argv[1]);
     uint16_t host_port = tr_cli_host_port();
 
     if (strcmp(action, "status") == 0) {
