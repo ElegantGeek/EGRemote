@@ -1,4 +1,4 @@
-"""Direct Network access code checks in headless Chrome."""
+"""Direct Network approval and code checks in headless Chrome."""
 
 import base64
 import json
@@ -8,38 +8,79 @@ import time
 from pathlib import Path
 
 from .cdp import CDPClient
-from .web_harness import Diagnostics, SmokeHTTPHandler
+from .web_harness import Diagnostics, LOOPBACK_OFFER_JS, SmokeHTTPHandler
 
 
 class AuthSmokeHTTPHandler(SmokeHTTPHandler):
     auth_active = False
-    auth_accepted = False
+    approval = False
+    requests = []
+    results = []
+    polls = []
+    poll_gate = threading.Event()
+    poll_seen = threading.Event()
+    accepted = threading.Event()
     auth_requests = []
     auth_gate = threading.Event()
     auth_seen = threading.Event()
 
+    def end_headers(self):
+        if getattr(self, 'issue_cookie', False):
+            self.send_header('Set-Cookie', 'tr_sess=accepted; Path=/; HttpOnly')
+        if getattr(self, 'backoff', False):
+            self.send_header('Retry-After', '3')
+        super().end_headers()
+
     def do_GET(self):
-        if self.path == '/api/status' and self.auth_active and not self.auth_accepted:
-            self._send_json({'authRequired': True}, 401)
-            return
+        if self.path.startswith('/i18n/zh-Hans.json?'):
+            pack = Path(__file__).resolve().parents[3] / 'web/i18n/zh-Hans.json'
+            return self._send_json(json.loads(pack.read_text()))
+        if self.path == '/api/auth-info':
+            methods = ['code', 'credential']
+            if self.approval:
+                methods.insert(0, 'approval')
+            return self._send_json({'deviceId': 'desktop', 'hostKey': 'key', 'methods': methods})
+        if self.path == '/api/status' and self.auth_active:
+            if 'tr_sess=accepted' not in self.headers.get('Cookie', ''):
+                return self._send_json({'authRequired': True}, 401)
+            self.accepted.set()
         super().do_GET()
 
     def do_POST(self):
+        if self.path == '/api/pair-request':
+            self.requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            return self._send_json({'request': 'handle', 'expiresIn': 60}, 202)
+        if self.path == '/api/pair-result':
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            assert body == {'request': 'handle'}, body
+            self.polls.append(time.monotonic())
+            status = self.results.pop(0)
+            self.poll_seen.set()
+            self.poll_gate.wait(10)
+            self.backoff = status == 429
+            self.issue_cookie = status == 200
+            try:
+                return self._send_json({}, status)
+            except (BrokenPipeError, ConnectionResetError):
+                return
         if self.path == '/api/auth':
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-            token = body['token']
-            self.auth_requests.append(token)
+            assert body == {'method': 'code', 'code': body['code']}, body
+            self.auth_requests.append(body['code'])
             self.auth_seen.set()
             self.auth_gate.wait(10)
-            type(self).auth_accepted = token in ('ABCDEF', 'abcdef0123456789' * 4)
-            self._send_json({} if self.auth_accepted else {'error': 'Invalid access token'},
-                            200 if self.auth_accepted else 401)
-            return
+            if body['code'] == 'DENIED':
+                return self._send_json({}, 403)
+            self.issue_cookie = body['code'] == 'ABCDEF'
+            return self._send_json({}, 200 if self.issue_cookie else 401)
         super().do_POST()
 
 
 def run_auth_checks(ws_url, url, handler):
+    saved_status = handler.status_state
+    handler.status_state = dict(saved_status, displays=[], codecs=['H264'], platform='macos')
     handler.auth_active = True
+    handler.poll_gate.set()
     handler.auth_gate.clear()
     handler.auth_seen.clear()
     cdp = CDPClient(ws_url, timeout=15, handshake_timeout=15)
@@ -106,17 +147,30 @@ def run_auth_checks(ws_url, url, handler):
         })()"""), name
         assert js("getComputedStyle(document.querySelector('.authCode')).animationName === 'none'")
         auth_design()
+        capture(name)
+
+    def capture(name):
         folder = os.environ.get('WEB_SMOKE_SCREEN_DIR')
-        if folder and name in ('desktop-dark', 'desktop-dark-error', 'mobile-dark'):
+        if folder:
             path = Path(folder)
             path.mkdir(parents=True, exist_ok=True)
             data = cdp.call('Page.captureScreenshot', {'format': 'png'}, session_id=session)['data']
             (path / (name + '.png')).write_bytes(base64.b64decode(data))
 
     def open_auth():
-        handler.auth_accepted = False
-        cdp.call('Page.navigate', {'url': url}, session_id=session)
+        handler.accepted.clear()
+        cdp.call('Network.deleteCookies', {'name': 'tr_sess', 'url': url}, session_id=session)
+        cdp.call('Page.navigate', {'url': url + '?id=host&k=key&token=old&keep=1#test'}, session_id=session)
         wait("document.getElementById('authForm')?.hidden === false && document.activeElement.id === 'authToken'")
+        assert js("location.search === '?keep=1' && location.hash === '#test'")
+        assert js("!authForm.querySelector('button') && authForm.querySelector('.authCode').checkVisibility()")
+        if handler.approval:
+            wait("performance.getEntriesByName(location.origin + '/api/pair-request').length === 1")
+            assert js("!authForm.innerText.trim()")
+
+    def connected():
+        assert handler.accepted.wait(5)
+        wait("authForm.hidden && !document.cookie.includes('tr_sess')")
 
     try:
         open_auth()
@@ -145,13 +199,13 @@ def run_auth_checks(ws_url, url, handler):
         assert handler.auth_seen.wait(5), 'Missing auth request'
         assert handler.auth_requests == ['ABCDEF'], handler.auth_requests
         handler.auth_gate.set()
-        wait("document.getElementById('authForm').hidden")
-        for text in ('abc-def', 'abc def', 'abcdef0123456789' * 4):
+        connected()
+        for text in ('abc-def', 'abc def'):
             open_auth()
             before = len(handler.auth_requests)
             paste(text)
-            wait("document.getElementById('authForm').hidden")
-            assert handler.auth_requests[before:] == [text if len(text) > 10 else 'ABCDEF']
+            connected()
+            assert handler.auth_requests[before:] == ['ABCDEF']
         open_auth()
         before = len(handler.auth_requests)
         for text in ('a', 'ab'):
@@ -163,7 +217,7 @@ def run_auth_checks(ws_url, url, handler):
         cdp.call('Input.insertText', {'text': 'ab'}, session_id=session)
         assert js("[...document.querySelectorAll('.authCode input')].map(c => c.value).join('') === 'AB' && document.activeElement.id === 'authDigit3'")
         type_text('cdef')
-        wait("document.getElementById('authForm').hidden")
+        connected()
         assert handler.auth_requests[before:] == ['ABCDEF'], handler.auth_requests[before:]
         open_auth()
         paste('xxxxxx')
@@ -174,32 +228,108 @@ def run_auth_checks(ws_url, url, handler):
         ]}, session_id=session)
         assert js("getComputedStyle(document.querySelector('.authCode')).animationName === 'authShake'")
         screen('desktop-dark-error')
+        paste('denied')
+        wait("authForm.classList.contains('invalid') && !authForm.classList.contains('pending')")
+        assert js("!authError.hidden && authError.innerText.trim().length > 0")
+        capture('code-denied')
+        denied = js("authError.innerText")
+        js("window.__TAILREMOTE_I18N_BASE__ = '/i18n';"
+           "Object.defineProperty(navigator, 'languages', {configurable: true, value: ['zh-Hans']});"
+           "dispatchEvent(new Event('languagechange'))")
+        wait(f"!authError.hidden && authError.innerText !== {json.dumps(denied)}")
+        capture('code-denied-zh')
+        js("delete navigator.languages; dispatchEvent(new Event('languagechange'))")
+        wait(f"authError.innerText === {json.dumps(denied)}")
         before = len(handler.auth_requests)
         type_text('a')
         assert js("document.getElementById('authError').hidden && !document.getElementById('authForm').classList.contains('invalid')")
         assert len(handler.auth_requests) == before
         type_text('bcdef')
-        wait("document.getElementById('authForm').hidden")
+        connected()
         assert handler.auth_requests[before:] == ['ABCDEF'], handler.auth_requests[before:]
         open_auth()
-        paste('f' * 64)
+        before = len(handler.auth_requests)
+        paste('abcdef0123456789' * 4)
         wait("document.getElementById('authError').hidden && document.getElementById('authForm').classList.contains('invalid')")
         assert js("!document.getElementById('authForm').classList.contains('pending') && [...document.querySelectorAll('.authCode input')].every(c => !c.value)")
-        before = len(handler.auth_requests)
+        assert len(handler.auth_requests) == before
         type_text('ABCDEF')
-        wait("document.getElementById('authForm').hidden")
+        connected()
         assert handler.auth_requests[before:] == ['ABCDEF'], handler.auth_requests[before:]
         open_auth()
         type_text('abc')
         screen('desktop-dark')
         screen('mobile-dark', 390, 844)
+        assert not handler.requests
+        handler.approval = True
+        for status in (403, 410, 409):
+            handler.results = [status]
+            open_auth()
+            type_text('abc')
+            capture('waiting')
+            wait("performance.getEntriesByName(location.origin + '/api/pair-result').length === 1")
+            if status == 403:
+                wait("!authError.hidden && authError.innerText.trim().length > 0")
+            else:
+                assert js("!authForm.innerText.trim() && authError.hidden")
+            assert js("authToken.value === 'A' && document.activeElement.id === 'authDigit4'")
+            capture(str(status))
+        type_text('def')
+        connected()
+        wait("reconnect.checkVisibility()")
+        cdp.call('Network.deleteCookies', {'name': 'tr_sess', 'url': url}, session_id=session)
+        js("reconnect.click()")
+        wait("!authForm.hidden && performance.getEntriesByName(location.origin + '/api/pair-request').length === 2")
+        capture('reconnect')
+        js("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));"
+           "dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
+        wait("performance.getEntriesByName(location.origin + '/api/pair-request').length === 3")
+        capture('restored')
+        handler.auth_active = False
+        js("dispatchEvent(new PopStateEvent('popstate'))")
+        wait("authForm.hidden && reconnect.checkVisibility()")
+        handler.auth_active = True
+        polls = len(handler.polls)
+        time.sleep(1.5)
+        assert len(handler.polls) == polls
+        handler.results = [202]
+        handler.poll_seen.clear()
+        handler.poll_gate.clear()
+        open_auth()
+        assert handler.poll_seen.wait(5)
+        type_text('abcdef')
+        connected()
+        polls = len(handler.polls)
+        handler.poll_gate.set()
+        time.sleep(1.5)
+        assert len(handler.polls) == polls
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': LOOPBACK_OFFER_JS}, session_id=session)
+        cdp.call('Emulation.clearDeviceMetricsOverride', session_id=session)
+        handler.status_state['displays'] = [dict(id='demo', name='Desktop', primary=True,
+                                                 width=1280, height=720, pixelWidth=1280, pixelHeight=720)]
+        handler.results = [202, 429, 200]
+        open_auth()
+        capture('approval')
+        type_text('abc')
+        wait("authForm.hidden")
+        connected()
+        wait("document.getElementById('screen').readyState >= 2 && connection.hidden")
+        assert handler.polls[-1] - handler.polls[-2] >= 3
+        assert handler.polls[-2] - handler.polls[-3] >= 1
+        assert len(handler.requests) == 7
+        for body in handler.requests:
+            assert body == {'name': body['name'], 'platform': 'web'} and body['name'].startswith('Chrome on ')
+        capture('approved')
         with diag.lock:
             unexpected = [error for error in diag.http_errors
-                          if error not in (f'HTTP 401 {url}api/status', f'HTTP 401 {url}api/auth')]
+                          if error not in (f'HTTP 401 {url}api/status', f'HTTP 401 {url}api/auth', f'HTTP 403 {url}api/auth')
+                          and error not in {f'HTTP {code} {url}api/pair-result' for code in (403, 410, 409, 429)}]
             assert not (diag.console_errors or diag.page_errors or unexpected), (
                 diag.console_errors, diag.page_errors, unexpected)
-        print('web_smoke.py: access code typing, navigation, paste, submit, rejection, IME, legacy, design, layout PASS')
+        print('web_smoke.py: access code typing, navigation, paste, submit, rejection, IME, denial, reconnect, restore, approval, cancellation, backoff, layout PASS')
     finally:
+        handler.poll_gate.set()
+        handler.status_state = saved_status
         handler.auth_active = False
         handler.auth_gate.set()
         cdp.call('Target.closeTarget', {'targetId': target})

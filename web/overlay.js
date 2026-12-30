@@ -583,8 +583,7 @@ export function initOverlay({
     $('connectionTitle').textContent = title;
     $('unlockForm').reset();
     $('unlockForm').hidden = true;
-    $('authForm').hidden = true;
-    $('authError').hidden = true;
+    hideAuth();
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('addVirtualButton').hidden = true;
@@ -726,7 +725,7 @@ export function initOverlay({
     }, 4000);
   };
 
-  const { showAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });
+  const { showAuth, hideAuth, showLocked } = initConnectionAuth({ showConnection, getHost, load });
 
   $('connection').addEventListener('click', (e) => {
     if (!onPlaybackResume || e.target.closest('button:not(#resumeVideo), a, input, form')) return;
