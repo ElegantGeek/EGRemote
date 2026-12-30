@@ -67,7 +67,6 @@ constexpr char kEnBlob[] =
     "Starting the Windows host…\\0\0"
     "Waiting for the Windows host…\\0\0"
     "Scan with your phone, or copy the link\\0\0"
-    "Connecting to Tailscale…\\0\0"
     "Connect or enable a display to share this PC.\\0\0"
     "Copy Link\\0\0"
     "Copied\\0\0"
@@ -128,10 +127,6 @@ constexpr char kEnBlob[] =
     "Removing EGRemote…\\0\0"
     "EGRemote has been removed.\\0\0"
     "Close\\0\0"
-    "Enable HTTPS Certificates in Tailscale Admin\\0\0"
-    "Open Console\\0\0"
-    "Get Tailscale\\0\0"
-    "Tailscale isn’t installed.\\0\0"
     "Copy for AI\\0\0"
     "Copied · Paste to AI\\0\0"
     "Offline\\0\0"
@@ -166,8 +161,7 @@ constexpr char kEnBlob[] =
     "Could not check for updates: {error}\\0\0"
     "Virtual Display Error\\0\0"
     "Could not set up virtual display: {error}\\0\0"
-    "Direct network couldn’t start on this port.\\0\0"
-    "Tailscale connection hit an unexpected issue.\\0\0";
+    "Direct network couldn’t start on this port.\\0\0";
 
 #include "I18nLocales.inc"
 

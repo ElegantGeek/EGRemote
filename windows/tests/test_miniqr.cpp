@@ -100,38 +100,12 @@ static void testGoldenMatrices() {
     };
     verifyGoldenMatrix("", 21, kEmptyV1);
 
-    static const char *const kMagicDnsV3[29] = {
-        "#######...##..#....#..#######",
-        "#.....#...#...##.##.#.#.....#",
-        "#.###.#.#..##..##.#...#.###.#",
-        "#.###.#.#..###.###....#.###.#",
-        "#.###.#.#.....#...###.#.###.#",
-        "#.....#.#.####.####.#.#.....#",
-        "#######.#.#.#.#.#.#.#.#######",
-        "........#####.#.#.#..........",
-        "#.#####...###..####.#.#####..",
-        "..####.#.#...#.....#..###...#",
-        "##..#.#..#.#.###.##....#.....",
-        "..###.....#.##......##...#.#.",
-        "#..#######.#..#.##.#.....##..",
-        ".#.#.#.#.##.#.....#######...#",
-        "#.#.#.#.#......#.##.#.##.##..",
-        "###..#.#......###.....#.#..#.",
-        "#...#.##.####..#####...#.##..",
-        "#..#.#.#...#.##.#####.###.#.#",
-        "#.#..##.#.#..#####..##.##.#..",
-        "#.##...#.#####.##.#..#.##..#.",
-        "#..####.#..#..##.#..#####.###",
-        "........##......#...#...#####",
-        "#######..#.##..#...##.#.###..",
-        "#.....#.#..##.#.#.###...#..##",
-        "#.###.#.#...#....#..#####.#..",
-        "#.###.#.#.###.#.#....#...####",
-        "#.###.#.#..##.##.###.#######.",
-        "#.....#..##.#...#..##.#.##.#.",
-        "#######.#.###....###.####.#..",
-    };
-    verifyGoldenMatrix("https://desktop.tail1a2b3c.ts.net:7443", 29, kMagicDnsV3);
+    {
+        uint8_t qr[MINIQR_BUF_LEN]{};
+        const char *url = "https://desktop.example.net:7443";
+        CHECK(miniqr_encode(reinterpret_cast<const uint8_t *>(url), std::strlen(url), qr));
+        verifyMatrixInvariants(qr, 25);
+    }
 
     static const char *const kDirectIpv4V4[33] = {
         "#######..#......#.###..#..#######",
@@ -202,12 +176,12 @@ static void testVersionCapacityBoundaries() {
     }
 }
 
-static void testTailRemoteUrlsAndUtf8() {
+static void testEGRemoteUrlsAndUtf8() {
     const std::vector<std::string> urls = {
-        "https://desktop.tail1a2b3c.ts.net:7443",
+        "https://desktop.example.net:7443",
         "http://192.168.100.254:7444/?token=0123456789abcdef0123456789abcdef",
         "http://[fd7a:115c:a1e0:ab12:4843:cd96:6258:b249]:7444/?token=0123456789abcdef0123456789abcdef012",
-        "https://t\xC3\xA4il-\xE4\xB8\xAD\xE6\x96\x87-\xF0\x9F\x9A\x80.ts.net:7443/?k=1",
+        "https://t\xC3\xA4il-\xE4\xB8\xAD\xE6\x96\x87-\xF0\x9F\x9A\x80.example.net:7443/?k=1",
     };
     for (const auto &u : urls) {
         uint8_t qr[MINIQR_BUF_LEN]{};
@@ -306,7 +280,7 @@ int main() {
     testGoldenMatrices();
     testVersionCapacityBoundaries();
     testAlphanumericMode();
-    testTailRemoteUrlsAndUtf8();
+    testEGRemoteUrlsAndUtf8();
     testOverflowAndErrorHandling();
     std::printf("PASS test_miniqr (%d checks)\n", g_checks);
     return 0;

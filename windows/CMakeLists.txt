@@ -1,13 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
-if(DEFINED TAILREMOTE_VERSION AND NOT DEFINED EGREMOTE_VERSION)
-  set(EGREMOTE_VERSION "${TAILREMOTE_VERSION}")
-endif()
-set(EGREMOTE_VERSION "1.0.0" CACHE STRING "EGRemote release version (e.g. 1.0.0 or v1.0.0)")
+set(EGREMOTE_VERSION "1.0.1" CACHE STRING "EGRemote release version (e.g. 1.0.0 or v1.0.0)")
 string(REGEX REPLACE "^[vV]" "" _tv_ver "${EGREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
-  set(TV_NUMERIC_VERSION "1.0.0")
+  set(TV_NUMERIC_VERSION "1.0.1")
 endif()
 project(EGRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
@@ -165,7 +162,6 @@ add_executable(EGRemote WIN32
   panel/PanelMessages.cpp
   panel/PanelLayout.cpp
   panel/PanelDraw.cpp
-  panel/PanelPeer.cpp
   panel/PanelActions.cpp
   panel/PanelRender.cpp
   panel/PanelDialogs.cpp
@@ -204,14 +200,14 @@ target_compile_definitions(EGRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN U
 target_link_options(EGRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
 target_link_libraries(EGRemote.Setup PRIVATE kernel32 user32)
 
-option(TAILREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
-if(TAILREMOTE_HTTP_TESTS)
-  add_executable(tailremote-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
-  target_link_libraries(tailremote-http-test PRIVATE host)
+option(EGREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
+if(EGREMOTE_HTTP_TESTS)
+  add_executable(egremote-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
+  target_link_libraries(egremote-http-test PRIVATE host)
 endif()
 
-option(TAILREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
-if(TAILREMOTE_BUILD_TESTS)
+option(EGREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
+if(EGREMOTE_BUILD_TESTS)
   enable_testing()
 
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)

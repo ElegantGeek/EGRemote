@@ -44,7 +44,7 @@ def verify(setup, portable):
         expected = {zi.filename: hashlib.sha256(archive.read(zi)).hexdigest()
                     for zi in archive.infolist() if not zi.is_dir()}
         assert all(zi.compress_type == 8 for zi in archive.infolist())
-    with tempfile.TemporaryDirectory(prefix='trl2-verify-') as folder:
+    with tempfile.TemporaryDirectory(prefix='egl2-verify-') as folder:
         root = Path(folder)
         zipout = root / 'zip'
         zipout.mkdir()
@@ -65,8 +65,8 @@ def verify(setup, portable):
                 if process.poll() is not None:
                     raise RuntimeError(f'Setup exited before launching its payload: {process.returncode}')
                 time.sleep(0.1)
-            assert child, 'Bootstrap did not launch extracted TailRemote.exe'
-            stages = list(stagebase.glob('TailRemote-setup-*'))
+            assert child, 'Bootstrap did not launch extracted EGRemote.exe'
+            stages = list(stagebase.glob('EGRemote-setup-*'))
             assert len(stages) == 1, stages
             stage = stages[0]
             actual = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

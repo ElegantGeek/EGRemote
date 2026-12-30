@@ -284,7 +284,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
 }
 
 void stopUserHost() {
-    if (HWND existing = FindWindowW(L"TailRemoteHost", nullptr)) {
+    if (HWND existing = FindWindowW(L"EGRemoteHost", nullptr)) {
         PostMessageW(existing, WM_CLOSE, 0, 0);
         for (int i = 0; i < 30 && IsWindow(existing); ++i) Sleep(100);
     }

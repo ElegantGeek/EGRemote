@@ -182,7 +182,7 @@ void registerLocalGuard(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
         const bool hostLocal = state.local && state.local(r);
         const bool allowed = hostLocal || state.test;
-        if (!allowed || r.has_header("Tailscale-Funnel-Request") ||
+        if (!allowed ||
             (r.method != "GET" && r.method != "HEAD" &&
              r.get_header_value("Origin") != "http://" + r.get_header_value("Host"))) {
             replyError(res, "Local access required.", 403);
@@ -209,7 +209,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
             return http::Server::HandlerResponse::Handled;
         }
         auto host = r.get_header_value("Host");
-        if (r.has_header("Tailscale-Funnel-Request") || host.empty()) {
+        if (host.empty()) {
             replyError(res, "Direct connection required.", 403);
             return http::Server::HandlerResponse::Handled;
         }

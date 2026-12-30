@@ -38,8 +38,8 @@ NOTIFYICONDATAW icon{sizeof(icon)};
 constexpr UINT tray = WM_APP + 1;
 constexpr UINT msgStartupWarning = WM_APP + 2;
 constexpr UINT msgOpenPanel = WM_APP + 3;
-constexpr wchar_t kPanelWindowClass[] = L"TailRemote.NativePanel";
-constexpr wchar_t kPanelPortProp[] = L"TailRemote.ApiPort";
+constexpr wchar_t kPanelWindowClass[] = L"EGRemote.NativePanel";
+constexpr wchar_t kPanelPortProp[] = L"EGRemote.ApiPort";
 UINT taskbarCreatedMsg = 0;
 
 struct LaunchedPanel {
@@ -123,7 +123,7 @@ bool spawnPanelProcess(const wchar_t* params, PROCESS_INFORMATION& pi) {
 void requestOpenPanelOnExistingTray() {
     const ULONGLONG deadline = GetTickCount64() + 5000;
     while (true) {
-        if (HWND existing = FindWindowW(L"TailRemoteHost", nullptr)) {
+        if (HWND existing = FindWindowW(L"EGRemoteHost", nullptr)) {
             DWORD pid = 0;
             if (GetWindowThreadProcessId(existing, &pid) && pid) {
                 AllowSetForegroundWindow(pid);
@@ -144,7 +144,7 @@ void requestOpenPanelOnExistingTray() {
 }
 
 void closeExistingTrayAndWait(DWORD timeoutMs) {
-    HWND existing = FindWindowW(L"TailRemoteHost", nullptr);
+    HWND existing = FindWindowW(L"EGRemoteHost", nullptr);
     if (!existing) return;
     DWORD pid = 0;
     GetWindowThreadProcessId(existing, &pid);
@@ -445,7 +445,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
 
     taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW wc{};
-    wc.lpfnWndProc = messages; wc.hInstance = instance; wc.lpszClassName = L"TailRemoteHost";
+    wc.lpfnWndProc = messages; wc.hInstance = instance; wc.lpszClassName = L"EGRemoteHost";
     RegisterClassW(&wc);
     HWND window = CreateWindowW(wc.lpszClassName, L"EGRemote", 0, 0,0,0,0,nullptr,nullptr,instance,nullptr);
     if (!window) {

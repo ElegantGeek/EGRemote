@@ -5,7 +5,7 @@ description: Autonomously install, configure networking, start, inspect, and tro
 
 # EGRemote Agent Skill
 
-EGRemote is an open-source (AGPL-3.0) fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote), kept under the original AGPL-3.0 license and author attribution. It is an ultra-lightweight, zero-relay P2P remote desktop host for Windows (x64, 10/11); Linux Wayland and macOS layouts follow the upstream code but are not packaged for this fork. Only controlled hosts install it.
+EGRemote is an open-source (AGPL-3.0) fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote), kept under the original AGPL-3.0 license and author attribution. It is an ultra-lightweight, zero-relay P2P remote desktop host for Windows (x64, 10/11); this fork retains only the Windows host and browser viewer. Only controlled hosts install it.
 
 ## Principles
 - **Reply in the user's language.** Detect OS and CPU arch first; fail fast only on truly unsupported environments.
@@ -13,7 +13,7 @@ EGRemote is an open-source (AGPL-3.0) fork of [TailRemote by Lewis Orton](https:
 - **ELI5 when needed**: Explain in one sentence that EGRemote has no relay server, so access outside Wi-Fi uses a private "virtual LAN cable" (LAN or a VPN/WireGuard mesh the host and viewer already share).
 
 ## 1. Network Choice
-- EGRemote uses **Direct networking only**: plain LAN, or an existing VPN / WireGuard mesh (Headscale, NetBird, ZeroTier, custom WireGuard). There is no Tailscale mode.
+- EGRemote uses **Direct networking only**: plain LAN, or an existing VPN / WireGuard mesh (Headscale, NetBird, ZeroTier, custom WireGuard).
 - Reuse any active VPN/mesh the host and viewing device are already joined to; otherwise default to **Local LAN only**.
 - Configure the host and remind the user to join the viewing device to the same network.
 

@@ -393,7 +393,7 @@ bool isUserHostRunning() {
     };
     if (checkMutex(L"Local\\EGRemote.Host") || checkMutex(L"Local\\EGRemote.Tray"))
         return true;
-    return FindWindowW(L"TailRemoteHost", nullptr) != nullptr;
+    return FindWindowW(L"EGRemoteHost", nullptr) != nullptr;
 }
 
 void startWork() {
@@ -655,7 +655,7 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             return 0;
         }
         if (id == IdPrivacy) {
-            ShellExecuteW(w, L"open", L"https://tailremote.com/privacy", nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(w, L"open", L"https://github.com/ElegantGeek/EGRemote", nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
         }
         if (id == IdAction) {

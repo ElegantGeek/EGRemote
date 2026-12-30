@@ -1,6 +1,6 @@
 # TailRTC
 
-**TailRTC** is an independent, pure C11 WebRTC host engine created by [Lewis Orton](https://lewiso.com/about) for [TailRemote](https://tailremote.com) to stream a macOS, Windows, or Omarchy / Arch Linux desktop directly to standard browsers (Chrome, Safari, Firefox). It is not a general-purpose WebRTC SDK.
+**TailRTC** is an independent, pure C11 WebRTC host engine created by [Lewis Orton](https://lewiso.com/about) for TailRemote (upstream), and used by EGRemote to stream a Windows desktop directly to standard browsers (Chrome, Safari, Firefox). It is not a general-purpose WebRTC SDK.
 
 ## Feature Set Comparison
 
@@ -11,9 +11,8 @@
 | Weak-network repair & congestion control | Yes (NACK, RTX, PLI/FIR, TWCC/GCC, Pacer) | **Yes** (RFC 4585 NACK, RFC 4588 RTX, PLI/FIR, pure C11 TWCC/GCC Trendline BWE, token-bucket pacer) |
 | System audio **send** (Opus) | Yes (`libopus`) | **Yes** (`AudioToolbox` on macOS, zero-dependency `TailOpus` on Windows & Linux + 64-slot priority audio ring) |
 | Reliable ordered DataChannel (`input` / clipboard) | Yes (`dcSCTP` + Abseil, C++20) | **Yes** (pure C11 SCTP-over-DTLS + RFC 8832 DCEP, up to 262 KiB fragmented messages, CRC-32C, SACK/fast-rtx/T3) |
-| Tailscale-only transport enforcement | Application-level SDP filtering | **C engine enforced** (`100.64.0.0/10`, `::ffff:100.64.0.0/106`, `fd7a:115c:a1e0::/48`) |
 | Video/audio **receive**, SW codecs (VP8/VP9/AV1), NetEq, AEC3 | Yes (multi-MB) | **No** (a remote desktop host does not decode remote video or cancel mic echo) |
-| Multi-party SFU/MCU, Simulcast/SVC, TURN relay | Yes | **No** (point-to-point over Tailscale / LAN) |
+| Multi-party SFU/MCU, Simulcast/SVC, TURN relay | Yes | **No** (point-to-point over LAN / VPN) |
 | Native footprint | **~12 MB** (stock `WebRTC.framework`) | **~325 KB** minimal Mbed TLS 3.6.4 (or system OpenSSL 3 on Linux) + ~176 KB `CTailRTC`; **~500 KB** signed macOS `.dmg` & Windows `setup.exe`, **~281 KB** Arch `.pkg.tar.zst` |
 
 ## Architecture & Module Map
@@ -71,6 +70,6 @@ done
 ---
 
 <sub>
-Licensed under <a href="../LICENSE">AGPL-3.0</a> · Part of <a href="https://tailremote.com">TailRemote</a><br />
+Licensed under <a href="../LICENSE">AGPL-3.0</a> · Part of <a href="https://github.com/ElegantGeek/EGRemote">EGRemote</a> (based on TailRemote by Lewis Orton)<br />
 Built by <a href="https://lewiso.com/about">Lewis Orton</a>
 </sub>

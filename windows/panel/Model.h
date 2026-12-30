@@ -31,9 +31,6 @@ inline uint16_t apiPort() {
     static const uint16_t cached = []() -> uint16_t {
         wchar_t buf[16]{};
         DWORD n = GetEnvironmentVariableW(L"EGREMOTE_PANEL_PORT", buf, ARRAYSIZE(buf));
-        if (!(n > 0 && n < ARRAYSIZE(buf))) {
-            n = GetEnvironmentVariableW(L"TAILREMOTE_PANEL_PORT", buf, ARRAYSIZE(buf));
-        }
         if (n > 0 && n < ARRAYSIZE(buf)) {
             wchar_t *end = nullptr;
             unsigned long v = wcstoul(buf, &end, 10);

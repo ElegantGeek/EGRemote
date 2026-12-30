@@ -40,9 +40,9 @@ struct QrCode {
 using namespace panel;
 using Microsoft::WRL::ComPtr;
 
-constexpr wchar_t mainClass[] = L"TailRemote.NativePanel";
-constexpr wchar_t portClass[] = L"TailRemote.PortPopover";
-constexpr wchar_t vddClass[] = L"TailRemote.VddDialog";
+constexpr wchar_t mainClass[] = L"EGRemote.NativePanel";
+constexpr wchar_t portClass[] = L"EGRemote.PortPopover";
+constexpr wchar_t vddClass[] = L"EGRemote.VddDialog";
 
 
 constexpr UINT fetched = WM_APP + 1, serviceDone = WM_APP + 3, directDone = WM_APP + 4,

@@ -45,11 +45,6 @@ std::string driverPlatformKey() {
     return "windows-x64-vdd";
 }
 
-bool httpGetString(const std::wstring& url, std::string& out, int timeoutMs) {
-    std::string err;
-    return tv::http::getString(url, out, err, L"EGRemote-VDD/1.0", nullptr, 2 * 1024 * 1024, timeoutMs, timeoutMs);
-}
-
 bool httpDownloadFile(const std::wstring& url, const std::wstring& dest, std::string& error) {
     return tv::http::downloadFile(url, dest, error, L"EGRemote-VDD/1.0", 64ULL * 1024ULL * 1024ULL, 10000, 15000);
 }
@@ -72,8 +67,7 @@ DriverSpec pinnedDriverSpec() {
     return {
         "26.12.3",
         {
-            "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip",
-            "https://dl.tailremote.com/drivers/vdd/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
+            "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
         },
         "9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066"
     };
@@ -111,7 +105,6 @@ bool isApprovedVddMirrorUrl(std::string_view url) {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
-        "dl.tailremote.com",
     };
     for (const auto allowed : kAllowedHosts) {
         if (host == allowed) return true;
@@ -144,12 +137,7 @@ DriverSpec mergeRemoteDriverManifest(const DriverSpec& pinned, std::string_view 
 }
 
 DriverSpec resolveDriverSpec() {
-    auto spec = pinnedDriverSpec();
-    std::string body;
-    if (httpGetString(updater::kManifestUrl, body, 3000)) {
-        spec = mergeRemoteDriverManifest(spec, body);
-    }
-    return spec;
+    return pinnedDriverSpec();
 }
 
 namespace detail {

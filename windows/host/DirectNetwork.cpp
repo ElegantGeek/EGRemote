@@ -42,7 +42,6 @@ std::string classifyInterface(const std::string& ip, const std::string& friendly
     std::array<int, 4> parts{};
     const auto lowerName = toLower(friendlyName);
     const bool looksVpn = ifType == IF_TYPE_TUNNEL ||
-                          lowerName.find("tailscale") != std::string::npos ||
                           lowerName.find("wireguard") != std::string::npos ||
                           lowerName.find("zerotier") != std::string::npos ||
                           lowerName.find("vpn") != std::string::npos ||

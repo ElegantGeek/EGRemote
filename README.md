@@ -6,7 +6,7 @@
 
 # EGRemote
 
-**Zero-relay direct remote desktop over LAN / VPN. No account, no relay, no Tailscale.**
+**Zero-relay direct remote desktop over LAN / VPN. No account, no relay.**
 
 > **Based on TailRemote by Lewis Orton** ([https://github.com/LewisOrton/tailremote](https://github.com/LewisOrton/tailremote)) — retained under the original AGPL-3.0 license and author attribution.
 
@@ -20,9 +20,10 @@
 
 ## Overview
 
-EGRemote is a fork of TailRemote. It keeps the ultra-lightweight native host and the browser-only viewer experience, but removes the Tailscale / tailnet integration and replaces the shared static token with a rotating TOTP code.
+EGRemote is a fork of TailRemote. It keeps the ultra-lightweight native host and the browser-only viewer experience, but ships **only a Windows host** and replaces the shared static token with a rotating TOTP code.
 
-- **Direct networking only**: plain LAN, or an existing VPN / WireGuard mesh (Headscale, NetBird, ZeroTier, custom WireGuard). No Tailscale mode, no tailnet relay.
+- **Windows host only**: this fork retains the Windows x64 host and browser viewer; the upstream Linux/macOS hosts and their CI are removed.
+- **Direct networking only**: plain LAN, or an existing VPN / WireGuard mesh (NetBird, ZeroTier, custom WireGuard).
 - **TOTP login**: 6-digit authenticator code (RFC 6238, HMAC-SHA1, 30s period, ±1 step); the web/host session dies the moment the active session disconnects, and the secret can be reset from the local panel.
 - **No remote update**: the host does not check for upgrades or download remote i18n language packs.
 - **No mDNS broadcast**: local discovery is not advertised; the LAN/VPN address shown in the panel is what viewers connect to.
@@ -76,7 +77,7 @@ EGRemote is licensed under **AGPL-3.0** — see [LICENSE](LICENSE). It is based 
 <div align="center">
 
 <sub>
-Licensed under <a href="LICENSE">AGPL-3.0</a> · <a href="SECURITY.md">Security</a> · <a href="THIRD_PARTY_LICENSES.md">Third-Party Licenses</a> · Not affiliated with Tailscale Inc.<br />
+Licensed under <a href="LICENSE">AGPL-3.0</a> · <a href="SECURITY.md">Security</a> · <a href="THIRD_PARTY_LICENSES.md">Third-Party Licenses</a><br />
 Based on <a href="https://github.com/LewisOrton/tailremote">TailRemote</a> by <a href="https://lewiso.com/about">Lewis Orton</a> · Upstream support: <a href="https://buymeacoffee.com/lewisorton">Buy Me a Coffee</a>
 </sub>
 

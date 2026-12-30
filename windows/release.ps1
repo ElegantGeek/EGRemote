@@ -135,10 +135,10 @@ public static class EGRemoteResEmbed {
 }
 "@
         }
-        $lzmaPath=Join-Path $stage 'payload.trl2'
+        $lzmaPath=Join-Path $stage 'payload.egl2'
         & $pythonExe @pythonArgs "$PSScriptRoot/package_payload.py" payload $bundle $lzmaPath
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $lzmaPath)) {
-            throw "TRL2 payload compression or round-trip verification failed"
+            throw "EGL2 payload compression or round-trip verification failed"
         }
         $payloadBytes=[System.IO.File]::ReadAllBytes($lzmaPath)
         $hUpd=[EGRemoteResEmbed]::BeginUpdateResourceW($setupStage, $false)

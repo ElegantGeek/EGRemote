@@ -19,8 +19,8 @@ $platform='x64'
 $buildUnitTests=if($Tests -or $UnitTests){'ON'}else{'OFF'}
 $buildHttpTests=if($HttpTests){'ON'}else{'OFF'}
 & cmake -S "$root/windows" -B $build -A $platform `
-    "-DTAILREMOTE_BUILD_TESTS=$buildUnitTests" `
-    "-DTAILREMOTE_HTTP_TESTS=$buildHttpTests" `
+    "-DEGREMOTE_BUILD_TESTS=$buildUnitTests" `
+    "-DEGREMOTE_HTTP_TESTS=$buildHttpTests" `
     "-DEGREMOTE_VERSION=$Version" | Out-Host
 if($LASTEXITCODE -ne 0){throw 'CMake configure failed'}
 & cmake --build $build --config Release --parallel | Out-Host

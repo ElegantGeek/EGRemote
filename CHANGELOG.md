@@ -3,6 +3,18 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.1
+
+> Maintenance cleanup release. Attribution to TailRemote by Lewis Orton and the AGPL-3.0 license remain unchanged.
+
+- **Windows-only fork cleanup**: removed the upstream `linux/` and `macos/` host directories, upstream `.github/` CI workflows/templates, `docs/i18n/` translations and unused SVG/JPEG assets; README notes that this fork keeps only the Windows host and browser viewer.
+- **Documentation rewritten for EGRemote**: `SECURITY.md` now documents Direct-only networking, TOTP authentication, per-IP backoff, session teardown, privacy, and fork security reporting; `docs/DEVELOPMENT.md` and `windows/README.md` describe the Windows build/release workflow only.
+- **i18n cleanup**: removed unreferenced Tailscale/Tailnet strings and the HTTPS guide keys from `I18n.h/.cpp/I18nLocales.inc` across all 9 language blobs.
+- **Internal compatibility names migrated**: window class/property names `EGRemoteHost`, `EGRemote.NativePanel`, `EGRemote.ApiPort`, `EGRemote.PortPopover`, `EGRemote.VddDialog`, `EGRemote.PopupMenu`; uninstall environment variables `EG_UNINSTALL_*`; payload container magic `EGL1`/`EGL2`; CMake options `EGREMOTE_BUILD_TESTS` / `EGREMOTE_HTTP_TESTS`; panel port env `EGREMOTE_PANEL_PORT`.
+- **External links and VDD mirror cleaned**: AI troubleshooting prompt links to this repository's `SKILL.md`; installer privacy link points to the EGRemote repository; removed the `dl.tailremote.com` Virtual Display Driver mirror, its allow-list entry, and remote VDD manifest fetching (official GitHub Virtual-Display-Driver URL only).
+- **Dead code removed**: deleted unused `panel/BrowserSelect.h` and empty `panel/PanelPeer.cpp`; removed unused tailrtc Tailscale-only transport enforcement and its test scenario, obsolete platform/update test scripts, and stale Tailscale references in tests/scripts.
+- **Packaging**: version bumped to `1.0.1`; release artifacts `EGRemote-1.0.1-windows-x64.zip` and `EGRemote-1.0.1-windows-x64-setup.exe`.
+
 ## EGRemote v1
 
 > Fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote), retained under the original AGPL-3.0 license and original author attribution. Upstream release history below is preserved unchanged.

@@ -65,7 +65,7 @@ bool isExcludedIPv4(uint32_t addr) {
 
 bool isExcludedAdapterText(const std::string& lower) {
     static constexpr const char* kExcluded[] = {
-        "tailscale", "wintun", "wireguard", "zerotier", "tap-windows",
+        "wintun", "wireguard", "zerotier", "tap-windows",
         "virtualbox", "vmware", "hyper-v", "vethernet", "loopback",
         "teredo", "isatap", "6to4", "bluetooth"
     };

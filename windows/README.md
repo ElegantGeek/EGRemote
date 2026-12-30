@@ -1,6 +1,6 @@
 # Windows host
 
-Install via the `EGRemote.Setup.exe` installer (or extract the portable `.zip` and run `EGRemote.exe` in the signed-in desktop session). EGRemote uses Direct networking only — plain LAN or an existing VPN / WireGuard mesh; there is no Tailscale mode. The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the direct address shown in the panel on another device sharing the same LAN/VPN.
+Install via the `EGRemote.Setup.exe` installer (or extract the portable `.zip` and run `EGRemote.exe` in the signed-in desktop session). EGRemote uses Direct networking only — plain LAN or an existing VPN / WireGuard mesh. The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the direct address shown in the panel on another device sharing the same LAN/VPN.
 
 ## Command-line build
 

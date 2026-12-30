@@ -166,7 +166,7 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
     }
 }
 
-bool stopTailRemoteServiceIfRunning() {
+bool stopEGRemoteServiceIfRunning() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
     SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
@@ -192,7 +192,7 @@ bool stopTailRemoteServiceIfRunning() {
     return wasRunning;
 }
 
-void startTailRemoteService() {
+void startEGRemoteService() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return;
     SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_START);
@@ -619,18 +619,18 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
         return 1;
     }
 
-    // Ask running TailRemoteHost tray window to close gracefully
-    if (HWND hostWnd = FindWindowW(L"TailRemoteHost", nullptr)) {
+    // Ask running EGRemoteHost tray window to close gracefully
+    if (HWND hostWnd = FindWindowW(L"EGRemoteHost", nullptr)) {
         PostMessageW(hostWnd, WM_CLOSE, 0, 0);
     }
-    if (HWND panelWnd = FindWindowW(L"TailRemote.NativePanel", nullptr)) {
+    if (HWND panelWnd = FindWindowW(L"EGRemote.NativePanel", nullptr)) {
         PostMessageW(panelWnd, WM_CLOSE, 0, 0);
     }
 
     waitForPid(panelPid, 10000);
     waitForTargetDirProcesses(targetDir, 15000);
 
-    bool serviceWasRunning = stopTailRemoteServiceIfRunning();
+    bool serviceWasRunning = stopEGRemoteServiceIfRunning();
     const bool hardenForService =
         fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(targetDir);
     bool ok = true;
@@ -643,7 +643,7 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     if (ok) ensureFirewallRules(fs::join(targetDir, L"EGRemote.exe"));
 
     if (serviceWasRunning) {
-        startTailRemoteService();
+        startEGRemoteService();
         if (relaunchPanel) {
             auto hostExe = fs::join(targetDir, L"EGRemote.exe");
             if (fs::exists(hostExe))

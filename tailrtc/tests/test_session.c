@@ -506,9 +506,6 @@ int main(void)
     /* Scenario 4: Dual-stack IPv6 [::1] loopback session (ICE/STUN + DTLS + SRTP video) */
     run_ipv6_loopback_session_scenario();
 
-    /* Scenario 5: Tailscale-only enforcement rejects non-Tailscale candidates & packets */
-    run_tailscale_only_rejection_scenario();
-
     /* Scenario 6: Evicted out-of-history NACK triggers keyframe request without RTX */
     run_nack_evicted_keyframe_scenario();
 

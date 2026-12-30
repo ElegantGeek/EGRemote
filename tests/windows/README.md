@@ -7,17 +7,17 @@ transfer directory, in-memory Direct settings, and auth-rate-limit state. Direct
 are also bound to loopback. Occupied-port reservations use Windows
 `SO_EXCLUSIVEADDRUSE` to forbid wildcard/specific-address sharing. The
 launcher stops cooperatively over stdin. Only its own process may be killed on a
-shutdown timeout. The installed TailRemote service is never controlled.
+shutdown timeout. The installed EGRemote service is never controlled.
 
 From the repository root, in PowerShell:
 
 ```powershell
-cmake -S windows -B "$env:LOCALAPPDATA\TailRemoteBuild-tailrtc\build-x64" -A x64 -DTAILREMOTE_HTTP_TESTS=ON
-cmake --build "$env:LOCALAPPDATA\TailRemoteBuild-tailrtc\build-x64" --config Release --target TailRemote tailremote-http-test -j 4
+cmake -S windows -B "$env:LOCALAPPDATA\EGRemoteBuild-tailrtc\build-x64" -A x64 -DEGREMOTE_HTTP_TESTS=ON
+cmake --build "$env:LOCALAPPDATA\EGRemoteBuild-tailrtc\build-x64" --config Release --target EGRemote egremote-http-test -j 4
 python tests/windows/test_http_contract.py
 ```
 
-An alternate launcher is supported with `--host C:\absolute\path\tailremote-http-test.exe`.
+An alternate launcher is supported with `--host C:\absolute\path\egremote-http-test.exe`.
 The tests require Python 3 and the existing Windows build dependencies; no pip
 packages, browser, clipboard changes, capture sessions, or production port are used.
 
@@ -28,8 +28,7 @@ including HEAD stream alignment; Expect/Continue; small, empty, large fixed-leng
 and chunked uploads with exact byte verification; invalid chunks; FIN, RST, and
 chunked premature EOF cleanup after observing real partial writes; large UTF-8
 filename downloads; missing tokens; stalled downloads, independent connection
-progress and file release; static MIME types, HEAD lengths and traversal; Host,
-Origin, forwarding and Funnel checks; Direct bootstrap, auth cookies, rotation,
+progress and file release; static MIME types, HEAD lengths and traversal; Host and Origin checks; Direct bootstrap, auth cookies, rotation,
 file auth, rate limiting, configuration hot swap, rollback and disable; API size
 boundaries and malformed JSON/framing; coalesced requests; and 20 concurrent mixed
 requests. Upload collision and filename sanitization behavior is also checked.
@@ -37,8 +36,7 @@ requests. Upload collision and filename sanitization behavior is also checked.
 The suite requires immediate final responses for rejected Expect requests and
 connection closure after ambiguous framing or rejection with an unread body.
 Unpadded fixed-length and chunked pipelines verify that prefetched bytes survive
-request boundaries. The fixture uses a loopback Direct listener. It cannot exercise
-the production SYSTEM tailscaled peer check.
+request boundaries. The fixture uses a loopback Direct listener. It runs entirely on loopback.
 
 ## Fixture hooks
 

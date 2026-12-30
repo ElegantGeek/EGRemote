@@ -225,8 +225,8 @@ static void removeShortcuts() {
 }
 
 static void stopRunningInstances() {
-    if (HWND h = FindWindowW(L"TailRemote.NativePanel", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
-    if (HWND h = FindWindowW(L"TailRemoteHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
+    if (HWND h = FindWindowW(L"EGRemote.NativePanel", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
+    if (HWND h = FindWindowW(L"EGRemoteHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (scm) {
         SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);

@@ -45,17 +45,17 @@ def main():
             rawpath, payload = root / 'raw', root / 'payload'
             rawpath.write_bytes(raw)
             payload.write_bytes(encode(raw, records))
-            subprocess.run([harness, '--verify-trl2', str(payload), str(rawpath)], check=True)
+            subprocess.run([harness, '--verify-egl2', str(payload), str(rawpath)], check=True)
             filters = [dict(id=lzma.FILTER_X86), FILTER]
-            payload.write_bytes(struct.pack('<4sBIQ', b'TRL1', 48, FILTER['dict_size'], len(raw)) +
+            payload.write_bytes(struct.pack('<4sBIQ', b'EGL1', 48, FILTER['dict_size'], len(raw)) +
                                 lzma.compress(raw, format=lzma.FORMAT_RAW, filters=filters))
-            subprocess.run([harness, '--verify-trl1', str(payload), str(rawpath)], check=True)
-        bundle = root / 'TailRemote'
+            subprocess.run([harness, '--verify-egl1', str(payload), str(rawpath)], check=True)
+        bundle = root / 'EGRemote'
         bundle.mkdir()
-        (bundle / 'TailRemote.exe').write_bytes(pe)
+        (bundle / 'EGRemote.exe').write_bytes(pe)
         (bundle / '测试.txt').write_bytes(code)
         portable_zip(bundle, root / 'portable.zip')
-        print('PASS: TRL2, TRL1, pdata, fuzz and Zopfli ZIP contracts')
+        print('PASS: EGL2, EGL1, pdata, fuzz and Zopfli ZIP contracts')
 
 
 if __name__ == '__main__':

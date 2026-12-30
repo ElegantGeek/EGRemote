@@ -2,31 +2,32 @@
 
 ## Security Model
 
-TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:
+EGRemote is a Windows-hosted, browser-viewed remote desktop built around peer-to-peer, end-to-end encrypted WebRTC:
 
-- **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no TailRemote account.
-- **Direct Mode (LAN / VPN)**: Serves the web UI, authentication, and signaling over plain HTTP (no built-in TLS) using a host-generated access token, per-IP rate limiting, and `HttpOnly`/`SameSite` session cookies, with WebRTC DTLS/SRTP for media and data. Because HTTP authentication and WebRTC signaling are unencrypted, an active or passive attacker on an untrusted LAN can intercept the access token or session cookie, or perform a man-in-the-middle attack on signaling SDP (including DTLS fingerprints). Use Direct Mode only on a trusted private LAN or inside an encrypted VPN/mesh tunnel, and never expose the Direct Mode port to the public internet or untrusted networks.
-- **Privileged input (Remote Unlock)**: On macOS, uses a minimal local-only `SMAppService` LaunchDaemon that accepts input only from the authenticated local host process for the active console user. On Windows, runs via a `LocalSystem` Windows Service that launches the host in the active console session for Session 0, lock-screen capture, and SAS (`Ctrl+Alt+Del`) access, and requires a protected admin-only installation directory (such as the standard installer).
+- **Direct Network only (LAN / VPN)**: The Windows host serves the web UI, authentication, and signaling over plain HTTP on a LAN or VPN interface (no built-in TLS). Login uses a rotating **TOTP** code (RFC 6238, HMAC-SHA1, 6 digits, 30-second period, ±1 step, replay-protected) and an `HttpOnly` / `SameSite` session cookie. Authentication failures are rate-limited per source IP with exponential backoff (5 failures before lockout). Media and input use WebRTC DTLS/SRTP.
+- **Trusted networks only**: Because HTTP authentication and WebRTC signaling are unencrypted, an active or passive attacker on an untrusted LAN can intercept the TOTP session or perform a man-in-the-middle attack on signaling SDP (including DTLS fingerprints). Use EGRemote only on a trusted private LAN or inside an encrypted VPN/mesh tunnel, and never expose the Direct Network port to the public internet.
+- **TOTP pairing secret**: The authenticator pairing QR code and secret can be shown only once from the local Windows panel. Resetting TOTP generates a new secret and invalidates all existing browser sessions. Sessions are destroyed when the active host/client session disconnects.
+- **Privileged input (Remote Unlock)**: Remote Unlock runs as a `LocalSystem` Windows Service that launches the host in the active console session for Session 0, lock-screen capture, and SAS (`Ctrl+Alt+Del`) access. It requires the protected admin-only installation directory installed by the standard setup.
+- **Windows host only**: This fork ships only the Windows x64 host and browser viewer. Linux and macOS hosts from upstream are not included.
 
 ## Explicitly Out of Scope
 
 The following are intentional design boundaries and are not treated as security vulnerabilities:
 
-- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. TailRemote is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
-- **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
-- **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
+- **Direct Network transport**: Direct Network is for trusted LAN/VPN networks only (plain HTTP signaling with TOTP, per-IP exponential backoff, and session invalidation on disconnect).
+- **Authorized viewer actions**: Once a viewer is authenticated and authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or input injection) are expected behavior, not privilege escalation.
 - **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.
-- **Update checks, locale packs, and unsigned test builds**: Periodic update checks contact `https://updates.tailremote.com/latest.json` and non-English web UI locale packs are fetched on demand from `https://dl.tailremote.com` and cached locally (no analytics or user tracking). Self-built or unsigned development builds intentionally skip release signature pinning.
+- **No remote updates or locale downloads**: EGRemote does not check for updates, download remote language packs, or broadcast mDNS discovery records. There are no analytics or user-tracking endpoints.
 - **Unverified static/automated scans**: Reports must include a concrete, reproducible proof of concept against a running current release rather than unverified static-analysis or automated checklist output.
 
 ## Release Integrity & Privacy
 
-- Official published releases on `github.com/LewisOrton/tailremote/releases` are built directly from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`), GitHub build provenance attestations, and OS code signatures (Apple Developer ID signing and notarization on macOS; Authenticode EV on Windows when signing is configured; unsigned CI or fork builds are for testing only).
-- TailRemote collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to `https://updates.tailremote.com/latest.json` for update checks and `https://dl.tailremote.com` for cached non-English web UI locale packs). All video, audio, and input stays peer-to-peer on your own network.
+- Published releases on `github.com/ElegantGeek/EGRemote/releases` are built from public source. Release assets include SHA-256 checksums in the release notes; unsigned fork builds are provided as-is for testing and self-hosting.
+- EGRemote collects zero telemetry, analytics, or user data. All video, audio, input, and clipboard traffic stays peer-to-peer on your own network.
 
 ## Supported Versions
 
-Security fixes are released for the latest version of TailRemote.
+Security fixes are released for the latest version of EGRemote.
 
 | Version | Supported |
 | :--- | :--- |
@@ -36,24 +37,22 @@ Security fixes are released for the latest version of TailRemote.
 ## Crash Dump & Diagnostic Privacy
 
 - **Do not attach `.dmp` process/memory dumps or public cloud-drive dump links to public GitHub issues**, as memory dumps may contain private paths, clipboard contents, or session data.
-- For public bug reports, share only redacted `tailremote status` output, `Copy for AI` diagnostics, or plain-text stack traces.
-- If a raw crash dump is requested for investigation, send it privately to **`hello@lewiso.com`** (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
+- For public bug reports, share only redacted `egremote status` output, `Copy for AI` diagnostics, or plain-text stack traces.
+- If a raw crash dump is requested for investigation, send it privately via a GitHub security advisory rather than a public issue. Dumps are deleted immediately after investigation.
 
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/LewisOrton/tailremote/security/advisories/new)** to send a private report directly to Lewis Orton.
+Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/ElegantGeek/EGRemote/security/advisories/new)** to send a private report to the EGRemote maintainer.
 
 Please include:
 - A clear description of the vulnerability and potential impact
 - Steps to reproduce or a minimal proof of concept
-- Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and TailRemote version
+- Affected component (Windows host, panel, web viewer, installer, or CLI) and EGRemote version
 
 I aim to acknowledge reports within 48 hours and coordinate a fix before public disclosure.
 
-## Security Acknowledgments
+## Attribution
 
-Thanks to the following community members for responsibly reporting security improvements:
-
-- **v2.3.0**: @ATTILA-KRB, @BenjaminJornet, @gavinmcfall, @imateusdev, @Laertees, @Liam-G, @sancri430-dev, @stilwellj1983, @sudoBrandino
+EGRemote is based on TailRemote by Lewis Orton (https://github.com/LewisOrton/tailremote), licensed under AGPL-3.0. The original copyright, license, and author attribution are preserved.

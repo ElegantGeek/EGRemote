@@ -214,7 +214,7 @@ static void testHeaderValidation() {
     std::vector<uint8_t> bad(TR_LZMA_HEADER_SIZE + 5u, 0u);
     CHECK(!TrLzmaParseHeader(bad.data(), bad.size(), &hdr)); // bad magic
 
-    bad[0] = 'T'; bad[1] = 'R'; bad[2] = 'L'; bad[3] = '1';
+    bad[0] = 'E'; bad[1] = 'G'; bad[2] = 'L'; bad[3] = '1';
     bad[4] = 225u; // invalid prop (>= 225)
     CHECK(!TrLzmaParseHeader(bad.data(), bad.size(), &hdr));
 
@@ -244,23 +244,23 @@ static std::vector<uint8_t> readFile(const char *path) {
     return out;
 }
 
-static void verifyTrl1File(const char *trl1Path, const char *rawPath) {
-    const auto trl1 = readFile(trl1Path);
+static void verifyEgl1File(const char *egl1Path, const char *rawPath) {
+    const auto egl1 = readFile(egl1Path);
     const auto raw = readFile(rawPath);
 
     TrLzmaHeader hdr{};
-    CHECK(TrLzmaParseHeader(trl1.data(), trl1.size(), &hdr) == 1);
+    CHECK(TrLzmaParseHeader(egl1.data(), egl1.size(), &hdr) == 1);
     CHECK(hdr.uncompressedSize == raw.size());
 
     std::vector<uint8_t> out(static_cast<size_t>(hdr.uncompressedSize));
     std::vector<uint16_t> probs((hdr.probsBytes + 1u) / sizeof(uint16_t));
-    CHECK(TrLzmaBcjDecode(trl1.data(), trl1.size(), out.data(), out.size(),
+    CHECK(TrLzmaBcjDecode(egl1.data(), egl1.size(), out.data(), out.size(),
                           probs.data(), probs.size() * sizeof(uint16_t)) == 1);
     CHECK(out == raw);
 }
 
-static void verifyTrl2File(const char *path, const char *rawPath) {
-    verifyTrl1File(path, rawPath);
+static void verifyEgl2File(const char *path, const char *rawPath) {
+    verifyEgl1File(path, rawPath);
     auto src = readFile(path);
     const auto raw = readFile(rawPath);
     TrLzmaHeader hdr{};
@@ -302,12 +302,12 @@ int main(int argc, char **argv) {
     testSyntheticPeAndFuzz();
     testHeaderValidation();
 
-    if (argc == 4 && std::strcmp(argv[1], "--verify-trl1") == 0) {
-        verifyTrl1File(argv[2], argv[3]);
+    if (argc == 4 && std::strcmp(argv[1], "--verify-egl1") == 0) {
+        verifyEgl1File(argv[2], argv[3]);
     }
 
-    if (argc == 4 && std::strcmp(argv[1], "--verify-trl2") == 0) {
-        verifyTrl2File(argv[2], argv[3]);
+    if (argc == 4 && std::strcmp(argv[1], "--verify-egl2") == 0) {
+        verifyEgl2File(argv[2], argv[3]);
     }
 
     std::printf("PASS: test_lzma_bcj (%d checks)\n", g_checks);

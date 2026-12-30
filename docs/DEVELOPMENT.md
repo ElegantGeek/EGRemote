@@ -1,80 +1,56 @@
 # Development, Packaging & Testing
 
-This document covers building EGRemote from source, signing/notarizing macOS releases (upstream layout), and running end-to-end tests.
+This document covers building EGRemote for Windows from source, packaging releases, and running tests. This fork ships only the Windows x64 host and browser viewer.
 
 ---
 
-## Build from Source
+## Build from Source (Windows)
 
-### macOS
-Requires Xcode Command Line Tools (Swift 5.10+) on Apple Silicon (macOS 13.0+):
-
-```sh
-./macos/install.sh
-open ~/Applications/TailRemote.app
-```
-
-This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
-
-Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
-
-### Windows
-Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
+Requires CMake 3.24+, Ninja or Visual Studio 2022 Build Tools, and Python 3 for packaging scripts. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
 
 ```powershell
-.\windows\build.ps1 -Architecture x64
+.\windows\build.ps1 -Architecture x64 -UnitTests
 ```
 
-### Omarchy / Arch Linux
-Requires CMake, Ninja, GCC, `wayland`, `wayland-protocols`, `libpipewire`, `wl-clipboard`, and `curl`:
+The build uses the in-tree C `tailrtc/` engine and the `tailrtc` Mbed TLS minimum build script (`tailrtc/scripts/build_mbedtls_min.ps1`).
 
-```sh
-./tailrtc/scripts/build_mbedtls_min.sh
-cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build
-ctest --test-dir linux/build --output-on-failure
-```
+For an isolated Ninja build, configure from a Visual Studio x64 developer prompt:
 
-### Slim WebRTC Source Build (macOS Benchmark / Receiver Harness Only)
-Production macOS, Windows, and Linux builds use the in-tree C `tailrtc/` engine. If you want to run the macOS head-to-head `MediaTransport` benchmark against libwebrtc M158 as a reference receiver:
-
-```sh
-# macOS: build slim WebRTC.xcframework for the reference receiver / benchmark harness
-./scripts/webrtc/build-macos.sh
-TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-path macos
+```powershell
+cmake -S windows -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DEGREMOTE_BUILD_TESTS=ON -DEGREMOTE_VERSION=1.0.1
+cmake --build out --parallel
+ctest --test-dir out --output-on-failure
 ```
 
 ---
 
-## Packaging & Notarization (macOS Release)
+## Packaging (Windows Release)
 
-To build a signed `.dmg` and `.zip` for distribution (requires a `Developer ID Application` certificate):
+Release scripts package the native installer and portable ZIP:
 
-```sh
-# One-time setup for Apple notarization credentials
-xcrun notarytool store-credentials tailremote \
-  --apple-id <your-apple-id> \
-  --team-id <YOUR_TEAM_ID> \
-  --password <app-specific-password>
-
-# Build, sign with hardened runtime, notarize, and staple
-NOTARY_PROFILE=tailremote ./macos/release.sh
+```powershell
+.\windows\release.ps1 -Architecture x64 -Version 1.0.1
 ```
 
-Output artifacts are written to `macos/dist/`.
+Output artifacts are written to `dist/`:
+- `EGRemote-<version>-windows-x64.zip` (portable bundle)
+- `EGRemote-<version>-windows-x64-setup.exe` (native installer)
+
+Requirements: Python 3 with `zopfli` (installed via `pip install -r windows/requirements-release.txt`). `-SkipBuild` reuses an existing Release build cache.
 
 ---
 
-## End-to-End Tests
+## Tests
 
-With a virtual display active on macOS, run the visual input fixture on the host:
+Run the Windows unit test suite through CMake/CTest (built with `-DEGREMOTE_BUILD_TESTS=ON`):
 
-```sh
-swift tests/e2e/input-fixture.swift
+```powershell
+ctest --test-dir out --output-on-failure
 ```
 
-On the viewer machine (Chrome + Node.js 22+):
+Packaging self-checks:
+- `python windows/package_payload.py` — EGL1/EGL2 payload round-trip
+- `python scripts/minify-web.py` — web asset minifier check
+- `tests/windows/test_http_contract.py` — raw TCP HTTP contract fixture (requires `-DEGREMOTE_HTTP_TESTS=ON`)
 
-```sh
-HEADED=1 node tests/e2e/viewer.mjs "$HOST_URL/display/virtual" --fixture
-```
+Some Direct Network ACL tests require an elevated (Administrator) shell on Windows.

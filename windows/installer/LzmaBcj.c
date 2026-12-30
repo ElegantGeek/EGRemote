@@ -55,7 +55,7 @@ static uint64_t read_u64_le(const uint8_t *p) {
 
 int TrLzmaParseHeader(const uint8_t *src, size_t srcSize, TrLzmaHeader *hdr) {
     if (!src || !hdr || srcSize < TR_LZMA_HEADER_SIZE + 5u) return 0;
-    if (src[0] != 'T' || src[1] != 'R' || src[2] != 'L' || (src[3] != '1' && src[3] != '2')) return 0;
+    if (src[0] != 'E' || src[1] != 'G' || src[2] != 'L' || (src[3] != '1' && src[3] != '2')) return 0;
 
     uint8_t prop = src[4];
     if (prop >= 9u * 5u * 5u) return 0;

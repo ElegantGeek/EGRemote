@@ -1,4 +1,4 @@
-"""TRL2 installer payload and standard Deflate ZIP release packaging."""
+"""EGL2 installer payload and standard Deflate ZIP release packaging."""
 import io
 import lzma
 from pathlib import Path
@@ -173,8 +173,8 @@ def encode(raw, records=()):
                             for s in packed[:3]) + (packed[3],))
     pdata_apply(check, records, restore=True)
     if check != raw:
-        raise ValueError('TRL2 round trip failed')
-    header = struct.pack('<4sBIQ9I', b'TRL2', 48, FILTER['dict_size'], len(raw),
+        raise ValueError('EGL2 round trip failed')
+    header = struct.pack('<4sBIQ9I', b'EGL2', 48, FILTER['dict_size'], len(raw),
                          *(len(s) for s in streams[:3]), *(len(s) for s in packed),
                          zlib.crc32(raw), len(records))
     return header + b''.join(struct.pack('<II', *r) for r in records) + b''.join(packed)

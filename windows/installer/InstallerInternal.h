@@ -83,17 +83,17 @@ inline DeferredUninstallCleanup buildDeferredUninstallCleanup(
         script += L"Start-Sleep -Milliseconds " + std::to_wstring(delayMs) + L"; ";
     }
     script +=
-        L"if ($env:TR_UNINSTALL_HOST) { Remove-Item -LiteralPath $env:TR_UNINSTALL_HOST -Force -ErrorAction SilentlyContinue }; "
-        L"if ($env:TR_UNINSTALL_LEGACY) { Remove-Item -LiteralPath $env:TR_UNINSTALL_LEGACY -Force -ErrorAction SilentlyContinue }; "
-        L"if ($env:TR_UNINSTALL_DIR) { try { [System.IO.Directory]::Delete($env:TR_UNINSTALL_DIR, $false) } catch {} }";
+        L"if ($env:EG_UNINSTALL_HOST) { Remove-Item -LiteralPath $env:EG_UNINSTALL_HOST -Force -ErrorAction SilentlyContinue }; "
+        L"if ($env:EG_UNINSTALL_LEGACY) { Remove-Item -LiteralPath $env:EG_UNINSTALL_LEGACY -Force -ErrorAction SilentlyContinue }; "
+        L"if ($env:EG_UNINSTALL_DIR) { try { [System.IO.Directory]::Delete($env:EG_UNINSTALL_DIR, $false) } catch {} }";
     DeferredUninstallCleanup out;
     out.commandLine = L"\"" + psExe + L"\" -NoProfile -NonInteractive -WindowStyle Hidden -Command \"" + script + L"\"";
     out.environmentBlock = buildChildEnvironmentBlock(
         parentEnvStrings,
         {
-            {L"TR_UNINSTALL_HOST", hostExe},
-            {L"TR_UNINSTALL_LEGACY", legacyUninstall},
-            {L"TR_UNINSTALL_DIR", targetDir},
+            {L"EG_UNINSTALL_HOST", hostExe},
+            {L"EG_UNINSTALL_LEGACY", legacyUninstall},
+            {L"EG_UNINSTALL_DIR", targetDir},
         });
     return out;
 }

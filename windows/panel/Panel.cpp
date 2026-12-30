@@ -51,7 +51,7 @@ static int hitControl(POINT pt) {
 
 static LRESULT onCreate(HWND w) {
     window = w;
-    SetPropW(w, L"TailRemote.ApiPort", reinterpret_cast<HANDLE>(static_cast<uintptr_t>(panel::apiPort())));
+    SetPropW(w, L"EGRemote.ApiPort", reinterpret_cast<HANDLE>(static_cast<uintptr_t>(panel::apiPort())));
     dpi = GetDpiForWindow(w);
     ensureD2D();
     colors();
@@ -303,7 +303,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_TIMER:
         return handlePanelTimer(w, a);
     case WM_DESTROY:
-        RemovePropW(w, L"TailRemote.ApiPort");
+        RemovePropW(w, L"EGRemote.ApiPort");
         for (UINT_PTR tid : {1u, 4u, 5u, 7u, 9u, 13u})
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))

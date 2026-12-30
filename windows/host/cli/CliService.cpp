@@ -37,7 +37,7 @@ bool launchTrayDetached() {
 }
 
 void ensureTrayRunning() {
-    if (FindWindowW(L"TailRemoteHost", nullptr)) return;
+    if (FindWindowW(L"EGRemoteHost", nullptr)) return;
     if (HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\EGRemote.Tray")) {
         CloseHandle(m);
         return;
@@ -154,7 +154,7 @@ int runStop() {
     } else if (serviceAttempted && !serviceErr.empty()) {
         return fail(serviceErr);
     }
-    if (HWND wnd = FindWindowW(L"TailRemoteHost", nullptr)) {
+    if (HWND wnd = FindWindowW(L"EGRemoteHost", nullptr)) {
         DWORD pid = 0;
         GetWindowThreadProcessId(wnd, &pid);
         HANDLE proc = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr;

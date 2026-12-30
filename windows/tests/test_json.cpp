@@ -21,29 +21,29 @@ static int g_checks = 0;
         }                                                                                \
     } while (0)
 
-static void testTailscaleStatusRoundTrip() {
+static void testStatusJsonRoundTrip() {
     const std::string raw = R"({
   "Version": "1.78.1",
   "TUN": true,
   "BackendState": "Running",
-  "CertDomains": ["workstation.tail1234.ts.net"],
+  "CertDomains": ["workstation.example.net"],
   "Self": {
     "ID": "n12345",
     "HostName": "DEV-WIN11",
-    "DNSName": "workstation.tail1234.ts.net.",
+    "DNSName": "workstation.example.net.",
     "OS": "windows",
-    "TailscaleIPs": ["100.64.0.10", "fd7a:115c:a1e0::10"],
+    "Addresses": ["100.64.0.10", "fd7a:115c:a1e0::10"],
     "Online": true,
     "ExitNodeOption": false,
     "Relay": "hkg",
-    "Capabilities": ["https://tailscale.com/cap/file-sharing"]
+    "Capabilities": ["https://example.com/cap/file-sharing"]
   },
   "Peer": {
     "nodekey:aaaa": {
       "HostName": "macbook-pro",
-      "DNSName": "macbook-pro.tail1234.ts.net.",
+      "DNSName": "macbook-pro.example.net.",
       "OS": "macOS",
-      "TailscaleIPs": ["100.64.0.11"],
+      "Addresses": ["100.64.0.11"],
       "Online": true,
       "RxBytes": 123456789012,
       "TxBytes": 9876543210,
@@ -52,9 +52,9 @@ static void testTailscaleStatusRoundTrip() {
     },
     "nodekey:bbbb": {
       "HostName": "iphone",
-      "DNSName": "iphone.tail1234.ts.net.",
+      "DNSName": "iphone.example.net.",
       "OS": "iOS",
-      "TailscaleIPs": ["100.64.0.12"],
+      "Addresses": ["100.64.0.12"],
       "Online": false,
       "RxBytes": 0,
       "TxBytes": 0
@@ -71,11 +71,11 @@ static void testTailscaleStatusRoundTrip() {
     CHECK(root.str("Version") == "1.78.1");
     CHECK(root.boolean("TUN") == true);
     CHECK(root["Self"].str("HostName") == "DEV-WIN11");
-    CHECK(root["Self"]["TailscaleIPs"].isArray());
-    CHECK(root["Self"]["TailscaleIPs"].size() == 2);
+    CHECK(root["Self"]["Addresses"].isArray());
+    CHECK(root["Self"]["Addresses"].size() == 2);
 
     std::vector<std::string> ips;
-    root["Self"]["TailscaleIPs"].forEachArray([&](JsonVal v) {
+    root["Self"]["Addresses"].forEachArray([&](JsonVal v) {
         CHECK(v.isString());
         ips.push_back(v.str());
     });
@@ -118,7 +118,7 @@ static void testLatestJsonUnicodeAndEscapes() {
     const std::string utf8Json =
         "{\"version\":\"1.2.3\",\"notes\":\"\xE6\x9B\xB4\xE6\x96\xB0\xE6\x97\xA5\xE5\xBF\x97: "
         "\xF0\x9F\x9A\x80 \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E \xED\x95\x9C\xEA\xB5\xAD\xEC\x96\xB4\\n"
-        "Line 2 \\\"quoted\\\" C:\\\\Program Files\\\\TailRemote\\/bin\\t\\b\\f\\r\","
+        "Line 2 \\\"quoted\\\" C:\\\\Program Files\\\\EGRemote\\/bin\\t\\b\\f\\r\","
         "\"surrogate\":\"\\uD83D\\uDE80\\u4E2D\\u6587\","
         "\"urls\":[\"https://example.com/a\",\"https://example.com/b\"]}";
 
@@ -127,7 +127,7 @@ static void testLatestJsonUnicodeAndEscapes() {
     CHECK(doc["version"].str() == "1.2.3");
     CHECK(doc["surrogate"].str() == "\xF0\x9F\x9A\x80\xE4\xB8\xAD\xE6\x96\x87");
     CHECK(doc["notes"].str().find("\"quoted\"") != std::string::npos);
-    CHECK(doc["notes"].str().find("C:\\Program Files\\TailRemote/bin\t\b\f\r") != std::string::npos);
+    CHECK(doc["notes"].str().find("C:\\Program Files\\EGRemote/bin\t\b\f\r") != std::string::npos);
 
     // Re-parse dumped UTF-8 JSON and verify exact UTF-8 equality
     auto reparsed = JsonDoc::parse(doc.dump(false));
@@ -409,7 +409,7 @@ static void testInvalidUtf8Rejection() {
 }
 
 int main() {
-    testTailscaleStatusRoundTrip();
+    testStatusJsonRoundTrip();
     testLatestJsonUnicodeAndEscapes();
     testPrettyPrinting();
     testNumbers();
