@@ -142,6 +142,7 @@ constexpr char kEnBlob[] =
     "{n}h ago\0"
     "{n}d ago\0"
     "For Remote unlock, install TailRemote in a protected system folder with the official installer.\0"
+    "Remote unlock is off for this folder. To use Remote unlock, choose a protected system folder such as Program Files.\0"
     "Enabled, but no active network connection was found.\0"
     "Could not load devices. Press F5 to try again.\0"
     "The clipboard is busy. Please try again.\0"
