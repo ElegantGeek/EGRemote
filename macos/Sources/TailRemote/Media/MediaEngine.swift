@@ -299,7 +299,7 @@ final class MediaEngine {
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
             if let clientID, !clientID.isEmpty {
-                closeOtherClients(keeping: clientID, excluding: id, owner: authorization?.id)
+                closeOtherClients(keeping: clientID, for: session)
             }
             return (id, result.sdp)
         } catch {
@@ -400,9 +400,9 @@ final class MediaEngine {
         return result
     }
 
-    private func closeOtherClients(keeping clientID: String, excluding currentID: String, owner: UUID?) {
+    private func closeOtherClients(keeping clientID: String, for current: ActiveSession) {
         let displaced = sessions.compactMap { (sessionID, session) -> (String, ActiveSession)? in
-            guard sessionID != currentID, session.authorization?.id == owner, session.clientID != clientID else { return nil }
+            guard session.clientID != clientID, session.hasSameOwner(as: current) else { return nil }
             return (sessionID, session)
         }
         for (sessionID, session) in displaced {
@@ -449,6 +449,21 @@ private final class ActiveSession {
     private var lastSwitchTask: Task<Void, Never>?
     private var cursorTask: Task<Void, Never>?
     private var lastCursorShape: String?
+
+    func hasSameOwner(as other: ActiveSession) -> Bool {
+        guard direct == other.direct else { return false }
+        if direct {
+            guard let authorization else { return false }
+            return authorization.id == other.authorization?.id
+        }
+        if let id = viewer?.ID, !id.isEmpty, let otherID = other.viewer?.ID, !otherID.isEmpty {
+            return id == otherID
+        }
+        guard let ip = ownerClientIP, !ip.isEmpty, let otherIP = other.ownerClientIP, !otherIP.isEmpty else {
+            return false
+        }
+        return ip.caseInsensitiveCompare(otherIP) == .orderedSame
+    }
 
     init(transport: TailRTCSession, capture: MediaCapture, displayID: CGDirectDisplayID, viewer: TSAccess.Node?, direct: Bool, ownerClientIP: String? = nil, authorization: DirectAuthorization?, clientID: String? = nil) {
         self.transport = transport

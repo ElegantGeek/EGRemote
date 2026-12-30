@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 @testable import TailRemote
@@ -58,6 +59,40 @@ final class SessionOwnershipTests: XCTestCase {
         ))
         XCTAssertEqual(resp.status, 200)
         return try XCTUnwrap(try parseJSON(resp.body)["sessionID"] as? String)
+    }
+
+    @MainActor
+    func testClientReplacementIsScopedToTailnetPeerOrDirectGrant() async throws {
+        let media = MediaEngine()
+        var ids: [String] = []
+        defer { for id in ids { media.close(sessionID: id) } }
+
+        func offer(_ ip: String, _ client: String, _ authorization: DirectAuthorization? = nil) async throws -> String {
+            let result = try await media.answer(
+                sdp: Self.sampleSDP, displayID: CGMainDisplayID(), fps: 60, codec: nil,
+                audio: false, hostIPs: ["100.64.0.1"], viewer: nil, direct: authorization != nil,
+                ownerClientIP: ip, authorization: authorization, switchDirection: false, clientID: client
+            )
+            ids.append(result.sessionID)
+            return result.sessionID
+        }
+
+        let a = "100.64.0.2", b = "100.64.0.3"
+        let emptyA = try await offer("", "empty-a")
+        let emptyB = try await offer("", "empty-b")
+        XCTAssertEqual(media.sessionCount, 2)
+        _ = try await offer(a, "first")
+        let other = try await offer(b, "other")
+        XCTAssertEqual(media.sessionCount, 4)
+        let replacement = try await offer(a, "new")
+        let tailnet = await media.sessionSummaries()
+        XCTAssertEqual(Set(tailnet.compactMap { $0["id"] as? String }), [emptyA, emptyB, other, replacement])
+
+        _ = try await offer(a, "direct", grant)
+        let independent = try await offer(a, "independent", DirectAuthorization())
+        let reconnected = try await offer(b, "reconnected", grant)
+        let active = await media.sessionSummaries()
+        XCTAssertEqual(Set(active.compactMap { $0["id"] as? String }), [emptyA, emptyB, other, replacement, independent, reconnected])
     }
 
     @MainActor

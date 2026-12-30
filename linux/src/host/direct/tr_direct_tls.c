@@ -10,15 +10,16 @@
 static bool generate_identity(const char *path) {
     EVP_PKEY *key = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "prime256v1");
     X509 *cert = X509_new();
+    X509_NAME *name = X509_NAME_new();
     BIO *pem = BIO_new(BIO_s_mem());
-    bool ok = key && cert && pem &&
+    bool ok = key && cert && name && pem &&
         X509_set_version(cert, 2) &&
         ASN1_INTEGER_set(X509_get_serialNumber(cert), 1) &&
         X509_gmtime_adj(X509_getm_notBefore(cert), -86400L) &&
         X509_gmtime_adj(X509_getm_notAfter(cert), 86400L * 365 * 30) &&
-        X509_NAME_add_entry_by_txt(X509_get_subject_name(cert), "CN", MBSTRING_ASC,
+        X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                                   (const unsigned char *)"TailRemote", -1, -1, 0) &&
-        X509_set_issuer_name(cert, X509_get_subject_name(cert)) &&
+        X509_set_subject_name(cert, name) && X509_set_issuer_name(cert, name) &&
         X509_set_pubkey(cert, key) && X509_sign(cert, key, EVP_sha256()) > 0 &&
         PEM_write_bio_PrivateKey(pem, key, NULL, NULL, 0, NULL, NULL) &&
         PEM_write_bio_X509(pem, cert);
@@ -28,6 +29,7 @@ static bool generate_identity(const char *path) {
         ok = len > 0 && tr_settings_write_atomic_0600(path, data, (size_t)len);
     }
     BIO_free(pem);
+    X509_NAME_free(name);
     X509_free(cert);
     EVP_PKEY_free(key);
     return ok;

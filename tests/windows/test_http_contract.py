@@ -318,7 +318,8 @@ class HTTPContract(unittest.TestCase):
         self.assertEqual(json.loads(self.request('/api/device')[2])['deviceId'], info['deviceId'])
         self.assertRegex(info['hostKey'], r'^[A-Za-z0-9_-]{43}$')
         for row in self.direct(p)['addresses']:
-            self.assertTrue(row['qrUrl'].endswith(f"/T/{code}?id={info['deviceId']}&k={info['hostKey']}"))
+            self.assertTrue(row['qrUrl'].endswith(f"/T/{code}"))
+            self.assertNotIn("?id=", row['qrUrl'])
         with Wire(p, True) as wire:
             self.assertEqual(wire.sock.version(), 'TLSv1.2')
             self.assertEqual(wire.sock.cipher()[0], 'ECDHE-ECDSA-AES128-GCM-SHA256')

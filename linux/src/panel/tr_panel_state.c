@@ -399,8 +399,6 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
     }
     tr_panel_sync_peer_incoming_flags(st);
 
-    snprintf(st->device_id, sizeof(st->device_id), "%s", tr_jv_str(tr_jv_get(root, "deviceId"), ""));
-    snprintf(st->host_key, sizeof(st->host_key), "%s", tr_jv_str(tr_jv_get(root, "hostKey"), ""));
     const tr_jv_t *dn = tr_jv_get(root, "direct");
     if (tr_jv_is_obj(dn)) {
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
@@ -609,8 +607,6 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->active_sessions != src->active_sessions) { dst->active_sessions = src->active_sessions; changed = true; }
         if (dst->direct_enabled != src->direct_enabled) { dst->direct_enabled = src->direct_enabled; changed = true; }
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }
-        changed |= copy_str_changed(dst->device_id, sizeof(dst->device_id), src->device_id);
-        changed |= copy_str_changed(dst->host_key, sizeof(dst->host_key), src->host_key);
         changed |= copy_str_changed(dst->direct_token, sizeof(dst->direct_token), src->direct_token);
         changed |= copy_str_changed(dst->direct_error, sizeof(dst->direct_error), src->direct_error);
 

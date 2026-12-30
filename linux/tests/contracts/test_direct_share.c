@@ -29,8 +29,7 @@ int main(void) {
 
     tr_panel_state_t panel = {
         .direct_enabled = true, .direct_token = "A3K9M7", .direct_addr_count = 1,
-        .direct_addrs = { "192.168.1.20" }, .device_id = "0123456789abcdef0123456789abcdef",
-        .host_key = "0123456789abcdef0123456789abcdef0123456789_"
+        .direct_addrs = { "192.168.1.20" }
     };
     tr_panel_update_direct_url_and_qr(&panel);
     assert(panel.direct_qr_valid && miniqr_getSize(panel.direct_qr_buf) > 0);
