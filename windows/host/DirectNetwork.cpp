@@ -204,7 +204,6 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
 
         std::string friendly = adapter->FriendlyName ? wideToUtf8(adapter->FriendlyName) : "";
         std::string description = adapter->Description ? wideToUtf8(adapter->Description) : "";
-        if (isExcludedVirtualAdapter(friendly, description)) continue;
         for (auto* ua = adapter->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
             if (!ua->Address.lpSockaddr || ua->Address.lpSockaddr->sa_family != AF_INET) continue;
             auto* sin = reinterpret_cast<const sockaddr_in*>(ua->Address.lpSockaddr);
@@ -214,11 +213,13 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
             const bool linkLocal = isLinkLocalDirectIPv4(ip);
             if (!linkLocal && isExcludedDirectIPv4(ip)) continue;
             if (linkLocal && !collectLinkLocal) continue;
+            // Single source of truth for host-local/non-routable addresses: /32, internal virtual
+            // switches and non-EasyTier VPN/Wintun tunnels are rejected before de-duplication.
+            if (!isShareableDirectAddress(ip, friendly, description, adapter->IfType, ua->OnLinkPrefixLength))
+                continue;
             if (!insertUnique(seen, ip)) continue;
 
-            if (ua->OnLinkPrefixLength == 32) continue;
             std::string kind = classifyInterface(ip, friendly, description, adapter->IfType);
-            if (kind == "VPN") continue;
             DirectInterface entry{friendly.empty() ? ip : friendly, ip, kind + " \xC2\xB7 " + ip};
             if (linkLocal) {
                 const bool physical = isHardware &&

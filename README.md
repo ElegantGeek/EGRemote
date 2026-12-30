@@ -54,7 +54,7 @@ Package the installer and portable `.zip` (see [windows/README.md](windows/READM
 
 The Windows bundle ships `EGRemote.exe` and the `egremote` CLI, installs to `C:\Program Files\EGRemote`, registers the `EGRemote` Remote Unlock service, the `EGRemote` Firewall rule, and the Start Menu shortcut `EGRemote.lnk`.
 
-1. **Run the host** on the machine you want to control; open the panel to see the direct address and the one-time TOTP setup QR / secret.
+1. **Run the host** on the machine you want to control; open the panel to see the direct address and the TOTP pairing QR code (the pairing view stays available until verification completes; no plaintext secret is shown).
 2. **Connect** from any browser on the same LAN/VPN: open the plain `http://<ip>:<port>/` address shown in the panel and enter the 6-digit authenticator code. No viewer app is required.
 
 <br />

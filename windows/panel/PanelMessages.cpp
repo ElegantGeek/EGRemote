@@ -3,6 +3,20 @@
 
 namespace panel_ui {
 
+namespace {
+void collapseTotpToBound() {
+    model.totpBound = true;
+    model.totpQrShown = false;
+    totpQr.reset();
+    totpOtpauth.clear();
+    totpCode.clear();
+    totpHint.clear();
+    totpCopied = false;
+    render();
+    refresh();
+}
+} // namespace
+
 LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
     if (timer == 1)
         refresh();
@@ -102,21 +116,17 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         if (!window || !IsWindow(w) || !res)
             return 0;
         if (!res->ok) {
+            // Fall back to the idle state instead of leaving qrShown=true: render() auto-restores a
+            // pending panel, so keeping qrShown=true here would retry requestTotpShow() forever when
+            // the host keeps failing (e.g. settings save error). The user can retry with the button.
+            model.totpQrShown = false;
             totpHint = T(tv::i18n::Key::TotpShowFailed);
             render();
             return 0;
         }
         if (res->alreadyShown) {
             // Host reports TOTP is already bound (409): collapse to bound state.
-            model.totpBound = true;
-            model.totpQrShown = false;
-            totpQr.reset();
-            totpOtpauth.clear();
-            totpCode.clear();
-            totpHint.clear();
-            totpCopied = false;
-            render();
-            refresh();
+            collapseTotpToBound();
             return 0;
         }
         model.totpQrShown = true;
@@ -151,23 +161,22 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return 0;
     }
     case totpVerifyDone: {
-        std::unique_ptr<std::pair<bool, std::wstring>> payload(
-            reinterpret_cast<std::pair<bool, std::wstring> *>(b));
+        std::unique_ptr<panel::TotpVerifyResult> res(
+            reinterpret_cast<panel::TotpVerifyResult *>(b));
         dialogs.totpBusy = false;
-        if (!window || !IsWindow(w) || !payload)
+        if (!window || !IsWindow(w) || !res)
             return 0;
-        if (payload->first) {
-            model.totpBound = true;
-            model.totpQrShown = false;
-            totpQr.reset();
-            totpOtpauth.clear();
-            totpCode.clear();
-            totpHint.clear();
-            totpCopied = false;
-            render();
-            refresh();
-        } else {
+        if (res->ok) {
+            collapseTotpToBound();
+        } else if (res->status == 409) {
+            // Pairing was completed elsewhere (e.g. browser /api/auth login) while this panel was pending.
+            collapseTotpToBound();
+        } else if (res->status == 401) {
             totpHint = T(tv::i18n::Key::TotpVerifyFailed);
+            render();
+        } else {
+            // 500/403/transport failures are not a wrong code; keep the input and show a generic failure.
+            totpHint = T(tv::i18n::Key::TotpVerifyServerFailed);
             render();
         }
         return 0;

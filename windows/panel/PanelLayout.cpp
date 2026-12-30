@@ -398,6 +398,7 @@ void render(bool forceLayout) {
             totpQr.reset();
             totpOtpauth.clear();
             totpCode.clear();
+            totpHint.clear();
             totpCopied = false;
             needLayout = true;
         }
@@ -569,9 +570,14 @@ void render(bool forceLayout) {
         RECT hdr{0, 0, px(width), px(kHeaderH)};
         RedrawWindow(window, &hdr, nullptr, RDW_INVALIDATE);
     }
-    // Restore the pending pairing UI automatically after a panel restart or crash.
+    // Restore the pending pairing UI automatically after a panel restart or crash. If the previous
+    // show only failed because its response was lost (host already persisted pending), the hint is
+    // TotpShowFailed and the next /api/status refresh reports totpQrShown=true again: allow exactly that
+    // case to auto-recover so the user is not stuck in pending without a QR code or retry button. Any
+    // other hint (invalid code, server), or a failed show that rolled back on the host (status refresh
+    // reports qrShown=false -> idle with the Show button), suppresses auto-retry.
     if (showExpanded && model.totpQrShown && !model.totpBound && !totpQr.has_value() && !dialogs.totpBusy &&
-        model.reachable) {
+        model.reachable && (totpHint.empty() || totpHint == T(tv::i18n::Key::TotpShowFailed))) {
         requestTotpShow();
     }
 }

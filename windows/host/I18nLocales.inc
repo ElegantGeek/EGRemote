@@ -86,19 +86,20 @@ constexpr char kZhHansBlob[] =
     "{n} 小时前\0"
     "{n} 天前\0"
     "动态验证码 (TOTP)\0"
-    "显示绑定二维码（仅一次）\0"
-    "绑定二维码只能显示一次。\0"
+    "显示绑定二维码\0"
+    "扫码或复制链接添加后，输入 6 位动态码验证即可完成绑定。\0"
     "验证\0"
     "输入 6 位动态码\0"
     "打开验证器 App 扫码或点「复制链接」添加，再输入其中的 6 位动态码完成验证。\0"
     "验证码错误，请重试。\0"
+    "验证失败，请检查主机服务后重试。\0"
     "请输入 6 位数字验证码。\0"
     "重置 TOTP\0"
     "重置 TOTP？\0"
     "这将更换密钥并让所有直连网络浏览器退出登录。\0"
     "已绑定 TOTP\0"
     "无法显示绑定二维码。\0"
-    "无法重置 TOTP。\0";;
+    "无法重置 TOTP。\0";
 
 
 constexpr char kZhHantBlob[] =
@@ -189,19 +190,20 @@ constexpr char kZhHantBlob[] =
     "{n} 小時前\0"
     "{n} 天前\0"
     "動態驗證碼 (TOTP)\0"
-    "顯示綁定二維碼（僅一次）\0"
-    "綁定二維碼只能顯示一次。\0"
+    "顯示綁定二維碼\0"
+    "掃描 QR 碼或複製連結新增後，輸入 6 位動態碼驗證即可完成綁定。\0"
     "驗證\0"
     "輸入 6 位動態碼\0"
     "開啟驗證器 App 掃描 QR 碼或點「複製連結」新增，再輸入其中的 6 位動態碼完成驗證。\0"
     "驗證碼錯誤，請重試。\0"
+    "驗證失敗，請檢查主機服務後重試。\0"
     "請輸入 6 位數字驗證碼。\0"
     "重設 TOTP\0"
     "重設 TOTP？\0"
     "這將更換密鑰並登出所有直連網路瀏覽器。\0"
     "已綁定 TOTP\0"
     "無法顯示綁定二維碼。\0"
-    "無法重設 TOTP。\0";;
+    "無法重設 TOTP。\0";
 
 
 constexpr char kJaBlob[] =
@@ -292,19 +294,20 @@ constexpr char kJaBlob[] =
     "{n}時間前\0"
     "{n}日前\0"
     "認証コード (TOTP)\0"
-    "ペアリング QR コードを表示（1 回のみ）\0"
-    "ペアリング QR コードは 1 回しか表示できません。\0"
+    "ペアリング QR コードを表示\0"
+    "QR コードをスキャンするかリンクをコピーして追加し、6 桁のコードを入力して認証するとバインドが完了します。\0"
     "確認\0"
     "6 桁の認証コード\0"
     "認証アプリで QR コードをスキャンするか「リンクをコピー」を押して追加し、表示される 6 桁のコードを入力して認証を完了してください。\0"
     "認証コードが正しくありません。もう一度お試しください。\0"
+    "認証を確認できませんでした。ホストサービスを確認してもう一度お試しください。\0"
     "6 桁の数字コードを入力してください。\0"
     "TOTP をリセット\0"
     "TOTP をリセットしますか？\0"
     "シークレットが再生成され、Direct Network のすべてのブラウザーがサインアウトされます。\0"
     "TOTP はバインド済み\0"
     "ペアリング QR コードを表示できませんでした。\0"
-    "TOTP をリセットできませんでした。\0";;
+    "TOTP をリセットできませんでした。\0";
 
 
 constexpr char kKoBlob[] =
@@ -395,19 +398,20 @@ constexpr char kKoBlob[] =
     "{n}시간 전\0"
     "{n}일 전\0"
     "인증 코드 (TOTP)\0"
-    "페어링 QR 코드 표시 (1회만)\0"
-    "페어링 QR 코드는 한 번만 표시할 수 있습니다.\0"
+    "페어링 QR 코드 표시\0"
+    "QR 코드를 스캔하거나 링크를 복사해 추가한 뒤 6자리 코드를 입력해 인증하면 바인딩이 완료됩니다.\0"
     "확인\0"
     "6자리 코드\0"
     "인증 앱에서 QR 코드를 스캔하거나 “링크 복사”를 눌러 추가한 뒤, 6자리 코드를 입력해 인증을 완료하세요.\0"
     "인증 코드가 올바르지 않습니다. 다시 시도하세요.\0"
+    "코드를 확인할 수 없습니다. 호스트 서비스를 확인한 후 다시 시도하세요.\0"
     "6자리 숫자 코드를 입력하세요.\0"
     "TOTP 초기화\0"
     "TOTP를 초기화할까요?\0"
     "비밀 키가 교체되고 모든 Direct Network 브라우저가 로그아웃됩니다.\0"
     "TOTP 바인딩됨\0"
     "페어링 QR 코드를 표시할 수 없습니다.\0"
-    "TOTP를 초기화할 수 없습니다.\0";;
+    "TOTP를 초기화할 수 없습니다.\0";
 
 
 constexpr char kDeBlob[] =
@@ -498,19 +502,20 @@ constexpr char kDeBlob[] =
     "vor {n} Std.\0"
     "vor {n} T.\0"
     "Authenticator (TOTP)\0"
-    "Kopplungs-QR-Code anzeigen (einmalig)\0"
-    "Der Kopplungs-QR-Code kann nur einmal angezeigt werden.\0"
+    "Kopplungs-QR-Code anzeigen\0"
+    "Scanne den QR-Code oder kopiere den Link, um ihn hinzuzufügen, und gib dann den 6-stelligen Code ein, um die Bindung abzuschließen.\0"
     "Bestätigen\0"
     "6-stelliger Code\0"
     "Öffne deine Authenticator-App, um den QR-Code zu scannen oder auf „Link kopieren“ zu tippen, und gib dann den 6-stelligen Code ein, um die Bestätigung abzuschließen.\0"
     "Ungültiger Code. Versuche es erneut.\0"
+    "Der Code konnte nicht überprüft werden. Prüfe den Hostdienst und versuche es erneut.\0"
     "Gib den 6-stelligen Code ein.\0"
     "TOTP zurücksetzen\0"
     "TOTP zurücksetzen?\0"
     "Dadurch wird das Geheimnis ersetzt und alle Direct-Network-Browser werden abgemeldet.\0"
     "TOTP ist gebunden\0"
     "Der Kopplungs-QR-Code konnte nicht angezeigt werden.\0"
-    "TOTP konnte nicht zurückgesetzt werden.\0";;
+    "TOTP konnte nicht zurückgesetzt werden.\0";
 
 
 constexpr char kFrBlob[] =
@@ -601,19 +606,20 @@ constexpr char kFrBlob[] =
     "il y a {n} h\0"
     "il y a {n} j\0"
     "Authentificateur (TOTP)\0"
-    "Afficher le QR code d’association (une fois)\0"
-    "Le QR code d’association ne peut être affiché qu’une seule fois.\0"
+    "Afficher le QR code d’association\0"
+    "Scannez le QR code ou copiez le lien pour l’ajouter, puis saisissez le code à 6 chiffres pour terminer l’association.\0"
     "Vérifier\0"
     "Code à 6 chiffres\0"
     "Ouvrez votre application d’authentification pour scanner le QR code ou touchez « Copier le lien », puis saisissez le code à 6 chiffres pour terminer la vérification.\0"
     "Code invalide. Réessayez.\0"
+    "Impossible de vérifier le code. Vérifiez le service hôte et réessayez.\0"
     "Saisissez le code à 6 chiffres.\0"
     "Réinitialiser TOTP\0"
     "Réinitialiser TOTP ?\0"
     "Cela remplace le secret et déconnecte tous les navigateurs Direct Network.\0"
     "TOTP est associé\0"
     "Impossible d’afficher le QR code d’association.\0"
-    "Impossible de réinitialiser TOTP.\0";;
+    "Impossible de réinitialiser TOTP.\0";
 
 
 constexpr char kEsBlob[] =
@@ -704,19 +710,20 @@ constexpr char kEsBlob[] =
     "hace {n} h\0"
     "hace {n} d\0"
     "Autenticador (TOTP)\0"
-    "Mostrar código QR de vinculación (una vez)\0"
-    "El código QR de vinculación solo puede mostrarse una vez.\0"
+    "Mostrar código QR de vinculación\0"
+    "Escanea el código QR o copia el enlace para añadirlo y luego introduce el código de 6 dígitos para completar la vinculación.\0"
     "Verificar\0"
     "Código de 6 dígitos\0"
     "Abre tu app de autenticación para escanear el código QR o toca «Copiar enlace», luego introduce el código de 6 dígitos para completar la verificación.\0"
     "Código no válido. Inténtalo de nuevo.\0"
+    "No se pudo verificar el código. Comprueba el servicio de host e inténtalo de nuevo.\0"
     "Introduce el código de 6 dígitos.\0"
     "Restablecer TOTP\0"
     "¿Restablecer TOTP?\0"
     "Esto reemplaza el secreto y cierra la sesión de todos los navegadores de Direct Network.\0"
     "TOTP vinculado\0"
     "No se pudo mostrar el código QR de vinculación.\0"
-    "No se pudo restablecer TOTP.\0";;
+    "No se pudo restablecer TOTP.\0";
 
 
 constexpr char kPtBlob[] =
@@ -807,16 +814,17 @@ constexpr char kPtBlob[] =
     "há {n} h\0"
     "há {n} d\0"
     "Autenticador (TOTP)\0"
-    "Mostrar código QR de pareamento (uma vez)\0"
-    "O código QR de pareamento só pode ser mostrado uma vez.\0"
+    "Mostrar código QR de pareamento\0"
+    "Escaneie o código QR ou copie o link para adicioná-lo e insira o código de 6 dígitos para concluir a vinculação.\0"
     "Verificar\0"
     "Código de 6 dígitos\0"
     "Abra o app autenticador para escanear o QR code ou toque em “Copiar link” e insira o código de 6 dígitos para concluir a verificação.\0"
     "Código inválido. Tente novamente.\0"
+    "Não foi possível verificar o código. Verifique o serviço do host e tente novamente.\0"
     "Digite o código de 6 dígitos.\0"
     "Redefinir TOTP\0"
     "Redefinir TOTP?\0"
     "Isso substitui o segredo e desconecta todos os navegadores do Direct Network.\0"
     "TOTP vinculado\0"
     "Não foi possível mostrar o código QR de pareamento.\0"
-    "Não foi possível redefinir o TOTP.\0";;
+    "Não foi possível redefinir o TOTP.\0";

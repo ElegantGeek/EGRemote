@@ -129,6 +129,7 @@ enum class Key {
     TotpCodePlaceholder,
     TotpVerifyHint,
     TotpVerifyFailed,
+    TotpVerifyServerFailed,
     TotpCodeIncomplete,
     TotpResetButton,
     TotpResetConfirmTitle,

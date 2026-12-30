@@ -46,13 +46,18 @@ int main() {
         CHECK(toUtf8(tr(lang, Key::DirectAddrWarnFmt)).find("{ip}") != std::string::npos);
     }
     CHECK(languages == 9);
-    CHECK(keyCount == 112);
+    CHECK(keyCount == 113);
     CHECK(toUtf8(tr("zh-Hans", Key::StatusReady)) == "就绪");
     CHECK(toUtf8(tr("en", Key::StatusReady)) == "Ready");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyButton)) == "验证");
     CHECK(toUtf8(tr("en", Key::TotpVerifyButton)) == "Verify");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyHint)) ==
           "打开验证器 App 扫码或点「复制链接」添加，再输入其中的 6 位动态码完成验证。");
+    CHECK(toUtf8(tr("zh-Hans", Key::TotpShowButton)) == "显示绑定二维码");
+    CHECK(toUtf8(tr("zh-Hans", Key::TotpShowButtonHint)) ==
+          "扫码或复制链接添加后，输入 6 位动态码验证即可完成绑定。");
+    CHECK(toUtf8(tr("en", Key::TotpShowButton)) == "Show Pairing QR Code");
+    CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyServerFailed)) == "验证失败，请检查主机服务后重试。");
 
     std::printf("test_i18n: ALL %d CHECKS PASSED\n", g_checks);
     return 0;

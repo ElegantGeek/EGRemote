@@ -26,7 +26,7 @@ EGRemote is an open-source (AGPL-3.0) fork of [TailRemote by Lewis Orton](https:
 
   The packaged installer is produced by `.\windows\release.ps1 -Architecture x64 -Version <ver>`; the bundle ships `EGRemote.exe` and the `egremote` CLI in `C:\Program Files\EGRemote`, adds the Windows Firewall rule for `EGRemote.exe`, and creates the `EGRemote` service (Remote Unlock) and Start Menu shortcut `EGRemote.lnk`.
 - Discover commands via `egremote --help` and read plain-text `Key: Value` output; never hand-edit `settings.json`.
-- Authentication uses a **6-digit TOTP code** (authenticator app, 30s period). The first-time setup QR / secret is shown once from the local panel; after it has been bound, use **Reset TOTP** to rotate the secret. Sessions invalidate when the active session disconnects.
+- Authentication uses a **6-digit TOTP code** (authenticator app, 30s period). The local panel shows the pairing QR code and a copy-link button (no plaintext secret) until a 6-digit code is verified; the pending pairing view is restored automatically after closing or restarting the panel, and after it has been bound use **Reset TOTP** to rotate the secret. Sessions invalidate when the active session disconnects.
 - Start the host, enable Direct mode, and verify with `egremote status`. On Windows, `egremote wake <mac>` wakes sleeping peers over LAN via magic packet.
 
 ## 3. Handoff

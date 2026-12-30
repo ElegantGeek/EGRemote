@@ -140,12 +140,13 @@ constexpr char kEnBlob[] =
     "{n}h ago\0"
     "{n}d ago\0"
     "Authenticator (TOTP)\0"
-    "Show Pairing QR Code (once)\0"
-    "The setup QR code can only be shown once.\0"
+    "Show Pairing QR Code\0"
+    "Scan the QR code or copy the link to add it, then enter the 6-digit code to finish binding.\0"
     "Verify\0"
     "6-digit code\0"
     "Open your authenticator app to scan the QR code or tap “Copy Link”, then enter the 6-digit code to finish verification.\0"
     "Invalid code. Try again.\0"
+    "Could not verify the code. Check the host service and try again.\0"
     "Enter the 6-digit code.\0"
     "Reset TOTP\0"
     "Reset TOTP?\0"
@@ -164,7 +165,7 @@ constexpr char kEnBlob[] =
     "Could not check for updates: {error}\0"
     "Virtual Display Error\0"
     "Could not set up virtual display: {error}\0"
-    "Direct network couldn’t start on this port.\0";;
+    "Direct network couldn’t start on this port.\0";
 
 #include "I18nLocales.inc"
 

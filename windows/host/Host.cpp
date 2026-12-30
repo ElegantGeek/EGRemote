@@ -309,13 +309,14 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (!localOnly(r, res)) return;
         std::string otpauth, secret;
         bool saveNeeded = false;
-        DirectConfig cfgCopy;
+        DirectConfig cfgCopy, rollbackCfg;
         {
             std::lock_guard lock(mutex);
             if (!state.directCfg.enabled) return replyError(res, "Direct Network is disabled.", 403);
             if (state.directCfg.totpBound) {
                 return replyError(res, "TOTP is already bound. Reset TOTP to pair a new device.", 409);
             }
+            rollbackCfg = state.directCfg;
             if (state.directCfg.totpSecret.empty()) {
                 state.directCfg.totpSecret = totp::generateSecret();
                 if (state.directCfg.totpSecret.empty()) return replyError(res, "Could not generate TOTP secret", 500);
@@ -332,6 +333,19 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (saveNeeded && !test) {
             std::string saveErr;
             if (!saveDirectConfig(cfgCopy, &saveErr)) {
+                // Keep memory consistent with disk: otherwise the next show sees qrShown/secret already
+                // set, skips saving, and a host restart loses the pairing state. Only roll back if no
+                // concurrent endpoint changed the pairing state in the meantime.
+                {
+                    std::lock_guard lock(mutex);
+                    if (state.directCfg.totpSecret == cfgCopy.totpSecret &&
+                        state.directCfg.totpQrShown == cfgCopy.totpQrShown &&
+                        state.directCfg.totpBound == cfgCopy.totpBound && !state.directCfg.totpBound) {
+                        state.directCfg.totpSecret = rollbackCfg.totpSecret;
+                        state.directCfg.totpQrShown = rollbackCfg.totpQrShown;
+                        state.directCfg.totpBound = rollbackCfg.totpBound;
+                    }
+                }
                 return replyError(res, saveErr.empty() ? "Could not save settings" : saveErr, 500);
             }
         }

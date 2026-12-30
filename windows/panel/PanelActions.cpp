@@ -221,11 +221,8 @@ void requestTotpVerify() {
     render();
     HWND owner = window;
     std::thread([owner, codeUtf8] {
-        std::string err;
-        bool ok = panel::postTotpVerify(codeUtf8, &err);
-        std::unique_ptr<std::pair<bool, std::wstring>> payload(
-            new std::pair<bool, std::wstring>{ok, tv::i18n::toWide(err)});
-        postHeap(owner, totpVerifyDone, ok ? 1 : 0, std::move(payload));
+        auto res = std::make_unique<panel::TotpVerifyResult>(panel::postTotpVerify(codeUtf8));
+        postHeap(owner, totpVerifyDone, 0, std::move(res));
     }).detach();
 }
 

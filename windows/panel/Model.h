@@ -206,7 +206,13 @@ inline bool postTotpReset(std::string *errOut = nullptr) {
     }
     return true;
 }
-inline bool postTotpVerify(const std::string &code, std::string *errOut = nullptr) {
+struct TotpVerifyResult {
+    bool ok = false;
+    int status = 0; // 0 = transport failure
+    std::string error;
+};
+inline TotpVerifyResult postTotpVerify(const std::string &code) {
+    TotpVerifyResult res;
     const std::wstring headers = jsonHeaders();
     tv::http::RequestOptions opts;
     opts.method = L"POST";
@@ -218,17 +224,18 @@ inline bool postTotpVerify(const std::string &code, std::string *errOut = nullpt
     opts.maxBytes = 32768;
     auto resp = tv::http::requestDirect(L"127.0.0.1", apiPort(), opts, 2000, 2000, 2000, 8000);
     if (!resp.transportOk) {
-        if (errOut) *errOut = "host unavailable";
-        return false;
+        res.error = "host unavailable";
+        return res;
     }
+    res.status = int(resp.status);
     auto doc = tv::JsonDoc::parse(resp.body);
     if (resp.status != 200) {
-        if (errOut) {
-            *errOut = doc.isObject() ? doc.root().str("error") : "host request failed";
-            if (errOut->empty()) *errOut = "host request failed";
-        }
-        return false;
+        res.error = doc.isObject() ? doc.root().str("error") : "host request failed";
+        if (res.error.empty()) res.error = "host request failed";
+        return res;
     }
-    return true;
+    res.ok = true;
+    return res;
 }
+
 } // namespace panel
