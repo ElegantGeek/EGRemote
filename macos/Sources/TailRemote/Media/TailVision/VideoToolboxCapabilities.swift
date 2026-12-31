@@ -5,6 +5,14 @@ import VideoToolbox
 import os
 
 final class VideoToolboxCapabilities {
+    static let requiresRateControlDrain: Bool = {
+        var name = [CChar](repeating: 0, count: 128)
+        var size = name.count
+        guard sysctlbyname("machdep.cpu.brand_string", &name, &size, nil, 0) == 0 else { return false }
+        let brand = String(cString: name)
+        return brand == "Apple M1" || brand.hasPrefix("Apple M1 ")
+    }()
+
     enum Result: Sendable {
         case dynamicQuality, bitrateOnly, stalled
     }

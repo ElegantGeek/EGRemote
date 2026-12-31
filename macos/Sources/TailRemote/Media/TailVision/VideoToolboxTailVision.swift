@@ -19,6 +19,7 @@ final class VideoToolboxTailVision {
     private let streamID: UInt64
     private let peak: Double
     private let writeProperty: EncoderPropertyWriter
+    var completeFrames = VTCompressionSessionCompleteFrames
     let constantRate: Bool
 
     init?(session: VTCompressionSession, width: Int32, height: Int32, bitsPerSecond: Int,
@@ -79,6 +80,10 @@ final class VideoToolboxTailVision {
         var decision = tailvision_decision()
         guard lock.withLockUnchecked({ tailvision_decide(engine, &frame, &decision) }) else { return nil }
         if !decision.needs_write { return Submission(ticket: decision.ticket, status: noErr, seconds: 0) }
+        if VideoToolboxCapabilities.requiresRateControlDrain {
+            let status = completeFrames(session, .invalid)
+            guard status == noErr else { return Submission(ticket: decision.ticket, status: status, seconds: 0) }
+        }
         let before = DispatchTime.now().uptimeNanoseconds
         let result = Self.apply(decision.setting, to: session, write: writeProperty)
         let seconds = Double(DispatchTime.now().uptimeNanoseconds - before) * 1e-9

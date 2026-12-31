@@ -312,6 +312,61 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
         }
     }
 
+    private func isM1TestHost() throws -> Bool {
+        var name = [CChar](repeating: 0, count: 256)
+        var size = name.count
+        guard sysctlbyname("machdep.cpu.brand_string", &name, &size, nil, 0) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        return String(cString: name).split(separator: " ").starts(with: ["Apple", "M1"])
+    }
+
+    @MainActor
+    func testLiveRateControlChangesOnHardwareEncoder() async throws {
+        let requiresDrain = try isM1TestHost()
+        var buffer: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                           attrs, &buffer), kCVReturnSuccess)
+        let image = try XCTUnwrap(buffer)
+        for capability in [VideoToolboxCapabilities.Result.dynamicQuality, .bitrateOnly] {
+            let rateKey = capability == .dynamicQuality ? kVTCompressionPropertyKey_Quality : kVTCompressionPropertyKey_ConstantBitRate
+            var changes = 0
+            let session = try TailRTCSession(useSystemAudioCapture: false, probeCapabilities: { _ in capability },
+                                              writeEncoderProperty: { encoder, key, value in
+                if key == rateKey { changes += 1 }
+                if key == rateKey && requiresDrain {
+                    var pending: CFTypeRef?
+                    let status = withUnsafeMutablePointer(to: &pending) {
+                        VTSessionCopyProperty(encoder, key: kVTCompressionPropertyKey_NumberOfPendingFrames,
+                                              allocator: nil, valueOut: $0)
+                    }
+                    guard status == noErr, (pending as? NSNumber)?.intValue == 0 else {
+                        XCTFail("Expected zero pending frames during a \(rateKey) update")
+                        return kVTPropertyNotSupportedErr
+                    }
+                }
+                return VTSessionSetProperty(encoder, key: key, value: value)
+            })
+            defer { session.close() }
+            try await prepare(session)
+            let controller = try XCTUnwrap(session.vtEncoder?.callbackBox.tailVision)
+            var drains = 0
+            controller.completeFrames = { encoder, timestamp in
+                drains += 1
+                return VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: timestamp)
+            }
+            changes = 0
+            for index in 1...24 {
+                session.enqueueTargetBitrate(index.isMultiple(of: 2) ? 300_000 : 4_000_000)
+                XCTAssertTrue(session.pushVideoFrame(image, timestampNs: Int64(index) * 33_333_333, forceKeyFrame: true))
+            }
+            XCTAssertGreaterThan(changes, 1)
+            XCTAssertEqual(drains, requiresDrain ? changes : 0, "\(rateKey)")
+            XCTAssertTrue(session.usesTailVision)
+        }
+    }
+
     @MainActor
     func testRejectedQualityUpdateReplacesEncoder() async throws {
         var acceptQuality = true
