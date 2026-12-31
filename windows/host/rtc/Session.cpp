@@ -444,7 +444,8 @@ bool Session::updateStream(std::optional<int> fps, std::optional<int> cap, std::
 
 bool Session::switchDisplay(Display display, std::optional<int> fps, std::optional<int> cap,
                             std::optional<bool> showCursor,
-                            std::optional<std::string> expectedDisplayId, std::optional<bool> dataSaver) {
+                            std::optional<std::string> expectedDisplayId, std::optional<bool> dataSaver,
+                            std::optional<PixelSize> previousMode) {
     std::lock_guard lock(negotiation_);
     if (closed_.load(std::memory_order_acquire) || !rateConfigured_) return false;
     if (expectedDisplayId && display_.id != *expectedDisplayId && display_.id != display.id) return true;
@@ -468,6 +469,13 @@ bool Session::switchDisplay(Display display, std::optional<int> fps, std::option
     const int nextCap = cap.value_or(maxBitrate_);
     const int nativeW = std::max(2, static_cast<int>(std::max<LONG>(0, display.bounds.right - display.bounds.left)));
     const int nativeH = std::max(2, static_cast<int>(std::max<LONG>(0, display.bounds.bottom - display.bounds.top)));
+    if (previousMode) {
+        const auto& l = fitPolicy_.limits;
+        const tr_capture_limits_t limits{l.blockSize, l.maxBlocksPerFrame, l.maxBlocksPerSecond,
+                                         static_cast<uint32_t>(l.maxDimension)};
+        if (tr_capture_mode_needs_reconnect(previousMode->width, previousMode->height, nativeW, nativeH,
+                                            nextFps, &limits, fitPolicy_.maxWidth, fitPolicy_.maxHeight)) return false;
+    }
     const PixelSize fitted = fittedPixelSize(nativeW, nativeH, nextFps, fitPolicy_.limits,
                                              fitPolicy_.maxWidth, fitPolicy_.maxHeight);
     startBitrate_ = std::clamp(int(double(fitted.width) * double(fitted.height) * nextFps * 0.06), 1500000, 16000000);

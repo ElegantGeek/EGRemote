@@ -348,6 +348,11 @@ final class MediaEngine {
         }
     }
 
+    func modeNeedsReconnect(sessionID: String, displayID: CGDirectDisplayID, width: Int, height: Int) -> Bool {
+        guard let session = sessions[sessionID], session.displayID == displayID else { return false }
+        return session.capture.exceedsCodecLevel(width: width, height: height)
+    }
+
     func refreshDisplayGeometry(displayID: CGDirectDisplayID) async {
         for (id, session) in Array(sessions) where session.displayID == displayID {
             _ = try? await session.serializedSwitch { [weak self] in

@@ -413,6 +413,13 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         return (w, h)
     }
 
+    func exceedsCodecLevel(width: Int, height: Int) -> Bool {
+        guard let limits else { return false }
+        let unrestricted = CaptureLimits(blockSize: 1, maxBlocksPerFrame: Int.max, maxBlocksPerSecond: Int.max)
+        let (w, h) = Self.fittedPixelSize(width: width, height: height, fps: fps, limits: unrestricted, maxSize: maxSize)
+        return Self.fittedPixelSize(width: w, height: h, fps: fps, limits: limits) != (w, h)
+    }
+
     private func applyFittedSize(to config: SCStreamConfiguration) {
         let (width, height) = Self.fittedPixelSize(width: nativePixelSize.width, height: nativePixelSize.height,
                                                   fps: fps, limits: limits, maxSize: maxSize)

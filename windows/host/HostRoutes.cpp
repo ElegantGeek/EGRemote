@@ -572,6 +572,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         if (!ok) return replyError(res, "This monitor does not support that resolution at a compatible refresh rate.", 422);
         const std::string beforeId = d->id;
+        const PixelSize previousMode{int(d->bounds.right - d->bounds.left), int(d->bounds.bottom - d->bounds.top)};
         auto before = list;
         list = available();
         d = findDisplay(list);
@@ -618,7 +619,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         modeLock.unlock();
         if (initiatorToSwitch &&
             !initiatorToSwitch->switchDisplay(switchedDisplay, std::nullopt, std::nullopt,
-                                              std::nullopt, expectedDisplayId)) {
+                                              std::nullopt, expectedDisplayId, std::nullopt, previousMode)) {
             responseDoc.root().set("reconnectRequired", true);
         }
         for (const auto& s : toNotify) s->displayChanged();

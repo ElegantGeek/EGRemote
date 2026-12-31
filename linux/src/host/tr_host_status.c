@@ -84,7 +84,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     tr_jb_kv_arr_begin(&jb, "displays");
     for (int i = 0; i < disp_count; ++i) {
-        tr_host_write_display_json(&jb, &displays[i], display_hdr[i], backend);
+        tr_host_write_display_json(&jb, &displays[i], display_hdr[i], backend, false);
     }
     tr_jb_arr_end(&jb);
 
