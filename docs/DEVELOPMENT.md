@@ -64,8 +64,9 @@ This repository is onboarded to the EGR release workflow:
 - `README.md` is rendered from EGR facts; `RELEASE.md` is the local-only release manual (gitignored, mode 600).
 - The working branch `egremote-v1` is fast-forwarded into the repository default branch `main`.
 - Release tags and GitHub Releases use the historical `egremote-v<version>` form (for example `egremote-v1.0.9`), not the EGR default `v<version>` form.
-- Release bundles live under `versions/<version>/` (N artifacts + source tarball + changelog + SHA256SUMS), produced with `egr bundle`; local build outputs live under `dist/` and are not committed.
+- Release bundles are meant to live under `versions/<version>/` (N artifacts + source tarball + changelog + SHA256SUMS), produced with `egr bundle`; local build outputs live under `dist/` and are not committed.
 - If the local EGR facts file is unavailable on a new machine, rebuild it from `RELEASE.md`/this document with `egr schema` and verify it with `egr render --dir . --facts <facts.json>` (dry-run) before writing.
+- **Known blocker (EGR 0.2.0, as of 2026-12-31):** `egr bundle` and `egr check` exit 3 with `generic_credential` false positives on four files: `windows/installer/app.manifest` and `windows/panel/app.manifest` (`publicKeyToken="6595b64144ccf1df"`), `windows/tests/test_miniqr.cpp` (QR test URLs containing `?token=...`), and `windows/tests/test_totp.cpp` (RFC 6238 test vectors and otpauth test URI). EGR 0.2.0 has no scan-ignore configuration. Do not rewrite production manifests or test vectors just to silence the scanner; when EGR adds an allowlist/ignore mechanism, regenerate `versions/1.0.9/` (or the then-current version) with `egr bundle`. The v1.0.9 GitHub Release was published from tag `egremote-v1.0.9` with assets in `dist/` and currently uses the legacy asset names `EGRemote-<version>-windows-x64-setup.exe` / `.zip`; no `versions/1.0.9/` directory was produced.
 
 ## Verified Windows x64 build/release flow (1.0.9)
 

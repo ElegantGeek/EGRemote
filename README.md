@@ -13,7 +13,7 @@
 - 多语言：面板/安装器/浏览器观看端 9 种语言，含 i18n 占位符一致性测试
 - 文档：README/RELEASE 由 EGR 维护；docs/DEVELOPMENT.md、windows/README.md 记录构建/打包/测试；SECURITY.md 安全模型；SKILL.md Agent 操作说明
 - 许可证与署名：基于 TailRemote by Lewis Orton（https://github.com/LewisOrton/tailremote），AGPL-3.0（LICENSE），第三方声明见 THIRD_PARTY_LICENSES.md；安全模型见 SECURITY.md；Agent 安装/排障说明见 SKILL.md
-- 版本与发布约定：开发分支 `egremote-v1` 已快进到默认分支 `main`；发布标签与 GitHub Release 使用 `egremote-v` 加版本号（例如 `egremote-v1.0.9`），历史版本沿用此格式；发布产物在 `dist/`（本地，不进 Git）并由 `egr bundle` 汇总到 `versions/1.0.9/`
+- 版本与发布约定：开发分支 `egremote-v1` 已快进到默认分支 `main`；发布标签与 GitHub Release 使用 `egremote-v` 加版本号（例如 `egremote-v1.0.9`），历史版本沿用此格式；本地构建产物在 `dist/`（不进 Git）；EGR 发布集规范与 1.0.9 的已知扫描阻断见 docs/DEVELOPMENT.md
 
 ## 技术栈 / 目录
 - 技术栈：C++20 / Win32、CMake 3.24+ / Visual Studio 2022 Build Tools / Ninja、Windows Media Foundation（H.264 / H.265 硬件编码）、TailRTC（内置 C 核心）/ Mbed TLS 3.6.4、浏览器观看端（原生 JS，9 种语言 i18n）、Python 3 + zopfli（发布打包）
