@@ -183,7 +183,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             self.dropRetriesRemaining = max(self.dropRetriesRemaining, Self.maxDropRetries)
             self.transport.setPostStopSettle(false)
             if self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: true),
-               self.transport.adaptiveHEVC {
+               self.transport.usesTailVision {
                 self.scheduleNextSettleLocked()
             }
         }
@@ -241,7 +241,13 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private func pushFrameLocked(_ image: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool) -> Bool {
         let stampNs = max(lastSubmissionNs + 1_000_000, timestampNs)
         lastSubmissionNs = stampNs
-        return transport.pushVideoFrame(image, timestampNs: stampNs, forceKeyFrame: forceKeyFrame)
+        let wasUsingTailVision = transport.usesTailVision
+        let sent = transport.pushVideoFrame(image, timestampNs: stampNs, forceKeyFrame: forceKeyFrame)
+        if wasUsingTailVision && !transport.usesTailVision {
+            settleFramesRemaining = Self.settleIntervalsMs.count
+            scheduleNextSettleLocked()
+        }
+        return sent
     }
 
     private func disarmSettleTimerLocked() {
@@ -280,8 +286,8 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             self.inPostStopPhase = true
             self.transport.setPostStopSettle(true)
-            if self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: false)
-                || self.settleFramesRemaining > 0 {
+            let sent = self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: false)
+            if sent || self.settleFramesRemaining > 0 {
                 self.scheduleNextSettleLocked()
             } else {
                 self.disarmSettleTimerLocked()
@@ -614,11 +620,10 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         transport.setPostStopSettle(false)
         dropRetriesRemaining = Self.maxDropRetries
         settleFramesRemaining = isMotion ? Self.settleIntervalsMs.count : 0
-        if !transport.adaptiveHEVC { scheduleNextSettleLocked() }
         let keyframe = forceKeyFrame || forceNextKeyframe
         forceNextKeyframe = false
         pushFrameLocked(image, timestampNs: timestampNs, forceKeyFrame: keyframe)
-        if transport.adaptiveHEVC { scheduleNextSettleLocked() }
+        scheduleNextSettleLocked()
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {

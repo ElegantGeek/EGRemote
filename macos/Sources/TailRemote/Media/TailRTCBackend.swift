@@ -148,7 +148,9 @@ final class TailRTCSession: @unchecked Sendable {
     @MainActor private(set) var hdrNegotiated = false
     var targetFps: Int = 30
     var streamBudget: TailVisionStreamBudget?
-    private(set) var adaptiveHEVC = false
+    var encoderFallbackReason: String?
+    let writeEncoderProperty: EncoderPropertyWriter
+    let probeCapabilities: (Bool) -> VideoToolboxCapabilities.Result
     var lastEncodeTimestampNs: Int64 = 0
     var lastVTPtsNs: Int64 = 0
     var appliedExpectedFps: Int = 30
@@ -162,7 +164,11 @@ final class TailRTCSession: @unchecked Sendable {
     var contiguousScratch: [UInt8] = []
 
     @MainActor
-    init(useSystemAudioCapture: Bool = true) throws {
+    init(useSystemAudioCapture: Bool = true,
+         probeCapabilities: @escaping (Bool) -> VideoToolboxCapabilities.Result = VideoToolboxCapabilities.result,
+         writeEncoderProperty: @escaping EncoderPropertyWriter = VTSessionSetProperty) throws {
+        self.writeEncoderProperty = writeEncoderProperty
+        self.probeCapabilities = probeCapabilities
         self.useSystemAudioCapture = useSystemAudioCapture
         var cfg = tailrtc_config_t()
         let box = TailRTCCallbackBox(session: self)
@@ -559,7 +565,6 @@ final class TailRTCSession: @unchecked Sendable {
             self.isHEVC = negotiatedHEVC
             self.targetFps = max(1, options.fps)
             self.streamBudget = budget
-            self.adaptiveHEVC = negotiatedHEVC && budget != nil
             self.profileLevel = resolvedProfile
         }
         statsLock.withLock { stats in
@@ -685,6 +690,7 @@ final class TailRTCSession: @unchecked Sendable {
         tailrtc_get_stats(rtc, &st)
         updateCachedRttMs(st.rtt_ms)
         let encSnap = encoderSnapshot()
+        let (saver, fallback) = encodeLock.withLock { (streamBudget?.dataSaver, encoderFallbackReason) }
         return MediaTransportSessionSnapshot(
             connectionState: st.connected != 0 ? "connected" : "connecting",
             iceState: st.ice_connected != 0 ? "connected" : "checking",
@@ -693,7 +699,7 @@ final class TailRTCSession: @unchecked Sendable {
             height: encSnap.height > 0 ? encSnap.height : nil,
             framesEncoded: encSnap.frames,
             fps: encSnap.fps,
-            dataSaver: encodeLock.withLock { streamBudget?.dataSaver }
+            dataSaver: saver, encoderFallbackReason: fallback
         )
     }
 

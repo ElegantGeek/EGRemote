@@ -4,6 +4,8 @@ import Foundation
 import VideoToolbox
 import os
 
+typealias EncoderPropertyWriter = (VTCompressionSession, CFString, CFTypeRef?) -> OSStatus
+
 final class VideoToolboxTailVision {
     struct Submission {
         let ticket: tailvision_ticket
@@ -16,10 +18,12 @@ final class VideoToolboxTailVision {
     private let lock = OSAllocatedUnfairLock()
     private let streamID: UInt64
     private let peak: Double
+    private let writeProperty: EncoderPropertyWriter
     let constantRate: Bool
 
     init?(session: VTCompressionSession, width: Int32, height: Int32, bitsPerSecond: Int,
-          fps: Int, hdr: Bool, dynamicQuality: Bool) {
+          fps: Int, hdr: Bool, dynamicQuality: Bool, writeProperty: @escaping EncoderPropertyWriter = VTSessionSetProperty) {
+        self.writeProperty = writeProperty
         let identity = DispatchTime.now().uptimeNanoseconds
         var config = tailvision_config()
         config.stream_id = identity
@@ -30,7 +34,7 @@ final class VideoToolboxTailVision {
         config.ten_bit = hdr
         config.control = dynamicQuality ? TAILVISION_QUALITY : TAILVISION_BITRATE
         guard let state = tailvision_create(&config) else { return nil }
-        guard Self.apply(tailvision_current(state), to: session) == noErr else {
+        guard Self.apply(tailvision_current(state), to: session, write: writeProperty) == noErr else {
             tailvision_destroy(state)
             return nil
         }
@@ -50,13 +54,13 @@ final class VideoToolboxTailVision {
         tailvision_destroy(engine)
     }
 
-    private static func apply(_ value: tailvision_setting, to session: VTCompressionSession) -> OSStatus {
+    private static func apply(_ value: tailvision_setting, to session: VTCompressionSession, write: EncoderPropertyWriter) -> OSStatus {
         if value.bits_per_second > 0 {
-            return VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ConstantBitRate,
-                                        value: NSNumber(value: Int(value.bits_per_second)))
+            return write(session, kVTCompressionPropertyKey_ConstantBitRate,
+                                        NSNumber(value: Int(value.bits_per_second)))
         }
-        return VTSessionSetProperty(session, key: kVTCompressionPropertyKey_Quality,
-                                    value: NSNumber(value: value.quality))
+        return write(session, kVTCompressionPropertyKey_Quality,
+                                    NSNumber(value: value.quality))
     }
 
     func prepare(session: VTCompressionSession, image: CVPixelBuffer, bitsPerSecond: Int, rateLimit: Int, fps: Int,
@@ -76,7 +80,7 @@ final class VideoToolboxTailVision {
         guard lock.withLockUnchecked({ tailvision_decide(engine, &frame, &decision) }) else { return nil }
         if !decision.needs_write { return Submission(ticket: decision.ticket, status: noErr, seconds: 0) }
         let before = DispatchTime.now().uptimeNanoseconds
-        let result = Self.apply(decision.setting, to: session)
+        let result = Self.apply(decision.setting, to: session, write: writeProperty)
         let seconds = Double(DispatchTime.now().uptimeNanoseconds - before) * 1e-9
         return Submission(ticket: decision.ticket, status: result, seconds: seconds)
     }
@@ -148,8 +152,9 @@ final class VideoToolboxTailVision {
 }
 
 extension TailRTCSession {
+    var usesTailVision: Bool { encodeLock.withLock { vtEncoder?.callbackBox.tailVision != nil } }
+
     func refinement() -> VideoToolboxTailVision.Refresh? {
-        guard adaptiveHEVC else { return nil }
         let engine = encodeLock.withLock { vtEncoder?.callbackBox.tailVision }
         return engine?.nextRefresh()
     }

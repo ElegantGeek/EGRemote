@@ -671,6 +671,7 @@ enum TailRemoteCLI {
         if width > 0 && height > 0 { appendMeta(&meta, dims(width, height)) }
         if fps > 0 { appendMeta(&meta, String(fps) + "fps") }
         if let enc = str(session, "encoder") ?? str(session, "codec") { appendMeta(&meta, enc) }
+        if let reason = str(session, "encoderFallbackReason") { appendMeta(&meta, reason) }
         if let saver = session["dataSaver"] as? Bool { appendMeta(&meta, saver ? "Data Saver" : "Maxxing") }
         if let path = str(session, "networkPath") { appendMeta(&meta, path) }
         else if isDirect { appendMetaC(&meta, "direct") }

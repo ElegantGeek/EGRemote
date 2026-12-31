@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 import XCTest
 import os
 @testable import TailRemote
@@ -30,8 +31,8 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             trueRuns.withLock { $0 += 1 }
             return true
         }
-        XCTAssertTrue(trueProbe.value())
-        XCTAssertTrue(trueProbe.value())
+        XCTAssertEqual(trueProbe.value(), .dynamicQuality)
+        XCTAssertEqual(trueProbe.value(), .dynamicQuality)
         XCTAssertEqual(trueRuns.withLock { $0 }, 1)
 
         let falseRuns = OSAllocatedUnfairLock(initialState: 0)
@@ -39,8 +40,8 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             falseRuns.withLock { $0 += 1 }
             return false
         }
-        XCTAssertFalse(falseProbe.value())
-        XCTAssertFalse(falseProbe.value())
+        XCTAssertEqual(falseProbe.value(), .bitrateOnly)
+        XCTAssertEqual(falseProbe.value(), .bitrateOnly)
         XCTAssertEqual(falseRuns.withLock { $0 }, 1)
     }
 
@@ -56,7 +57,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             timeout: .seconds(5),
             wait: { group, _ in
                 waitEntered.signal()
-                _ = group.wait(timeout: .now() + .seconds(5))
+                return group.wait(timeout: .now() + .seconds(5))
             }
         ) {
             runs.withLock { $0 += 1 }
@@ -64,7 +65,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             gate.wait()
             return true
         }
-        let results = OSAllocatedUnfairLock(initialState: [Bool]())
+        let results = OSAllocatedUnfairLock(initialState: [VideoToolboxCapabilities.Result]())
         let group = DispatchGroup()
         for _ in 0..<8 {
             group.enter()
@@ -87,7 +88,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
         gate.open()
         XCTAssertEqual(group.wait(timeout: .now() + .seconds(2)), .success)
         XCTAssertEqual(runs.withLock { $0 }, 1)
-        XCTAssertEqual(results.withLock { $0 }, Array(repeating: true, count: 8))
+        XCTAssertEqual(results.withLock { $0 }, Array(repeating: .dynamicQuality, count: 8))
     }
 
     func testConcurrentCallersShareOriginalDeadlineWhenStalled() {
@@ -114,6 +115,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
                 deadlines.withLock { $0.append(deadline.uptimeNanoseconds) }
                 waitEntered.signal()
                 waitGate.wait()
+                return .timedOut
             }
         ) {
             runs.withLock { $0 += 1 }
@@ -122,8 +124,8 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             return true
         }
 
-        let firstResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
-        let secondResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let firstResult = OSAllocatedUnfairLock<VideoToolboxCapabilities.Result?>(initialState: nil)
+        let secondResult = OSAllocatedUnfairLock<VideoToolboxCapabilities.Result?>(initialState: nil)
         let group = DispatchGroup()
 
         group.enter()
@@ -159,8 +161,8 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
         let observedDeadlines = deadlines.withLock { $0 }
         XCTAssertEqual(observedDeadlines.count, 2)
         XCTAssertEqual(observedDeadlines.first, observedDeadlines.last)
-        XCTAssertEqual(firstResult.withLock { $0 }, false)
-        XCTAssertEqual(secondResult.withLock { $0 }, false)
+        XCTAssertEqual(firstResult.withLock { $0 }, .stalled)
+        XCTAssertEqual(secondResult.withLock { $0 }, .stalled)
         XCTAssertEqual(runs.withLock { $0 }, 1)
 
         probeGate.open()
@@ -169,7 +171,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             XCTFail("Probe worker did not complete")
             return
         }
-        XCTAssertTrue(probe.value())
+        XCTAssertEqual(probe.value(), .dynamicQuality)
         XCTAssertEqual(runs.withLock { $0 }, 1)
     }
 
@@ -191,7 +193,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             wait: { group, deadline in
                 probeGroup.withLockUnchecked { $0 = group }
                 waitCalls.withLock { $0 += 1 }
-                _ = group.wait(timeout: deadline)
+                return group.wait(timeout: deadline)
             }
         ) {
             runs.withLock { $0 += 1 }
@@ -200,7 +202,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             return true
         }
 
-        let firstResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let firstResult = OSAllocatedUnfairLock<VideoToolboxCapabilities.Result?>(initialState: nil)
         let firstDone = DispatchGroup()
         firstDone.enter()
         DispatchQueue.global(qos: .userInitiated).async {
@@ -216,15 +218,15 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             XCTFail("First caller did not time out")
             return
         }
-        XCTAssertEqual(firstResult.withLock { $0 }, false)
+        XCTAssertEqual(firstResult.withLock { $0 }, .stalled)
         XCTAssertEqual(runs.withLock { $0 }, 1)
         XCTAssertEqual(waitCalls.withLock { $0 }, 1)
 
-        let repeatValues = OSAllocatedUnfairLock(initialState: [Bool]())
+        let repeatValues = OSAllocatedUnfairLock(initialState: [VideoToolboxCapabilities.Result]())
         let repeatDone = DispatchGroup()
         repeatDone.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            var values: [Bool] = []
+            var values: [VideoToolboxCapabilities.Result] = []
             values.reserveCapacity(50)
             for _ in 0..<50 {
                 values.append(probe.value())
@@ -237,7 +239,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             XCTFail("Follow-up calls blocked after probe stalled")
             return
         }
-        XCTAssertEqual(repeatValues.withLock { $0 }, Array(repeating: false, count: 50))
+        XCTAssertEqual(repeatValues.withLock { $0 }, Array(repeating: .stalled, count: 50))
         XCTAssertEqual(waitCalls.withLock { $0 }, 1)
         XCTAssertEqual(runs.withLock { $0 }, 1)
 
@@ -247,9 +249,107 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             XCTFail("Probe worker did not complete")
             return
         }
-        XCTAssertTrue(probe.value())
+        XCTAssertEqual(probe.value(), .dynamicQuality)
         XCTAssertEqual(waitCalls.withLock { $0 }, 1)
         XCTAssertEqual(runs.withLock { $0 }, 1)
+    }
+
+    @MainActor
+    private func prepare(_ session: TailRTCSession) async throws {
+        let offer = """
+        v=0
+        o=- 1 2 IN IP4 127.0.0.1
+        s=-
+        t=0 0
+        a=group:BUNDLE 0
+        m=video 9 UDP/TLS/RTP/SAVPF 114
+        c=IN IP4 127.0.0.1
+        a=ice-ufrag:test
+        a=ice-pwd:testpassword123456789012
+        a=fingerprint:sha-256 11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00
+        a=setup:active
+        a=mid:0
+        a=recvonly
+        a=rtcp-mux
+        a=rtpmap:114 H265/90000
+        a=fmtp:114 level-id=120;profile-id=1;tier-flag=0;tx-mode=SRST
+        """
+        let options = MediaTransportOfferOptions(sdp: offer.replacingOccurrences(of: "\n", with: "\r\n") + "\r\n",
+                                                 fps: 30, dataSaver: true, maxBitrateMbps: 20,
+                                                 codec: "H265", hostIPs: ["127.0.0.1"])
+        _ = try await session.negotiateOffer(options, onNegotiated: nil)
+        session.prepareVideoEncoder(width: 640, height: 480, color: .standard,
+                                    generation: session.advanceVideoEncoderGeneration())
+    }
+
+    @MainActor
+    func testStalledSessionUsesRealtimeAverageBitrate() async throws {
+        let session = try TailRTCSession(useSystemAudioCapture: false, probeCapabilities: { _ in .stalled })
+        defer { session.close() }
+        try await prepare(session)
+        try assertPassthrough(session)
+        let snapshot = await session.snapshot()
+        XCTAssertNil(snapshot.dataSaver)
+        XCTAssertEqual(snapshot.encoderFallbackReason, "TailVision probe timed out")
+    }
+
+    @MainActor
+    func testRejectedPassthroughPropertiesDiscardEncoder() async throws {
+        for rejectedKey in [kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_AverageBitRate] {
+            let session = try TailRTCSession(useSystemAudioCapture: false, probeCapabilities: { _ in .dynamicQuality },
+                                              writeEncoderProperty: { encoder, key, value in
+                let enablingRealtime = key == kVTCompressionPropertyKey_RealTime && (value as? NSNumber)?.boolValue == true
+                if key == kVTCompressionPropertyKey_Quality || (key == rejectedKey && (enablingRealtime || key == kVTCompressionPropertyKey_AverageBitRate)) {
+                    return kVTPropertyNotSupportedErr
+                }
+                return VTSessionSetProperty(encoder, key: key, value: value)
+            })
+            defer { session.close() }
+            try await prepare(session)
+            XCTAssertNil(session.vtEncoder)
+            let snapshot = await session.snapshot()
+            XCTAssertEqual(snapshot.encoderFallbackReason, "TailVision setup failed")
+        }
+    }
+
+    @MainActor
+    func testRejectedQualityUpdateReplacesEncoder() async throws {
+        var acceptQuality = true
+        let session = try TailRTCSession(useSystemAudioCapture: false, probeCapabilities: { _ in .dynamicQuality },
+                                          writeEncoderProperty: { encoder, key, value in
+            if key == kVTCompressionPropertyKey_Quality && !acceptQuality { return kVTPropertyNotSupportedErr }
+            return VTSessionSetProperty(encoder, key: key, value: value)
+        })
+        defer { session.close() }
+        try await prepare(session)
+        XCTAssertTrue(session.usesTailVision)
+        acceptQuality = false
+        var buffer: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                           attrs, &buffer), kCVReturnSuccess)
+        let image = try XCTUnwrap(buffer)
+        session.enqueueTargetBitrate(300_000)
+        for index in 1...30 where session.usesTailVision {
+            XCTAssertTrue(session.pushVideoFrame(image, timestampNs: Int64(index) * 33_333_333, forceKeyFrame: true))
+        }
+        try assertPassthrough(session)
+        let snapshot = await session.snapshot()
+        XCTAssertEqual(snapshot.encoderFallbackReason, "TailVision property update failed")
+    }
+
+    @MainActor
+    private func assertPassthrough(_ session: TailRTCSession) throws {
+        let encoder = try XCTUnwrap(session.vtEncoder?.session)
+        func property(_ key: CFString) throws -> NSNumber {
+            var value: CFTypeRef?
+            XCTAssertEqual(VTSessionCopyProperty(encoder, key: key, allocator: nil, valueOut: &value), noErr)
+            return try XCTUnwrap(value as? NSNumber)
+        }
+        XCTAssertTrue(try property(kVTCompressionPropertyKey_RealTime).boolValue)
+        XCTAssertGreaterThan(try property(kVTCompressionPropertyKey_AverageBitRate).intValue, 0)
+        XCTAssertNil(session.refinement())
+        XCTAssertEqual(session.stateLock.withLock { $0.maxBitrateCapBps }, 20_000_000)
     }
 
     func testDefaultWaitTimesOutBeforeWorkerUnblocks() {
@@ -268,7 +368,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             defer { finished.signal() }
             return true
         }
-        let result = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let result = OSAllocatedUnfairLock<VideoToolboxCapabilities.Result?>(initialState: nil)
         let done = DispatchGroup()
         done.enter()
         DispatchQueue.global(qos: .userInitiated).async {
@@ -284,7 +384,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
             XCTFail("Default wait did not time out while worker was blocked")
             return
         }
-        XCTAssertEqual(result.withLock { $0 }, false)
+        XCTAssertEqual(result.withLock { $0 }, .stalled)
         XCTAssertEqual(runs.withLock { $0 }, 1)
     }
 }

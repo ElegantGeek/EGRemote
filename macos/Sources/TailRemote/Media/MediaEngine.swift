@@ -32,6 +32,7 @@ struct MediaTransportSessionSnapshot {
     let framesEncoded: Int?
     let fps: Double?
     var dataSaver: Bool?
+    var encoderFallbackReason: String?
 }
 
 @MainActor
@@ -168,6 +169,7 @@ final class MediaEngine {
                 "iceState": snap.iceState
             ]
             if let saver = snap.dataSaver { summary["dataSaver"] = saver }
+            if let reason = snap.encoderFallbackReason { summary["encoderFallbackReason"] = reason }
             if let encoder = snap.encoder { summary["encoder"] = encoder }
             if let width = snap.width { summary["width"] = width }
             if let height = snap.height { summary["height"] = height }

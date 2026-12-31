@@ -5,24 +5,28 @@ import VideoToolbox
 import os
 
 final class VideoToolboxCapabilities {
+    enum Result: Sendable {
+        case dynamicQuality, bitrateOnly, stalled
+    }
+
     final class Probe: @unchecked Sendable {
         private enum State {
             case idle
             case running(DispatchGroup, DispatchTime)
             case stalled
-            case completed(Bool)
+            case completed(Result)
         }
 
         private let state = OSAllocatedUnfairLock<State>(initialState: .idle)
         private let name: String
         private let timeout: DispatchTimeInterval
-        private let wait: @Sendable (DispatchGroup, DispatchTime) -> Void
+        private let wait: @Sendable (DispatchGroup, DispatchTime) -> DispatchTimeoutResult
         private let run: @Sendable () -> Bool
 
         init(
             name: String,
             timeout: DispatchTimeInterval = .milliseconds(500),
-            wait: @escaping @Sendable (DispatchGroup, DispatchTime) -> Void = { _ = $0.wait(timeout: $1) },
+            wait: @escaping @Sendable (DispatchGroup, DispatchTime) -> DispatchTimeoutResult = { $0.wait(timeout: $1) },
             run: @escaping @Sendable () -> Bool
         ) {
             self.name = name
@@ -31,9 +35,9 @@ final class VideoToolboxCapabilities {
             self.run = run
         }
 
-        func value() -> Bool {
+        func value() -> Result {
             enum Action {
-                case resolved(Bool)
+                case resolved(Result)
                 case wait(DispatchGroup, DispatchTime, start: Bool)
             }
             let action: Action = state.withLockUnchecked { current in
@@ -41,7 +45,7 @@ final class VideoToolboxCapabilities {
                 case .completed(let result):
                     return .resolved(result)
                 case .stalled:
-                    return .resolved(false)
+                    return .resolved(.stalled)
                 case .running(let group, let deadline):
                     return .wait(group, deadline, start: false)
                 case .idle:
@@ -59,23 +63,23 @@ final class VideoToolboxCapabilities {
                 if start {
                     let thread = Thread { [self] in
                         let supported = run()
-                        state.withLockUnchecked { $0 = .completed(supported) }
+                        state.withLockUnchecked { $0 = .completed(supported ? .dynamicQuality : .bitrateOnly) }
                         group.leave()
                     }
                     thread.name = name
                     thread.qualityOfService = .userInitiated
                     thread.start()
                 }
-                wait(group, deadline)
+                let timedOut = wait(group, deadline) == .timedOut
                 return state.withLockUnchecked { current in
                     switch current {
                     case .completed(let result):
-                        return result
+                        return timedOut ? .stalled : result
                     case .running:
                         current = .stalled
-                        return false
+                        return .stalled
                     case .stalled, .idle:
-                        return false
+                        return .stalled
                     }
                 }
             }
@@ -99,7 +103,7 @@ final class VideoToolboxCapabilities {
     private static let sdr = Probe(name: "TailRemote.vt-probe.sdr") { probe(hdr: false) }
     private static let hdr10 = Probe(name: "TailRemote.vt-probe.hdr") { probe(hdr: true) }
 
-    static func supportsDynamicQuality(hdr: Bool) -> Bool {
+    static func result(hdr: Bool) -> Result {
         (hdr ? hdr10 : sdr).value()
     }
 
