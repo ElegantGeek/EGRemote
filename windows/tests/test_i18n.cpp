@@ -43,10 +43,9 @@ int main() {
             CHECK(text.find('\\') == std::string::npos); // no literal "\0" leftovers
             CHECK(text.find("\\0") == std::string::npos);
         }
-        CHECK(toUtf8(tr(lang, Key::DirectAddrWarnFmt)).find("{ip}") != std::string::npos);
     }
     CHECK(languages == 9);
-    CHECK(keyCount == 113);
+    CHECK(keyCount == 112);
     CHECK(toUtf8(tr("zh-Hans", Key::StatusReady)) == "就绪");
     CHECK(toUtf8(tr("en", Key::StatusReady)) == "Ready");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyButton)) == "验证");

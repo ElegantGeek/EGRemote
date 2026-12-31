@@ -3,6 +3,15 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.6
+
+> Generic direct-network adapter labels (no hard-coded product names), warning line removed, and Chinese/other-language browser viewer restored in packaged builds. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Generic direct-network adapter labels**: non-LAN adapters are now labelled with the name Windows reports for the adapter itself; the hard-coded `EasyTier` keyword and the VPN brand list (`Tailscale`, `ZeroTier`, `NetBird`, `WireGuard`, `wintun`, ...) are gone from classification, filtering and sorting. Shareable-address filtering keeps only generic rules (exclude `/32` host-only addresses and Windows-internal virtual switches such as Hyper-V/WSL/Docker/Loopback); any other mesh/VPN adapter is listed under its own system adapter name.
+- **Panel cleanup**: removed the orange address warning below the direct-address dropdown along with its layout, drawing, UI Automation control, English/9-language strings; the disabled-state subtitle no longer names specific VPN products.
+- **Browser viewer localization**: packaged releases now export the external `/i18n/*.json` language packs back into `Web/i18n` after minification (previously the minifier stripped them and the viewer always fell back to English); remaining hard-coded labels in the stream/quality & diagnostics panel (network path, host encoder, browser decoder, connection, waiting states, dropped frames, RTT) are translated across all 9 languages; `.json` static files are served as `application/json; charset=utf-8`.
+- Version bumped to 1.0.6.
+
 ## EGRemote v1.0.5
 
 > Version-only release: rebuild of the reviewed v1.0.4 code with an incremented version number. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.

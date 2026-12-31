@@ -1,4 +1,4 @@
-export const I18N_VERSION = '6f046e375764';
+export const I18N_VERSION = '14a60816172e';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -118,6 +118,18 @@ const EN_DICT = {
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows EGRemote app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
+  "panel.networkDirect": "Direct",
+  "panel.networkPeerRelay": "Peer relay",
+  "panel.networkRelay": "Relay",
+  "panel.networkRelayRegion": "Relay ({region})",
+  "panel.hostEncoder": "Host Encoder",
+  "panel.browserDecoder": "Browser Decoder",
+  "panel.connection": "Connection",
+  "panel.waitingForMedia": "Waiting for media…",
+  "panel.waitingForNetwork": "Waiting for network…",
+  "panel.waitingForEncoder": "Waiting for encoder…",
+  "panel.droppedFrames": "dropped {count}",
+  "panel.rtt": "{ms} ms RTT",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",

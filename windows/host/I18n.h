@@ -44,7 +44,6 @@ enum class Key {
     DirectApplyBtn,
     DirectRotateTooltip,
     DirectInvalidPort,
-    DirectAddrWarnFmt,
 
     // My Devices section
     SectionMyDevices,

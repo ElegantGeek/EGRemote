@@ -41,28 +41,18 @@ std::string stripPort(const std::string& authority) {
 std::string classifyInterface(const std::string& ip, const std::string& friendlyName,
                               const std::string& description, ULONG ifType) {
     std::array<int, 4> parts{};
-    const auto lowerName = toLower(friendlyName);
-    const auto lowerDesc = toLower(description);
-    const auto has = [&](const char* needle) {
-        return lowerName.find(needle) != std::string::npos || lowerDesc.find(needle) != std::string::npos;
-    };
-    if (has("easytier")) return "EasyTier";
-    const bool looksVpn = ifType == IF_TYPE_TUNNEL ||
-                          has("wintun") || has("wireguard") || has("tailscale") || has("zerotier") ||
-                          has("netbird") || has("vpn") || has("tunnel") ||
-                          lowerName.starts_with("utun") ||
-                          lowerName.starts_with("wg") ||
-                          lowerName.starts_with("zt");
-    if (looksVpn) return "VPN";
     if (parseIPv4(ip, parts)) {
-        if (parts[0] == 100 && parts[1] >= 64 && parts[1] <= 127) return "VPN";
-        if (parts[0] == 192 && parts[1] == 168) return "LAN";
-        if (parts[0] == 10 || (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31)) {
-            if (ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211) return "LAN";
-            return "Private";
-        }
+        const bool privateIPv4 = (parts[0] == 192 && parts[1] == 168) ||
+                                 parts[0] == 10 ||
+                                 (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31);
+        const bool physicalLink = ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211;
+        if (privateIPv4 && physicalLink) return "LAN";
     }
-    return friendlyName.empty() ? "Network" : friendlyName;
+    // No product/brand names are hard-coded here. Every non-LAN adapter is labelled with the
+    // name Windows reports for that adapter, so any mesh/VPN product shows its own adapter name.
+    if (!friendlyName.empty()) return friendlyName;
+    if (!description.empty()) return description;
+    return "Network";
 }
 
 } // namespace
@@ -83,13 +73,13 @@ std::string classifyDirectInterface(const std::string& ip, const std::string& fr
     return classifyInterface(ip, friendlyName, description, static_cast<ULONG>(ifType));
 }
 
-bool isShareableDirectAddress(const std::string& ip, const std::string& friendlyName,
-                              const std::string& description, uint32_t ifType, uint8_t prefixLen) {
+bool isShareableDirectAddress(const std::string&, const std::string& friendlyName,
+                              const std::string& description, uint32_t, uint8_t prefixLen) {
+    // Generic reachability rules only: host-only /32 addresses and Windows-internal virtual
+    // switches are unreachable from another device; every other adapter address is shareable
+    // regardless of which product created the adapter.
     if (prefixLen == 32) return false;
     if (isExcludedVirtualAdapter(friendlyName, description)) return false;
-    const std::string kind = classifyDirectInterface(ip, friendlyName, description, ifType);
-    // Non-EasyTier VPN/Wintun tunnels (e.g. vgate0 /32 proxy tunnels) are host-local and unreachable from peers.
-    if (kind == "VPN") return false;
     return true;
 }
 
@@ -111,9 +101,7 @@ int directInterfaceRank(const DirectInterface& item, uint32_t ifType, bool isHar
         if (physicalLan) return hasGateway ? 0 : 1;
         return hasGateway ? 2 : 3;
     }
-    if (item.label.starts_with("EasyTier") || item.label.starts_with("VPN")) return 4;
-    if (item.label.starts_with("Private")) return 5;
-    return 6;
+    return 4;
 }
 
 bool isValidDirectPort(int port) {
@@ -213,8 +201,8 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
             const bool linkLocal = isLinkLocalDirectIPv4(ip);
             if (!linkLocal && isExcludedDirectIPv4(ip)) continue;
             if (linkLocal && !collectLinkLocal) continue;
-            // Single source of truth for host-local/non-routable addresses: /32, internal virtual
-            // switches and non-EasyTier VPN/Wintun tunnels are rejected before de-duplication.
+            // Single source of truth for host-local/non-routable addresses: host-only /32
+            // addresses and Windows-internal virtual switches are rejected before de-duplication.
             if (!isShareableDirectAddress(ip, friendly, description, adapter->IfType, ua->OnLinkPrefixLength))
                 continue;
             if (!insertUnique(seen, ip)) continue;

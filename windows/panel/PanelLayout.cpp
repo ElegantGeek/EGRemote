@@ -71,9 +71,6 @@ static int wrappedTextHeightDip(const std::wstring &text, int widthDip) {
 
 struct PanelMetrics {
     int errShift = 0;
-    bool warnVisible = false;
-    int warnH = 0;
-    int warnY = 0;
     int copyY = 0, qrY = 0, directRowBottom = 0, secY = 0;
     int totpTitleY = 0, totpBoundStatusY = 0;
     int showBtnY = 0;
@@ -95,14 +92,8 @@ static PanelMetrics computeMetrics() {
     }
     const int cardTop = 82;
     const int hintW = std::max(120, width - 72);
-    m.warnVisible = controls[DirectAddrWarn].visible && !controls[DirectAddrWarn].text.empty();
-    m.warnH = m.warnVisible ? wrappedTextHeightDip(controls[DirectAddrWarn].text, hintW) : 0;
-    m.warnY = cardTop + 120 + m.errShift;
-    const int warnShift = m.warnVisible ? m.warnH + 6 : 0;
-    m.copyY = cardTop + 127 + m.errShift + warnShift;
-    m.qrY = cardTop + 78 + m.errShift + warnShift;
-    if (m.warnVisible)
-        m.qrY = std::max(m.qrY, m.warnY + m.warnH + 6);
+    m.copyY = cardTop + 127 + m.errShift;
+    m.qrY = cardTop + 78 + m.errShift;
     m.directRowBottom = std::max(m.copyY + 30, m.qrY + 88);
     m.secY = m.directRowBottom + 10;
     m.totpTitleY = m.secY;
@@ -277,7 +268,6 @@ void layout() {
     }
     putScrollable(DirAddrCombo, 36, cardTop + 88 + errShift, std::min(220, width - 170), 28);
     putScrollable(NoInterface, 36, cardTop + 92 + errShift, std::min(260, width - 160), 20);
-    putScrollable(DirectAddrWarn, 36, m.warnY, hintW, m.warnH > 0 ? m.warnH : 18);
     putScrollable(DirCopyBtn, 36, m.copyY, 116, 30);
     putScrollable(DirQrBtn, width - 36 - 88, m.qrY, 88, 88);
 
@@ -342,8 +332,6 @@ struct RenderCache {
     bool remoteUnlock = false;
     bool fastPoll = false;
     bool dirAiCopied = false;
-    bool directAddrWarn = false;
-    std::wstring directAddrWarnText;
 };
 RenderCache renderCache{};
 } // namespace
@@ -421,34 +409,12 @@ void render(bool forceLayout) {
         needLayout = true;
     }
 
-    bool addrWarnVisible = false;
-    std::wstring addrWarnText;
     if (!model.directAddresses.empty()) {
         directAddrIndex = std::clamp(resolveDirectAddrIndex(), 0, int(model.directAddresses.size()) - 1);
-        const auto &selAddr = model.directAddresses[directAddrIndex];
-        set(DirAddrCombo, selAddr.label);
-        addrWarnVisible = showExpanded && !selAddr.label.starts_with(L"LAN");
-        if (addrWarnVisible) {
-            std::wstring firstLanIp;
-            for (const auto &a : model.directAddresses) {
-                if (a.label.starts_with(L"LAN")) {
-                    firstLanIp = a.address;
-                    break;
-                }
-            }
-            addrWarnText = tv::i18n::format(T(tv::i18n::Key::DirectAddrWarnFmt), L"{ip}",
-                                            firstLanIp.empty() ? selAddr.address : firstLanIp);
-        }
+        set(DirAddrCombo, model.directAddresses[directAddrIndex].label);
     } else {
         set(DirAddrCombo, L"");
     }
-    if (addrWarnVisible != c.directAddrWarn || addrWarnText != c.directAddrWarnText) {
-        c.directAddrWarn = addrWarnVisible;
-        c.directAddrWarnText = addrWarnText;
-        needLayout = true;
-    }
-    set(DirectAddrWarn, addrWarnText);
-    showIfChanged(DirectAddrWarn, addrWarnVisible);
 
     auto share = showExpanded ? currentDirectUrl() : L"";
     if (directQrText != share) {

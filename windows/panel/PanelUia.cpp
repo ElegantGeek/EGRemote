@@ -6,7 +6,7 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{WinMinBtn, WinCloseBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirectAddrWarn,
+    std::vector<int> ids{WinMinBtn, WinCloseBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
                          DirCopyBtn, TotpShowBtn, TotpCopyBtn, TotpCodeEdit, TotpVerifyBtn, TotpVerifyHint,
                          TotpResetBtn, TotpQr, TotpHint, DirQrBtn, FooterVersion, RemoteUnlock, Login};
     std::erase_if(ids, [](int id) { return id < 0 || id >= int(controls.size()) || !controls[id].visible; });
@@ -30,7 +30,6 @@ std::wstring automationIdFor(int id) {
     case TotpResetBtn:  return L"TotpResetBtn";
     case TotpQr:        return L"TotpQr";
     case TotpHint:      return L"TotpHint";
-    case DirectAddrWarn: return L"DirectAddrWarn";
     case DirPortPill:   return L"DirPortPill";
     case DirAddrCombo:  return L"DirAddrCombo";
     case DirQrBtn:      return L"DirQrBtn";
@@ -59,7 +58,7 @@ std::wstring nameFor(int id) {
 long controlTypeFor(int id) {
     if (isToggleId(id)) return UIA_CheckBoxControlTypeId;
     if (id == TotpCodeEdit) return UIA_EditControlTypeId;
-    if (id == TotpVerifyHint || id == DirectAddrWarn || id == TotpHint) return UIA_TextControlTypeId;
+    if (id == TotpVerifyHint || id == TotpHint) return UIA_TextControlTypeId;
     return UIA_ButtonControlTypeId;
 }
 

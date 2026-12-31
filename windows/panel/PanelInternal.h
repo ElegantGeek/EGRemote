@@ -71,7 +71,6 @@ enum ID {
     TotpCodeEdit = 43,
     TotpVerifyBtn = 44,
     TotpVerifyHint = 45,
-    DirectAddrWarn = 46,
     StatusLabel, SectionLabel, DirectTitle, DirectSubtitle, NoInterface, TotpTitle,
     LastControl
 };

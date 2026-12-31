@@ -105,6 +105,8 @@ try {
     if (Test-Path -LiteralPath $minifyScript) {
         & $pythonExe @pythonArgs $minifyScript (Join-Path $bundle 'Web')
         if ($LASTEXITCODE -ne 0) { throw 'Web asset minification failed' }
+        & $pythonExe @pythonArgs $minifyScript --export-i18n (Join-Path $bundle 'Web\i18n') (Join-Path $root 'web')
+        if ($LASTEXITCODE -ne 0) { throw 'Web i18n pack export failed' }
     }
     foreach($doc in @('LICENSE','THIRD_PARTY_LICENSES.md')){
         $src=Join-Path $root $doc

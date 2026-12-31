@@ -4,11 +4,11 @@ import { canSwapCtrlCmd } from './input.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
-  if (path === 'direct') return 'Direct';
-  if (path === 'peer-relay') return 'Peer relay';
+  if (path === 'direct') return t('panel.networkDirect');
+  if (path === 'peer-relay') return t('panel.networkPeerRelay');
   if (path.startsWith('relay:')) {
     const region = path.slice(6).trim();
-    return region ? 'Relay (' + region + ')' : 'Relay';
+    return region ? t('panel.networkRelayRegion', { region }) : t('panel.networkRelay');
   }
   return '';
 }
@@ -110,13 +110,13 @@ export function renderStreamPanel({
   }
   const readings = el('dl', null, 'readings');
   function reading(label) {
-    const value = el('dd', 'Waiting for media…');
+    const value = el('dd', t('panel.waitingForMedia'));
     readings.append(el('dt', label), value);
     return value;
   }
-  const sender = reading('Host Encoder');
-  const receiver = reading('Browser Decoder');
-  const network = reading('Connection');
+  const sender = reading(t('panel.hostEncoder'));
+  const receiver = reading(t('panel.browserDecoder'));
+  const network = reading(t('panel.connection'));
   let stopStats = null;
   let previousSession, previousSender, previousReceiver, samplingSender;
   let lastNetworkPath = '';
@@ -128,7 +128,8 @@ export function renderStreamPanel({
 
   const join = (...values) => values.filter(Boolean).join(' · ');
   const renderNetwork = () => {
-    network.textContent = join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || 'Waiting for network…';
+    network.textContent =
+      join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || t('panel.waitingForNetwork');
   };
   const isVisible = (session) =>
     document.visibilityState === 'visible' &&
@@ -162,7 +163,7 @@ export function renderStreamPanel({
           'totalEncodeTime',
           'framesEncoded',
           previousSender,
-        ) || 'Waiting for encoder…';
+        ) || t('panel.waitingForEncoder');
       lastNetworkPath = record.networkPath || '';
       renderNetwork();
       previousSender = record;
@@ -193,10 +194,10 @@ export function renderStreamPanel({
         'framesDecoded',
         previousReceiver,
       ),
-      Number.isFinite(inbound.framesDropped) && `dropped ${inbound.framesDropped}`,
+      Number.isFinite(inbound.framesDropped) && t('panel.droppedFrames', { count: inbound.framesDropped }),
     );
     lastRttText = Number.isFinite(pair?.currentRoundTripTime)
-      ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`
+      ? t('panel.rtt', { ms: Math.round(pair.currentRoundTripTime * 1000) })
       : '';
     lastMbpsText = dt > 0 && bits >= 0 ? (bits / 1e6 / dt).toFixed(1) + ' Mbps' : '';
     renderNetwork();

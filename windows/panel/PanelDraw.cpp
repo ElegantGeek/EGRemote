@@ -191,25 +191,23 @@ void drawControl(int id) {
     case TotpTitle:
     case TotpBoundStatus:
     case TotpHint:
-    case TotpVerifyHint:
-    case DirectAddrWarn: {
+    case TotpVerifyHint: {
         IDWriteTextFormat *fmt = (id == DirectTitle || id == TotpTitle) ? fmtHost.Get()
                                : id == SectionLabel                      ? fmtMedium.Get()
                                : id == TotpBoundStatus                    ? fmtSmall.Get()
                                : id == DirectSubtitle || id == NoInterface || id == TotpHint ||
-                                     id == TotpVerifyHint || id == DirectAddrWarn
+                                     id == TotpVerifyHint
                                                                             ? fmtSmall.Get()
                                                                             : fmtRegular.Get();
         bool isErrHint = (id == DirectSubtitle && !model.directError.empty()) ||
-                         (id == TotpHint && !totpHint.empty() && totpHint[0] != L'\0') ||
-                         id == DirectAddrWarn;
+                         (id == TotpHint && !totpHint.empty() && totpHint[0] != L'\0');
         COLORREF col = id == TotpBoundStatus       ? good
                      : isErrHint                     ? warnOrange
                      : id == DirectTitle || id == TotpTitle ? ink
                                                             : muted;
         DWRITE_TEXT_ALIGNMENT align = id == TotpBoundStatus ? DWRITE_TEXT_ALIGNMENT_TRAILING
                                                             : DWRITE_TEXT_ALIGNMENT_LEADING;
-        const bool wrap = (id == TotpVerifyHint || id == DirectAddrWarn || id == TotpHint);
+        const bool wrap = (id == TotpVerifyHint || id == TotpHint);
         drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col, align, false, wrap);
         break;
     }
@@ -461,7 +459,7 @@ void paint() {
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82) - scrollY), float(client.right),
                                             pxf(82 + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
         for (int id : {DirectTitle, DirToggle, DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo,
-                       DirectAddrWarn, NoInterface, DirCopyBtn, DirQrBtn, TotpTitle, TotpBoundStatus, TotpShowBtn,
+                       NoInterface, DirCopyBtn, DirQrBtn, TotpTitle, TotpBoundStatus, TotpShowBtn,
                        TotpCopyBtn, TotpCodeEdit, TotpVerifyBtn, TotpVerifyHint, TotpResetBtn, TotpHint, TotpQr})
             drawControl(id);
         rt->PopAxisAlignedClip();
