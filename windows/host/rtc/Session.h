@@ -30,6 +30,8 @@ private:
 };
 
 struct SessionDiag {
+    std::string displayId, codec, codecParameters;
+    int targetBitrateBps = 0, encoderBitrateBps = 0;
     std::string connectionState;
     std::string iceState;
     std::string encoder;

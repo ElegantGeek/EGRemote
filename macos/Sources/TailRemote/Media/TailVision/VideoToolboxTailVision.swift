@@ -1,3 +1,4 @@
+import CTailRTC
 import CTailVision
 import CoreVideo
 import Foundation
@@ -133,11 +134,29 @@ final class VideoToolboxTailVision {
         return live ? tag : nil
     }
 
+    private var stopReason: UnsafePointer<CChar>?
+
+    func diagnosticFields() -> [String: Any] {
+        let (setting, count, reason) = lock.withLockUnchecked {
+            (tailvision_current(engine), tailvision_refinements(engine), stopReason)
+        }
+        var fields: [String: Any] = ["tailVisionMode": constantRate ? "bitrate" : "quality",
+                                     "settleRefinements": count]
+        if constantRate {
+            fields["encoderBitrateBps"] = setting.bits_per_second
+            fields["fallbackReason"] = "dynamic-quality-unavailable"
+        } else {
+            fields["quality"] = setting.quality
+        }
+        if let reason { fields["settleStopReason"] = String(cString: reason) }
+        return fields
+    }
+
     func nextRefresh() -> Refresh {
         lock.withLockUnchecked {
             var seconds = 0.0
-            guard tailvision_next_refresh(engine, DispatchTime.now().uptimeNanoseconds, &seconds)
-            else { return .done }
+            stopReason = tailvision_refresh_status(engine, DispatchTime.now().uptimeNanoseconds, &seconds)
+            guard stopReason == nil else { return .done }
             return seconds > 0 ? .wait(seconds) : .ready
         }
     }
@@ -179,5 +198,63 @@ extension TailRTCSession {
     func refinement() -> VideoToolboxTailVision.Refresh? {
         let engine = encodeLock.withLock { vtEncoder?.callbackBox.tailVision }
         return engine?.nextRefresh()
+    }
+}
+
+extension TailRTCSession {
+    @MainActor
+    func sampleOutputRate(bytes: UInt64, now: UInt64) {
+        let elapsed = now - outputSample.time
+        guard elapsed > 0 else { return }
+        let bps = Int(Double(bytes - outputSample.bytes) * 8e9 / Double(elapsed))
+        outputSample = (now, bytes, bps)
+    }
+
+    @MainActor
+    func qualityFields(_ stats: inout tailrtc_stats_t) -> [String: Any] {
+        let (engine, active, failed, hevc) = encodeLock.withLock {
+            (vtEncoder?.callbackBox.tailVision, vtEncoder != nil, encoderFallbackReason != nil, isHEVC)
+        }
+        var fields = engine?.diagnosticFields() ?? [:]
+        if active && engine == nil {
+            fields["tailVisionMode"] = "passthrough"
+            fields["fallbackReason"] = failed ? "controller-unavailable" : (hevc ? "disabled" : "codec")
+        }
+        if stats.negotiated_video_pt != 0 { fields["codec"] = hevc ? "H265" : "H264" }
+        let (format, refinements, reason) = statsLock.withLock { ($0.keyframeFormat, $0.fixedRefinements, $0.fixedStopReason) }
+        if active && engine == nil {
+            fields["settleRefinements"] = refinements
+            fields["settleStopReason"] = reason
+        }
+        codecCache.update(format)
+        fields["codecProfile"] = codecCache.profile
+        fields["codecLevel"] = codecCache.level
+        let fmtp = withUnsafeBytes(of: &stats.negotiated_fmtp) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        if !fmtp.isEmpty { fields["codecParameters"] = fmtp }
+        fields["targetBitrateBps"] = stateLock.withLock { min($0.targetBitrateBps, $0.maxBitrateCapBps) }
+        fields["outputBitrateBps"] = outputSample.bps
+        return fields
+    }
+}
+
+struct CodecFormatCache {
+    private var previous: CMFormatDescription?
+    private(set) var profile: UInt8?
+    private(set) var level: UInt8?
+
+    mutating func update(_ format: CMFormatDescription?) {
+        guard previous !== format else { return }
+        previous = format
+        profile = nil
+        level = nil
+        if let format, let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Data] {
+            if let config = atoms["hvcC"], config.count >= 13 {
+                profile = config[1] & 31
+                level = config[12]
+            } else if let config = atoms["avcC"], config.count >= 4 {
+                profile = config[1]
+                level = config[3]
+            }
+        }
     }
 }

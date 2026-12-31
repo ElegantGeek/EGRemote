@@ -375,7 +375,7 @@ extension TailRTCSession {
         return lastEncoderPtsNs &+ clampedDeltaNs
     }
 
-    func pushVideoFrame(_ pixelBuffer: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool) -> Bool {
+    func pushVideoFrame(_ pixelBuffer: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool, fixedRefinement: Bool = false) -> Bool {
         let width = Int32(CVPixelBufferGetWidth(pixelBuffer))
         let height = Int32(CVPixelBufferGetHeight(pixelBuffer))
         guard width > 0, height > 0 else { return false }
@@ -556,7 +556,8 @@ extension TailRTCSession {
         let pts = CMTime(value: vtPtsNs, timescale: 1_000_000_000)
         let frameDuration = CMTime(value: frameDurationNs, timescale: 1_000_000_000)
         let encodeStartUs = (DispatchTime.now().uptimeNanoseconds / 1_000) & 0x3FFF_FFFF
-        let flags: UInt64 = (submission?.refinement == true ? 2 : 0) | (shouldForceKF ? 1 : 0)
+        let refinement = submission?.refinement ?? (fixedRefinement && !shouldForceKF)
+        let flags: UInt64 = (refinement ? 2 : 0) | (shouldForceKF ? 1 : 0)
         let refconBits = (UInt64(rtpTs90k) << 32) | (encodeStartUs << 2) | flags
         let sequence: UInt64
         if let tailVision, let submission {
@@ -691,7 +692,7 @@ extension TailRTCSession {
             frame.is_avcc = 1
             frame.rtp_timestamp_90khz = rtpTs90k
             frame.is_keyframe = isKeyframe ? 1 : 0
-            frame.is_refinement = refinement ? 1 : 0
+            frame.is_refinement = tailVision != nil && refinement ? 1 : 0
             frame.vps = vpsPtr
             frame.vps_len = vpsLen
             frame.sps = spsPtr
@@ -748,6 +749,8 @@ extension TailRTCSession {
                 clearKeyFrameDropCount()
             }
             statsLock.withLock { stats in
+                if tailVision == nil && refinement { stats.fixedRefinements += 1 }
+                if isKeyframe { stats.keyframeFormat = format }
                 if stats.firstFrameUptimeNs == 0 {
                     stats.firstFrameUptimeNs = nowNs
                 }

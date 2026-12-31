@@ -59,7 +59,7 @@ typedef struct {
 
 struct tailvision_session {
     tailvision_config config;
-    uint64_t sequence, last_frame_ns, last_source_ns, content_ns;
+    uint64_t refinements, sequence, last_frame_ns, last_source_ns, content_ns;
     double source_interval;
     tv_feedback feedback;
     tv_actuator actuator;

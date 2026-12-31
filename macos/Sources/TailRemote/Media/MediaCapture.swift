@@ -68,7 +68,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "TailRemote.capture", qos: .userInteractive)
     @MainActor private(set) var stream: SCStream?
     @MainActor private var config: SCStreamConfiguration?
-    private var nativePixelSize = (width: 2, height: 2)
+    private(set) var nativePixelSize = (width: 0, height: 0)
     private var fps = 60
     private var limits: CaptureLimits!
     private var maxSize: (width: Int, height: Int)?
@@ -238,11 +238,11 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     @discardableResult
-    private func pushFrameLocked(_ image: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool) -> Bool {
+    private func pushFrameLocked(_ image: CVPixelBuffer, timestampNs: Int64, forceKeyFrame: Bool, fixedRefinement: Bool = false) -> Bool {
         let stampNs = max(lastSubmissionNs + 1_000_000, timestampNs)
         lastSubmissionNs = stampNs
         let wasUsingTailVision = transport.usesTailVision
-        let sent = transport.pushVideoFrame(image, timestampNs: stampNs, forceKeyFrame: forceKeyFrame)
+        let sent = transport.pushVideoFrame(image, timestampNs: stampNs, forceKeyFrame: forceKeyFrame, fixedRefinement: fixedRefinement)
         if wasUsingTailVision && !transport.usesTailVision {
             settleFramesRemaining = Self.settleIntervalsMs.count
             scheduleNextSettleLocked()
@@ -276,7 +276,8 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             guard let self else { return }
             guard self.settleArmed else { return }
             guard let image = self.lastPixelBuffer else { self.disarmSettleTimerLocked(); return }
-            switch self.transport.refinement() {
+            let advice = self.transport.refinement()
+            switch advice {
             case .done: self.disarmSettleTimerLocked(); return
             case .wait(let seconds): self.armSettleLocked(seconds); return
             case .ready: break
@@ -286,8 +287,12 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             self.inPostStopPhase = true
             self.transport.setPostStopSettle(true)
-            let sent = self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: false)
-            if sent || self.settleFramesRemaining > 0 {
+            let submitted = self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: false, fixedRefinement: advice == nil)
+            if advice == nil {
+                let reason = self.settleFramesRemaining > 0 ? nil : (submitted ? "attempt-limit" : "submission-failed")
+                self.transport.statsLock.withLock { $0.fixedStopReason = reason }
+            }
+            if submitted || self.settleFramesRemaining > 0 {
                 self.scheduleNextSettleLocked()
             } else {
                 self.disarmSettleTimerLocked()
@@ -317,6 +322,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             disarmSettleTimerLocked()
             return
         }
+        transport.statsLock.withLock { $0.fixedStopReason = nil }
         let step = Self.settleIntervalsMs.count - settleFramesRemaining
         let delayMs = step == 0
             ? max(Self.settleIntervalsMs[0], postStopQuietDelayMsLocked())

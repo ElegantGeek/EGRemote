@@ -546,12 +546,18 @@ bool Session::expired() const {
 
 SessionDiag Session::diagnostics() const {
     SessionDiag d;
+    d.displayId = currentDisplayId();
     if (closed_.load(std::memory_order_acquire)) {
         d.connectionState = "closed";
         d.iceState = "closed";
     } else if (transport_) {
         tailrtc_stats_t st{};
         tailrtc_get_stats(transport_, &st);
+        d.targetBitrateBps = static_cast<int>(st.target_bitrate_bps);
+        if (st.negotiated_video_pt) {
+            d.codec = st.negotiated_codec == TAILRTC_CODEC_H265 ? "H265" : "H264";
+            d.codecParameters = st.negotiated_fmtp;
+        }
         if (st.connected) {
             d.connectionState = "connected";
             d.iceState = "connected";
@@ -576,6 +582,7 @@ SessionDiag Session::diagnostics() const {
     d.colorConvert = stats->colorConvert;
     d.error = stats->error;
     d.errorCode = stats->errorCode;
+    d.encoderBitrateBps = stats->targetBitrate;
     d.width = stats->width;
     d.height = stats->height;
     d.fps = stats->captureFps.load(std::memory_order_relaxed);

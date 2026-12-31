@@ -60,6 +60,7 @@ export function installPanels({
   refreshHud,
   onDataSaverDisabled,
   subscribeRtcStats,
+  copyQuality,
   getLatestRtcStats,
   scheduleHide,
   clearHideTimer,
@@ -514,6 +515,7 @@ export function installPanels({
       setDataSaver,
       refreshHud,
       subscribeRtcStats,
+      copyQuality,
       getLatestRtcStats,
       closePanel,
     });

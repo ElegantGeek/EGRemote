@@ -80,19 +80,19 @@ static double quantum_seconds(const tailvision_session *s) {
     return gain * (to - from) * (to + from) / q->rate;
 }
 
-bool tailvision_next_refresh(const tailvision_session *s, uint64_t now, double *seconds) {
-    if (!seconds) return false;
+const char *tailvision_refresh_status(const tailvision_session *s, uint64_t now, double *seconds) {
+    if (!seconds) return "unavailable";
     *seconds = 0;
     if (!s || s->awaiting_submit || !s->sequence || s->sequence == UINT64_MAX ||
         s->finished || now < s->last_frame_ns)
-        return false;
+        return "inactive";
     const tv_feedback *q = &s->feedback;
     double age = tv_seconds(now, s->content_ns);
-    if (q->rate == 0) return false;
+    if (q->rate == 0) return "window-ended";
     bool quality = s->config.control == TAILVISION_QUALITY;
     double deadline = 1;
     if (q->has_error) deadline = quality ? tv_clip(q->initial_price / q->rate, 1, 5) : 2;
-    if (age >= deadline) return false;
+    if (age >= deadline) return "window-ended";
     double elapsed = tv_seconds(now, s->last_frame_ns);
     double work = tv_max(s->actuator.stable_time, s->actuator.changing_time);
     double quiet = s->period + tv_max(s->period, work);
@@ -104,18 +104,23 @@ bool tailvision_next_refresh(const tailvision_session *s, uint64_t now, double *
     if (q->pending) {
         if (wait == 0) wait = s->period;
     } else {
-        if (q->stalled || resolved(s)) return false;
+        if (q->stalled) return "no-improvement";
+        if (resolved(s)) return "resolved";
         double service = q->debt / q->rate - tv_seconds(now, q->last_ns);
         wait = tv_max(wait, service);
         if (quality) {
             double cost = quantum_seconds(s);
-            if (cost > TV_REFRESH_LIMIT) return false;
+            if (cost > TV_REFRESH_LIMIT) return "budget";
             wait = tv_max(wait, tv_min(cost, TV_HORIZON) - elapsed);
         }
     }
-    if (age + wait >= deadline) return false;
+    if (age + wait >= deadline) return "window-ended";
     *seconds = wait;
-    return true;
+    return NULL;
+}
+
+bool tailvision_next_refresh(const tailvision_session *s, uint64_t now, double *seconds) {
+    return tailvision_refresh_status(s, now, seconds) == NULL;
 }
 
 bool tv_quality_budget(const tailvision_session *s, const tailvision_frame *f,

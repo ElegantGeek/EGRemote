@@ -61,6 +61,8 @@ void tv_observe(tailvision_session *s, tv_prediction *p, const tailvision_result
     q->debt = tv_min((double)UINT64_MAX, q->debt + result->bytes);
     if (!p->accepted) return;
 
+    if (p->refresh) s->refinements++;
+
     bool valid = result->has_error && tv_finite(result->rms_error) &&
                  result->rms_error >= 0 && result->rms_error <= 255;
     double latest = valid ? result->rms_error / pow(p->span, 0.8) : 0;

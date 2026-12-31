@@ -331,6 +331,21 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 .set("height", d.height)
                 .set("fps", d.fps)
                 .set("framesEncoded", d.framesEncoded);
+            item.set("displayId", d.displayId);
+            for (const auto& output : outputs) {
+                if (output.id != d.displayId) continue;
+                item.set("sourceWidth", int(output.bounds.right - output.bounds.left))
+                    .set("sourceHeight", int(output.bounds.bottom - output.bounds.top));
+                break;
+            }
+            if (!d.codec.empty()) item.set("codec", d.codec);
+            if (!d.codecParameters.empty()) item.set("codecParameters", d.codecParameters);
+            if (d.encoderBitrateBps > 0) item.set("encoderBitrateBps", d.encoderBitrateBps);
+            if (d.targetBitrateBps > 0) item.set("targetBitrateBps", d.targetBitrateBps);
+            if (!d.encoder.empty()) {
+                item.set("tailVisionMode", d.dataSaver ? "bitrate" : "passthrough");
+                if (!tailVisionEnabled()) item.set("fallbackReason", "disabled");
+            }
             if (tailVisionEnabled()) item.set("dataSaver", d.dataSaver);
             if (!d.encoder.empty()) item.set("encoder", d.encoder);
             if (!d.capture.empty()) item.set("capture", d.capture);

@@ -103,6 +103,9 @@ final class TailRTCSession: @unchecked Sendable {
         var totalEncodeNs: UInt64 = 0
         var firstFrameUptimeNs: UInt64 = 0
         var lastFrameUptimeNs: UInt64 = 0
+        var fixedStopReason: String?
+        var fixedRefinements: UInt64 = 0
+        var keyframeFormat: CMFormatDescription?
         var encoderDisplayName: String = "VideoToolbox Low Latency"
     }
 
@@ -151,6 +154,8 @@ final class TailRTCSession: @unchecked Sendable {
     var encoderFallbackReason: String?
     let writeEncoderProperty: EncoderPropertyWriter
     let probeCapabilities: (Bool) -> VideoToolboxCapabilities.Result
+    @MainActor var codecCache = CodecFormatCache()
+    @MainActor var outputSample = (time: DispatchTime.now().uptimeNanoseconds, bytes: UInt64(0), bps: Int?.none)
     var lastEncodeTimestampNs: Int64 = 0
     var lastVTPtsNs: Int64 = 0
     var appliedExpectedFps: Int = 30
@@ -419,6 +424,7 @@ final class TailRTCSession: @unchecked Sendable {
                     continue
                 }
 
+                self.sampleOutputRate(bytes: st.bytes_sent, now: nowNs)
                 let feedback = st.pli_count &+ st.fir_count &+ st.nack_count
                 if st.rtcp_rr_received != lastRtcpRR || feedback != lastFeedback {
                     if st.rtcp_rr_received > 0 {
@@ -672,7 +678,6 @@ final class TailRTCSession: @unchecked Sendable {
             return (st.width, st.height, st.framesEncoded, avgFps, totalEncodeSec, avgEncodeMs, st.encoderDisplayName)
         }
     }
-
     @MainActor
     func snapshot() async -> MediaTransportSessionSnapshot {
         guard !closed, let rtc else {
@@ -699,7 +704,7 @@ final class TailRTCSession: @unchecked Sendable {
             height: encSnap.height > 0 ? encSnap.height : nil,
             framesEncoded: encSnap.frames,
             fps: encSnap.fps,
-            dataSaver: saver, encoderFallbackReason: fallback
+            dataSaver: saver, encoderFallbackReason: fallback, qualityFields: qualityFields(&st)
         )
     }
 
