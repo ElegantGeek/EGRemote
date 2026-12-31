@@ -1,5 +1,6 @@
 #include "Firewall.h"
 #include "ProtectedFs.h"
+#include "Service.h"
 #include "VirtualDisplay.h"
 #include "updater/Updater.h"
 #include "../installer/InstallerInternal.h"
@@ -461,6 +462,24 @@ int main() {
 
     // 6. Service install path & executable trust
     if (int rc = testServiceDirectoryTrust(); rc != 0) return rc;
+
+    // 7. Service failure recovery policy
+    {
+        SERVICE_FAILURE_ACTIONSW failureActions{};
+        SC_ACTION actions[3]{};
+        buildDefaultServiceFailureActions(failureActions, actions);
+        CHECK(failureActions.dwResetPeriod == 86400);
+        CHECK(failureActions.cActions == 3);
+        CHECK(failureActions.lpsaActions == actions);
+        CHECK(failureActions.lpCommand == nullptr);
+        CHECK(failureActions.lpRebootMsg == nullptr);
+        CHECK(actions[0].Type == SC_ACTION_RESTART);
+        CHECK(actions[0].Delay == 5000);
+        CHECK(actions[1].Type == SC_ACTION_RESTART);
+        CHECK(actions[1].Delay == 15000);
+        CHECK(actions[2].Type == SC_ACTION_RESTART);
+        CHECK(actions[2].Delay == 60000);
+    }
 
     std::printf("PASS: test_privileged_boundaries\n");
     return 0;

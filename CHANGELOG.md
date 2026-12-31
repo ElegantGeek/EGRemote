@@ -3,6 +3,14 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.9
+
+> Service recovery hardening: the Windows service now asks the Service Control Manager to restart it automatically after an unexpected crash. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Windows service auto-recovery**: setup and upgrades now configure the `EGRemote` service with SCM failure actions: restart after 5 seconds, 15 seconds, and 60 seconds, with the failure counter reset after 24 hours. If the service process crashes, Windows restarts it automatically instead of leaving the machine without the Remote Unlock / stream host until a manual restart. Normal stops remain graceful and are not restarted.
+- **Tests**: `test_privileged_boundaries` now checks the configured reset period and restart actions/delays.
+- Version bumped to 1.0.9.
+
 ## EGRemote v1.0.8
 
 > First-run setup guidance: the installer checks the graphics driver and virtual display up front, and EGRemote opens a setup guide on first launch so ordinary users can finish the required setup in one flow. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.

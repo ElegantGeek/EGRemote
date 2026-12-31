@@ -27,6 +27,7 @@ bool triggerRemoteSas();
 bool serviceInstalled();
 bool serviceManaged();
 ServiceChildExit lastServiceChildExit();
+void buildDefaultServiceFailureActions(SERVICE_FAILURE_ACTIONSW& out, SC_ACTION (&actions)[3]);
 int installService();
 int uninstallService();
 int startService();

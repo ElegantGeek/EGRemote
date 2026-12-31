@@ -141,6 +141,9 @@ uint32_t runInstallServiceFlow(Ops& ops) {
     }
 
     ops.setDescription();
+    if (uint32_t recoveryErr = ops.setFailureActions()) {
+        return packSetupError(SetupStage::ServiceConfig, recoveryErr);
+    }
 
     ServiceStatusInfo st{};
     if (uint32_t qErr = ops.queryStatus(st)) {

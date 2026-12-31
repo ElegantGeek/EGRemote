@@ -420,6 +420,16 @@ ServiceChildExit lastServiceChildExit() {
     return out;
 }
 
+void buildDefaultServiceFailureActions(SERVICE_FAILURE_ACTIONSW& out, SC_ACTION (&actions)[3]) {
+    actions[0] = {SC_ACTION_RESTART, 5000};
+    actions[1] = {SC_ACTION_RESTART, 15000};
+    actions[2] = {SC_ACTION_RESTART, 60000};
+    out = {};
+    out.dwResetPeriod = 86400;
+    out.cActions = 3;
+    out.lpsaActions = actions;
+}
+
 bool serviceManaged() {
     ScHandle scm{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
     if (!scm) return false;
@@ -493,6 +503,12 @@ int installService() {
         void setDescription() {
             SERVICE_DESCRIPTIONW desc{const_cast<LPWSTR>(kServiceDesc)};
             ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
+        }
+        uint32_t setFailureActions() {
+            SC_ACTION actions[3]{};
+            SERVICE_FAILURE_ACTIONSW fa{};
+            buildDefaultServiceFailureActions(fa, actions);
+            return ChangeServiceConfig2W(svc, SERVICE_CONFIG_FAILURE_ACTIONS, &fa) ? 0u : lastErr();
         }
         uint32_t queryStatus(ServiceStatusInfo& out) {
             SERVICE_STATUS_PROCESS ssp{};
