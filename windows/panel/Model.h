@@ -20,7 +20,7 @@ struct Snapshot {
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
     bool directEnabled = false;
-    int directPort = 6666;
+    int directPort = 7444;
     std::wstring directError;
     std::vector<DirectAddress> directAddresses;
     bool totpQrShown = false, totpBound = false;
@@ -124,7 +124,7 @@ inline Snapshot fetch(std::optional<bool> setting) {
     s.remoteUnlock = status.boolean("remoteUnlock", s.remoteUnlock);
     if (auto d = status["direct"]; d.isObject()) {
         s.directEnabled = d.boolean("enabled", false);
-        s.directPort = d.i32("port", 6666);
+        s.directPort = d.i32("port", 7444);
         s.directError = wide(d.str("error"));
         s.totpQrShown = d.boolean("totpQrShown", false);
         s.totpBound = d.boolean("totpBound", false);

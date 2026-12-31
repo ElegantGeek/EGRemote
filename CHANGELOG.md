@@ -3,14 +3,6 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
-## EGRemote v1.1.0
-
-> Default direct-network port updated to 6666: new installations and configurations without a saved port now listen on TCP 6666 instead of 7444. Existing saved configurations keep their configured port. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
-
-- **Default Direct port 6666**: `DirectConfig::kDefaultPort` changed from 7444 to 6666; host config parsing, CLI/status fallbacks, and Windows panel defaults now use 6666. The valid port range remains 1024–65535 excluding 7443 and 17581.
-- **Tests**: `test_direct_network` asserts the new default port.
-- Version bumped to 1.1.0.
-
 ## EGRemote v1.0.9
 
 > Service recovery hardening: the Windows service now asks the Service Control Manager to restart it automatically after an unexpected crash. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.

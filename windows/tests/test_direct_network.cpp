@@ -20,8 +20,6 @@ using namespace tv;
     } while (0)
 
 int main() {
-    CHECK(DirectConfig::kDefaultPort == 6666);
-
     // 1. All IPv4 adapters are listed (no per-adapter filtering). Non-LAN adapters use the
     // system adapter name; LAN is reserved for real hardware Ethernet/Wi-Fi on private IPv4.
     CHECK(classifyDirectInterface("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL, false) ==

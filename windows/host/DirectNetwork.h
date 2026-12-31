@@ -8,7 +8,7 @@
 namespace tv {
 
 struct DirectConfig {
-    static constexpr uint16_t kDefaultPort = 6666;
+    static constexpr uint16_t kDefaultPort = 7444;
     bool enabled = true;
     uint16_t port = kDefaultPort;
     std::string totpSecret;
