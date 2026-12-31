@@ -14,11 +14,6 @@ namespace {
 
 inline std::string wideToUtf8(std::wstring_view w) { return i18n::toUtf8(w); }
 
-std::string toLower(std::string s) {
-    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 bool parseIPv4(const std::string& ip, std::array<int, 4>& out) {
     int a = 0, b = 0, c = 0, d = 0;
     char extra = 0;
@@ -39,13 +34,14 @@ std::string stripPort(const std::string& authority) {
 }
 
 std::string classifyInterface(const std::string& ip, const std::string& friendlyName,
-                              const std::string& description, ULONG ifType) {
+                              const std::string& description, ULONG ifType, bool isHardware) {
     std::array<int, 4> parts{};
     if (parseIPv4(ip, parts)) {
         const bool privateIPv4 = (parts[0] == 192 && parts[1] == 168) ||
                                  parts[0] == 10 ||
                                  (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31);
-        const bool physicalLink = ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211;
+        const bool physicalLink = isHardware &&
+                                  (ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211);
         if (privateIPv4 && physicalLink) return "LAN";
     }
     // No product/brand names are hard-coded here. Every non-LAN adapter is labelled with the
@@ -57,50 +53,20 @@ std::string classifyInterface(const std::string& ip, const std::string& friendly
 
 } // namespace
 
-bool isExcludedVirtualAdapter(const std::string& friendlyName, const std::string& description) {
-    const std::string lowerName = toLower(friendlyName);
-    const std::string lowerDesc = toLower(description);
-    if (lowerName.starts_with("vethernet (")) return true;
-    const auto has = [&](const char* needle) {
-        return lowerName.find(needle) != std::string::npos || lowerDesc.find(needle) != std::string::npos;
-    };
-    return has("hyper-v virtual ethernet") || has("default switch") ||
-           has("wsl") || has("docker") || has("loopback");
-}
-
 std::string classifyDirectInterface(const std::string& ip, const std::string& friendlyName,
-                                    const std::string& description, uint32_t ifType) {
-    return classifyInterface(ip, friendlyName, description, static_cast<ULONG>(ifType));
-}
-
-bool isShareableDirectAddress(const std::string&, const std::string& friendlyName,
-                              const std::string& description, uint32_t, uint8_t prefixLen) {
-    // Generic reachability rules only: host-only /32 addresses and Windows-internal virtual
-    // switches are unreachable from another device; every other adapter address is shareable
-    // regardless of which product created the adapter.
-    if (prefixLen == 32) return false;
-    if (isExcludedVirtualAdapter(friendlyName, description)) return false;
-    return true;
+                                    const std::string& description, uint32_t ifType, bool isHardware) {
+    return classifyInterface(ip, friendlyName, description, static_cast<ULONG>(ifType), isHardware);
 }
 
 bool isLinkLocalDirectIPv4(std::string_view ip) {
     return ip.starts_with("169.254.");
 }
 
-bool isExcludedDirectIPv4(std::string_view ip) {
-    return ip.starts_with("127.") ||
-           isLinkLocalDirectIPv4(ip) ||
-           ip.starts_with("198.18.") ||
-           ip.starts_with("198.19.");
-}
-
 int directInterfaceRank(const DirectInterface& item, uint32_t ifType, bool isHardware, bool hasGateway) {
     const bool physicalLan = isHardware &&
-                             (ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211);
-    if (item.label.starts_with("LAN")) {
-        if (physicalLan) return hasGateway ? 0 : 1;
-        return hasGateway ? 2 : 3;
-    }
+                             (ifType == IF_TYPE_ETHERNET_CSMACD || ifType == IF_TYPE_IEEE80211) &&
+                             item.label.starts_with("LAN \xC2\xB7 ");
+    if (physicalLan) return hasGateway ? 0 : 1;
     return 4;
 }
 
@@ -199,15 +165,11 @@ DirectInterfaceLists enumerateDirectInterfaces(bool collectLinkLocal) {
             if (!InetNtopA(AF_INET, &sin->sin_addr, ipBuf, sizeof(ipBuf))) continue;
             std::string ip(ipBuf);
             const bool linkLocal = isLinkLocalDirectIPv4(ip);
-            if (!linkLocal && isExcludedDirectIPv4(ip)) continue;
             if (linkLocal && !collectLinkLocal) continue;
-            // Single source of truth for host-local/non-routable addresses: host-only /32
-            // addresses and Windows-internal virtual switches are rejected before de-duplication.
-            if (!isShareableDirectAddress(ip, friendly, description, adapter->IfType, ua->OnLinkPrefixLength))
-                continue;
+            // Every active IPv4 adapter address is listed (no per-adapter/address filtering).
             if (!insertUnique(seen, ip)) continue;
 
-            std::string kind = classifyInterface(ip, friendly, description, adapter->IfType);
+            std::string kind = classifyInterface(ip, friendly, description, adapter->IfType, isHardware);
             DirectInterface entry{friendly.empty() ? ip : friendly, ip, kind + " \xC2\xB7 " + ip};
             if (linkLocal) {
                 const bool physical = isHardware &&

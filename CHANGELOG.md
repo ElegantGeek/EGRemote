@@ -3,6 +3,15 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.7
+
+> Direct-network address list simplification: all active IPv4 adapters are listed, with no per-adapter filtering. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Removed direct-network adapter filtering**: the shareable-address filter (`isShareableDirectAddress` / `isExcludedVirtualAdapter`) and the address-range exclusion helper (`isExcludedDirectIPv4`) are gone. Every active IPv4 adapter address is now listed — `/32` host-only addresses, Hyper-V `vEthernet`, `vgate0`, EasyTier, Tailscale, WireGuard and any other virtual adapter included. Only the software-loopback interface and link-local addresses (kept in their existing RFC 3927 resolver path) are not shown in the active list.
+- **Labels**: non-LAN adapters use the Windows adapter name as before; the `LAN` label is now limited to real hardware Ethernet/Wi-Fi adapters on private IPv4, so virtual adapters that report an Ethernet interface type are shown by name instead of being mislabelled `LAN`.
+- **Tests**: `test_direct_network` updated for the simplified ranking/classification API (including virtual adapters such as `vEthernet (Default Switch)` and `vgate0`).
+- Version bumped to 1.0.7.
+
 ## EGRemote v1.0.6
 
 > Generic direct-network adapter labels (no hard-coded product names), warning line removed, and Chinese/other-language browser viewer restored in packaged builds. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.

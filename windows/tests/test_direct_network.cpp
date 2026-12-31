@@ -20,47 +20,24 @@ using namespace tv;
     } while (0)
 
 int main() {
-    // 1. Excluded IPv4 ranges (loopback, link-local, RFC 2544 benchmark/proxy TUN 198.18.0.0/15)
-    CHECK(isExcludedDirectIPv4("127.0.0.1"));
-    CHECK(isExcludedDirectIPv4("169.254.1.2"));
-    CHECK(isExcludedDirectIPv4("198.18.0.1"));
-    CHECK(isExcludedDirectIPv4("198.19.255.254"));
-
-    CHECK(!isExcludedDirectIPv4("198.17.255.254"));
-    CHECK(!isExcludedDirectIPv4("198.20.0.1"));
-    CHECK(!isExcludedDirectIPv4("198.180.1.1"));
-    CHECK(!isExcludedDirectIPv4("192.168.1.10"));
-    CHECK(!isExcludedDirectIPv4("100.64.0.1"));
-
-    // 1b. Adapter labels/filtering are generic: internal virtual switches and /32 host-only
-    // addresses are excluded; non-LAN adapters take the system adapter name (no brand hard-coding).
-    CHECK(isExcludedVirtualAdapter("vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter"));
-    CHECK(isExcludedVirtualAdapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"));
-    CHECK(isExcludedVirtualAdapter("DockerNAT", "Hyper-V Virtual Ethernet Adapter"));
-    CHECK(isExcludedVirtualAdapter("Loopback Adapter", "Microsoft Loopback Adapter"));
-    CHECK(!isExcludedVirtualAdapter("Ethernet", "Realtek PCIe GbE Family Controller"));
-    CHECK(!isExcludedVirtualAdapter("EasyTier", "EasyTier Tunnel"));
-    CHECK(classifyDirectInterface("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL) == "EasyTier");
-    CHECK(classifyDirectInterface("100.100.1.2", "Tailscale", "Tailscale Tunnel", IF_TYPE_TUNNEL) == "Tailscale");
-    CHECK(classifyDirectInterface("10.200.0.2", "wg0", "WireGuard Tunnel", IF_TYPE_TUNNEL) == "wg0");
-    CHECK(classifyDirectInterface("10.200.0.3", "", "Vendor Virtual Adapter", IF_TYPE_TUNNEL) ==
+    // 1. All IPv4 adapters are listed (no per-adapter filtering). Non-LAN adapters use the
+    // system adapter name; LAN is reserved for real hardware Ethernet/Wi-Fi on private IPv4.
+    CHECK(classifyDirectInterface("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL, false) ==
+          "EasyTier");
+    CHECK(classifyDirectInterface("100.100.1.2", "Tailscale", "Tailscale Tunnel", IF_TYPE_TUNNEL, false) ==
+          "Tailscale");
+    CHECK(classifyDirectInterface("10.200.0.2", "wg0", "WireGuard Tunnel", IF_TYPE_TUNNEL, false) == "wg0");
+    CHECK(classifyDirectInterface("10.200.0.3", "", "Vendor Virtual Adapter", IF_TYPE_TUNNEL, false) ==
           "Vendor Virtual Adapter");
-    CHECK(classifyDirectInterface("10.200.0.4", "", "", IF_TYPE_TUNNEL) == "Network");
-    CHECK(classifyDirectInterface("192.168.137.1", "Virtual Hotspot", "Virtual Ethernet", IF_TYPE_TUNNEL) ==
+    CHECK(classifyDirectInterface("10.200.0.4", "", "", IF_TYPE_TUNNEL, false) == "Network");
+    CHECK(classifyDirectInterface("192.168.137.1", "Virtual Hotspot", "Virtual Ethernet", IF_TYPE_TUNNEL, false) ==
           "Virtual Hotspot");
+    CHECK(classifyDirectInterface("172.30.207.0", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL, false) ==
+          "vgate0");
+    CHECK(classifyDirectInterface("172.28.224.1", "vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter",
+                                   IF_TYPE_ETHERNET_CSMACD, false) == "vEthernet (Default Switch)");
     CHECK(classifyDirectInterface("192.168.1.152", "Ethernet", "Realtek PCIe GbE Family Controller",
-                                   IF_TYPE_ETHERNET_CSMACD) == "LAN");
-    CHECK(isShareableDirectAddress("192.168.1.152", "Ethernet", "Realtek PCIe GbE Family Controller",
-                                   IF_TYPE_ETHERNET_CSMACD, 24));
-    CHECK(isShareableDirectAddress("10.144.144.6", "EasyTier", "EasyTier Tunnel", IF_TYPE_TUNNEL, 24));
-    CHECK(isShareableDirectAddress("100.100.1.2", "Tailscale", "Tailscale Tunnel", IF_TYPE_TUNNEL, 24));
-    CHECK(isShareableDirectAddress("10.200.0.2", "wg0", "WireGuard Tunnel", IF_TYPE_TUNNEL, 24));
-    CHECK(isShareableDirectAddress("172.30.207.0", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL, 24));
-    CHECK(!isShareableDirectAddress("172.30.225.91", "vgate0", "Rust Wintun Tunnel", IF_TYPE_TUNNEL, 32));
-    CHECK(!isShareableDirectAddress("192.168.1.99", "Ethernet", "Realtek PCIe GbE Family Controller",
-                                    IF_TYPE_ETHERNET_CSMACD, 32));
-    CHECK(!isShareableDirectAddress("172.25.16.1", "vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter",
-                                    IF_TYPE_ETHERNET_CSMACD, 20));
+                                   IF_TYPE_ETHERNET_CSMACD, true) == "LAN");
     {
         DirectInterface lanIf{"Ethernet", "192.168.1.152", "LAN \xC2\xB7 192.168.1.152"};
         DirectInterface ezIf{"EasyTier", "10.144.144.6", "EasyTier \xC2\xB7 10.144.144.6"};
@@ -69,6 +46,7 @@ int main() {
         CHECK(directInterfaceRank(lanIf, IF_TYPE_ETHERNET_CSMACD, true, false) == 1);
         CHECK(directInterfaceRank(ezIf, IF_TYPE_TUNNEL, false, false) == 4);
         CHECK(directInterfaceRank(otherIf, IF_TYPE_TUNNEL, false, false) == 4);
+        CHECK(directInterfaceRank(lanIf, IF_TYPE_ETHERNET_CSMACD, false, false) == 4);
     }
 
     // 2. Link-local IPv4 host resolution (RFC 3927 169.254.0.0/16)
