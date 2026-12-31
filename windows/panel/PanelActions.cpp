@@ -386,6 +386,10 @@ void activate(int id) {
         requestTotpVerify();
         return;
     }
+    case FooterVersion: {
+        openSetupGuide();
+        return;
+    }
     case Login: {
         pending = !model.login;
         settingsBusy = true;

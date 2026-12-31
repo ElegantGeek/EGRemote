@@ -570,7 +570,6 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
         }
         if (dialogs.guideWindow && (msg.hwnd == dialogs.guideWindow || IsChild(dialogs.guideWindow, msg.hwnd)) &&
             msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && !dialogs.guideBusy) {
-            markSetupGuideCompleted();
             DestroyWindow(dialogs.guideWindow);
             continue;
         }

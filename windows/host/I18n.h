@@ -154,6 +154,7 @@ enum class Key {
     GuideInstallVddBtn,
     GuideRecheckBtn,
     GuideLaterBtn,
+    GuideSkipBtn,
     GuideFinishBtn,
     InstEnvGpuOkFmt,
     InstEnvGpuBasic,

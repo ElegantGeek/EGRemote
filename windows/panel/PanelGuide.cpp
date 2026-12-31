@@ -34,6 +34,10 @@ std::wstring guideVddBody(const tv::syscheck::Environment& env) {
     return T(tv::i18n::Key::GuideVddRecommended);
 }
 
+std::wstring guideSecondaryLabel(const tv::syscheck::Environment& env) {
+    return T(env.hasPhysicalDisplay ? tv::i18n::Key::GuideSkipBtn : tv::i18n::Key::GuideLaterBtn);
+}
+
 int textHeightPx(const std::wstring& text, IDWriteTextFormat* fmt, int widthPx) {
     if (text.empty() || !fmt || widthPx <= 0) return std::max(1, px(20));
     const float h = measureWrappedTextHeight(text, fmt, float(widthPx));
@@ -154,7 +158,7 @@ GuideMetrics computeGuideMetrics() {
     if (needsInstall) {
         m.laterH = px(34);
         m.laterY = footerY;
-        m.laterW = std::max(px(84), textWidthPx(T(tv::i18n::Key::GuideLaterBtn), theme.fmtSemiBold.Get(), px(24)));
+        m.laterW = std::max(px(84), textWidthPx(guideSecondaryLabel(env), theme.fmtSemiBold.Get(), px(24)));
         m.laterX = m.primaryX - px(8) - m.laterW;
     }
 
@@ -369,6 +373,7 @@ void layoutSetupGuide(HWND w) {
         EnableWindow(dialogs.guidePrimaryBtn, !busy);
     }
     if (dialogs.guideLaterBtn) {
+        SetWindowTextW(dialogs.guideLaterBtn, guideSecondaryLabel(dialogs.guideEnv).c_str());
         ShowWindow(dialogs.guideLaterBtn, needsInstall ? SW_SHOWNA : SW_HIDE);
         if (needsInstall) MoveWindow(dialogs.guideLaterBtn, m.laterX, m.laterY, m.laterW, m.laterH, TRUE);
         EnableWindow(dialogs.guideLaterBtn, !busy);
@@ -394,6 +399,11 @@ void layoutSetupGuide(HWND w) {
 
 void openSetupGuide() {
     if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) {
+        if (!dialogs.guideBusy) {
+            dialogs.guideEnv = tv::syscheck::check();
+            dialogs.guideStatus.clear();
+            layoutSetupGuide(dialogs.guideWindow);
+        }
         ShowWindow(dialogs.guideWindow, SW_SHOW);
         SetForegroundWindow(dialogs.guideWindow);
         return;
@@ -454,7 +464,9 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                 startVirtualDisplayInstall(w);
             }
         } else if (id == GuideLater) {
-            markSetupGuideCompleted();
+            // Optional on PCs with a physical display: let the user dismiss it for good.
+            // Without a physical display the virtual display is required, so only defer.
+            if (dialogs.guideEnv.hasPhysicalDisplay) markSetupGuideCompleted();
             DestroyWindow(w);
         } else if (id == GuideRecheck) {
             dialogs.guideEnv = tv::syscheck::check();
@@ -469,7 +481,6 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     }
     case WM_CLOSE:
         if (dialogs.guideBusy) return 0;
-        markSetupGuideCompleted();
         DestroyWindow(w);
         return 0;
     case WM_DESTROY:

@@ -169,6 +169,7 @@ constexpr char kEnBlob[] =
     "Install Virtual Display\0"
     "Recheck\0"
     "Later\0"
+    "Skip\0"
     "Done\0"
     "Graphics driver: OK ({name})\0"
     "Graphics driver: Microsoft Basic Display Driver — install your GPU driver first\0"

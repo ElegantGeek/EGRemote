@@ -92,6 +92,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         dialogs.guideStatus.clear();
         if (!window || !IsWindow(w))
             return 0;
+        if (res && res->ok) refresh();
         if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) {
             dialogs.guideEnv = tv::syscheck::check();
             layoutSetupGuide(dialogs.guideWindow);

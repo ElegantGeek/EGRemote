@@ -509,7 +509,7 @@ void render(bool forceLayout) {
     }
 
     set(FooterVersion, L"v" + tv::i18n::toWide(tv::updater::currentVersion()));
-    updateTooltipText(FooterVersion, L"");
+    updateTooltipText(FooterVersion, T(tv::i18n::Key::GuideTitle));
 
     enableIfChanged(Login, model.reachable && !settingsBusy);
     enableIfChanged(RemoteUnlock, !serviceBusy);

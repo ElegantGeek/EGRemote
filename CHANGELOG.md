@@ -3,6 +3,18 @@
 All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## EGRemote v1.0.8
+
+> First-run setup guidance: the installer checks the graphics driver and virtual display up front, and EGRemote opens a setup guide on first launch so ordinary users can finish the required setup in one flow. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
+
+- **Installer environment preflight**: before installation, the Ready page now shows whether a working graphics driver is present (vendor GPU vs Microsoft Basic Display Driver / none) and whether EGRemote's virtual display is installed, disabled, or missing (required when no physical display is detected). The Done page explains that the first launch continues with the setup guide.
+- **First-run Initial Setup Guide**: on the first panel launch (or when `HKCU\Software\EGRemote\SetupGuideCompleted` is absent), EGRemote opens a dedicated setup window. It reports the graphics driver card (with Device Manager and Windows Update shortcuts and a Recheck action when the driver is basic/missing) and the virtual display card (installed and ready / disabled / missing, with the impact explained).
+- **One-click virtual display install**: when the virtual display is not ready, the guide's primary action downloads, verifies and installs the pinned Virtual Display Driver (1920x1080 by default) with stage progress, then rechecks and flips to Done. When a physical display is present the user may skip with "Skip"; without one the secondary action is "Later" and the guide returns on the next launch until the virtual display is ready. Closing the guide does not mark it complete; choosing Done (or Skip on a desktop with a physical display) records completion.
+- **Reopen the guide**: clicking the panel's version badge reopens the setup guide at any time (tooltip: Initial Setup Guide).
+- **System check**: new `SystemCheck` module classifies GPU state from DXGI hardware adapters + active desktop outputs (excluding EGRemote's own virtual output), reads the GPU name, and combines it with `queryDriverState()` and physical-display detection. `test_system_check` covers the GPU classification policy.
+- **i18n**: 26 new setup-guide/installer keys across all 9 language blobs (138 keys total); `test_i18n` updated and asserts the new strings.
+- Version bumped to 1.0.8.
+
 ## EGRemote v1.0.7
 
 > Direct-network address list simplification: all active IPv4 adapters are listed, with no per-adapter filtering. Attribution to TailRemote v2.5.1 by Lewis Orton and AGPL-3.0 remain unchanged.
