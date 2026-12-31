@@ -116,7 +116,7 @@ final class TailRTCSession: @unchecked Sendable {
         var keyFrameDropCount: Int = 0
         var cachedRttMs: Double = 0
         var targetBitrateBps: Int = 4_000_000
-        var maxBitrateCapBps: Int = 25_000_000
+        var maxBitrateCapBps = TailRTCSession.bitrateCap(nil)
         var fixedBenchmarkBitrateBps: Int?
         var pendingBitrateBps: Int?
         var pendingInboundDCBytes: Int = 0
@@ -244,7 +244,7 @@ final class TailRTCSession: @unchecked Sendable {
                 session.handleDataChannelMessageFromC(payload)
             }
         }
-        cfg.max_bitrate_bps = 25_000_000
+        cfg.max_bitrate_bps = UInt32(Self.bitrateCap(nil))
         cfg.min_bitrate_bps = 300_000
         cfg.mtu = 1200
 

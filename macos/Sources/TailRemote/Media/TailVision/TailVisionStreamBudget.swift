@@ -15,7 +15,8 @@ struct TailVisionStreamBudget {
 
 extension TailRTCSession {
     static func bitrateCap(_ mbps: Int?) -> Int {
-        min(50, max(1, mbps ?? 25)) * 1_000_000
+        let maximumMbps = 50
+        return min(maximumMbps, max(1, mbps ?? maximumMbps)) * 1_000_000
     }
 
     func setBitrateCap(_ cap: Int) -> Bool {
