@@ -23,7 +23,8 @@ private func tailrtcVTOutputCallback(
         refconBits = sequence
     }
     let wasForcedKeyFrame = (refconBits & 1) != 0
-    let encodeStartUs = (refconBits >> 1) & 0x7FFF_FFFF
+    let refinement = (refconBits & 2) != 0
+    let encodeStartUs = (refconBits >> 2) & 0x3FFF_FFFF
     let rtpTs90k = UInt32(truncatingIfNeeded: refconBits >> 32)
     if status == noErr, infoFlags.contains(.frameDropped) {
         box.tailVision?.failed(sequence)
@@ -38,11 +39,11 @@ private func tailrtcVTOutputCallback(
         session.armKeyFrame()
         return
     }
-    let nowUs = (DispatchTime.now().uptimeNanoseconds / 1_000) & 0x7FFF_FFFF
-    let deltaUs = (nowUs &- encodeStartUs) & 0x7FFF_FFFF
+    let nowUs = (DispatchTime.now().uptimeNanoseconds / 1_000) & 0x3FFF_FFFF
+    let deltaUs = (nowUs &- encodeStartUs) & 0x3FFF_FFFF
     let encodeDurationNs: UInt64 = (deltaUs < 60_000_000) ? deltaUs * 1_000 : 0
     session.handleEncodedSample(sampleBuffer, rtpTs90k: rtpTs90k, encodeDurationNs: encodeDurationNs,
-                                tailVision: box.tailVision, sequence: sequence)
+                                tailVision: box.tailVision, sequence: sequence, refinement: refinement)
 }
 
 extension TailRTCSession {
@@ -554,8 +555,9 @@ extension TailRTCSession {
 
         let pts = CMTime(value: vtPtsNs, timescale: 1_000_000_000)
         let frameDuration = CMTime(value: frameDurationNs, timescale: 1_000_000_000)
-        let encodeStartUs = (DispatchTime.now().uptimeNanoseconds / 1_000) & 0x7FFF_FFFF
-        let refconBits = (UInt64(rtpTs90k) << 32) | (encodeStartUs << 1) | (shouldForceKF ? 1 : 0)
+        let encodeStartUs = (DispatchTime.now().uptimeNanoseconds / 1_000) & 0x3FFF_FFFF
+        let flags: UInt64 = (submission?.refinement == true ? 2 : 0) | (shouldForceKF ? 1 : 0)
+        let refconBits = (UInt64(rtpTs90k) << 32) | (encodeStartUs << 2) | flags
         let sequence: UInt64
         if let tailVision, let submission {
             guard tailVision.submit(submission, tag: refconBits) else { return false }
@@ -584,7 +586,7 @@ extension TailRTCSession {
 
     fileprivate func handleEncodedSample(
         _ sample: CMSampleBuffer, rtpTs90k: UInt32, encodeDurationNs: UInt64,
-        tailVision: VideoToolboxTailVision?, sequence: UInt64
+        tailVision: VideoToolboxTailVision?, sequence: UInt64, refinement: Bool
     ) {
         guard let block = CMSampleBufferGetDataBuffer(sample),
               let format = CMSampleBufferGetFormatDescription(sample) else {
@@ -689,6 +691,7 @@ extension TailRTCSession {
             frame.is_avcc = 1
             frame.rtp_timestamp_90khz = rtpTs90k
             frame.is_keyframe = isKeyframe ? 1 : 0
+            frame.is_refinement = refinement ? 1 : 0
             frame.vps = vpsPtr
             frame.vps_len = vpsLen
             frame.sps = spsPtr

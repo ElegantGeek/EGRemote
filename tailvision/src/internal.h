@@ -7,6 +7,7 @@
 #include <string.h>
 
 #define TV_HORIZON 0.060
+#define TV_REFRESH_LIMIT 0.20
 #define TV_ERROR_TARGET 1.25
 #define TV_MAX_QUALITY 0.90
 #define TV_STEP 0.01

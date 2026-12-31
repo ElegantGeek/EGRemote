@@ -9,8 +9,9 @@ typealias EncoderPropertyWriter = (VTCompressionSession, CFString, CFTypeRef?) -
 final class VideoToolboxTailVision {
     struct Submission {
         let ticket: tailvision_ticket
-        let status: OSStatus
-        let seconds: Double
+        let refinement: Bool
+        var status: OSStatus = noErr
+        var seconds: Double = 0
     }
 
     private let analyzer: OpaquePointer?
@@ -83,15 +84,18 @@ final class VideoToolboxTailVision {
 
         var decision = tailvision_decision()
         guard lock.withLockUnchecked({ tailvision_decide(engine, &frame, &decision) }) else { return nil }
-        if !decision.needs_write { return Submission(ticket: decision.ticket, status: noErr, seconds: 0) }
+        let staticKeyframe = keyframe && !constantRate && decision.ticket.sequence > 1 &&
+            frame.content.available && frame.content.changed == 0
+        var item = Submission(ticket: decision.ticket, refinement: refresh || staticKeyframe)
+        if !decision.needs_write { return item }
         if VideoToolboxCapabilities.requiresRateControlDrain {
-            let status = completeFrames(session, .invalid)
-            guard status == noErr else { return Submission(ticket: decision.ticket, status: status, seconds: 0) }
+            item.status = completeFrames(session, .invalid)
+            guard item.status == noErr else { return item }
         }
         let before = DispatchTime.now().uptimeNanoseconds
-        let result = Self.apply(decision.setting, to: session, write: writeProperty)
-        let seconds = Double(DispatchTime.now().uptimeNanoseconds - before) * 1e-9
-        return Submission(ticket: decision.ticket, status: result, seconds: seconds)
+        item.status = Self.apply(decision.setting, to: session, write: writeProperty)
+        item.seconds = Double(DispatchTime.now().uptimeNanoseconds - before) * 1e-9
+        return item
     }
 
     private func analyze(_ image: CVPixelBuffer, using analyzer: OpaquePointer) -> tailvision_content {

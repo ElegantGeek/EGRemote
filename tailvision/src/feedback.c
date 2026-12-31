@@ -72,10 +72,12 @@ void tv_observe(tailvision_session *s, tv_prediction *p, const tailvision_result
         q->last_bytes = result->bytes;
         bool brief = !p->refresh || (q->small_update &&
                      tv_seconds(result->time_ns, s->content_ns) < TV_HORIZON);
+        bool improving = valid && latest > TV_ERROR_TARGET && (!q->has_error || improvement > 0);
         q->small_update = s->config.control == TAILVISION_BITRATE &&
-                          result->bytes < q->rate * s->period && brief;
+                          result->bytes < q->rate * s->period && (brief || improving);
+        double horizon = s->config.control == TAILVISION_QUALITY ? TV_REFRESH_LIMIT : TV_HORIZON;
         q->stalled = p->refresh && !q->small_update && (!valid ||
-            (reliable && q->has_error && improvement * q->rate * TV_HORIZON <= cost));
+            (reliable && q->has_error && improvement * q->rate * horizon <= cost));
         q->has_error = valid;
         q->error = latest;
     }
