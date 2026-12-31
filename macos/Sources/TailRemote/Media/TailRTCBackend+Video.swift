@@ -573,11 +573,13 @@ extension TailRTCSession {
             sourceFrameRefcon: sourceRefcon,
             infoFlagsOut: nil
         )
-        if encStatus != noErr { tailVision?.failed(sequence) }
-        if encStatus != noErr && shouldForceKF {
-            armKeyFrame()
+        guard encStatus == noErr else {
+            tailVision?.failed(sequence)
+            if shouldForceKF { armKeyFrame() }
+            return false
         }
-        return encStatus == noErr
+        tailVision?.drainFirstFrameIfNeeded(session)
+        return true
     }
 
     fileprivate func handleEncodedSample(

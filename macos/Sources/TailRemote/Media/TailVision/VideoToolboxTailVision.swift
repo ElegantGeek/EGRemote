@@ -19,6 +19,10 @@ final class VideoToolboxTailVision {
     private let streamID: UInt64
     private let peak: Double
     private let writeProperty: EncoderPropertyWriter
+    private var needsFirstFrameDrain = VideoToolboxCapabilities.requiresRateControlDrain
+    #if !TAILREMOTE_RELEASE_APP
+    var onEncodedSample: ((UInt64, CMSampleBuffer) -> Void)?
+    #endif
     var completeFrames = VTCompressionSessionCompleteFrames
     let constantRate: Bool
 
@@ -138,6 +142,12 @@ final class VideoToolboxTailVision {
         case done, ready, wait(Double)
     }
 
+    func drainFirstFrameIfNeeded(_ session: VTCompressionSession) {
+        guard needsFirstFrameDrain else { return }
+        _ = completeFrames(session, .invalid)
+        needsFirstFrameDrain = false
+    }
+
     func failed(_ sequence: UInt64) {
         var result = tailvision_result()
         result.time_ns = DispatchTime.now().uptimeNanoseconds
@@ -145,6 +155,9 @@ final class VideoToolboxTailVision {
     }
 
     func observe(bytes: Int, sent: Bool, sample: CMSampleBuffer, timeNs: UInt64, sequence: UInt64) {
+        #if !TAILREMOTE_RELEASE_APP
+        onEncodedSample?(sequence, sample)
+        #endif
         let error = Self.rmsError(sample, peak: peak)
         var result = tailvision_result()
         result.time_ns = timeNs

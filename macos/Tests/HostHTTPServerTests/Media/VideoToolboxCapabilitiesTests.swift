@@ -255,7 +255,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
     }
 
     @MainActor
-    private func prepare(_ session: TailRTCSession) async throws {
+    private func negotiate(_ session: TailRTCSession, dataSaver: Bool) async throws {
         let offer = """
         v=0
         o=- 1 2 IN IP4 127.0.0.1
@@ -275,9 +275,14 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
         a=fmtp:114 level-id=120;profile-id=1;tier-flag=0;tx-mode=SRST
         """
         let options = MediaTransportOfferOptions(sdp: offer.replacingOccurrences(of: "\n", with: "\r\n") + "\r\n",
-                                                 fps: 30, dataSaver: true, maxBitrateMbps: 20,
+                                                 fps: 30, dataSaver: dataSaver, maxBitrateMbps: 20,
                                                  codec: "H265", hostIPs: ["127.0.0.1"])
         _ = try await session.negotiateOffer(options, onNegotiated: nil)
+    }
+
+    @MainActor
+    private func prepare(_ session: TailRTCSession) async throws {
+        try await negotiate(session, dataSaver: true)
         session.prepareVideoEncoder(width: 640, height: 480, color: .standard,
                                     generation: session.advanceVideoEncoderGeneration())
     }
@@ -322,6 +327,46 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
     }
 
     @MainActor
+    func testHardwareEncoderStartupAtConstantRate() async throws {
+        let session = try TailRTCSession(useSystemAudioCapture: false, probeCapabilities: { _ in .bitrateOnly })
+        defer { session.close() }
+        try await negotiate(session, dataSaver: false)
+        session.enqueueTargetBitrate(12_000_000)
+        session.prepareVideoEncoder(width: 992, height: 620, color: .standard,
+                                    generation: session.advanceVideoEncoderGeneration())
+        let encoder = try XCTUnwrap(session.vtEncoder?.session)
+        let controller = try XCTUnwrap(session.vtEncoder?.callbackBox.tailVision)
+        var buffer: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, 992, 620, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                           attrs, &buffer), kCVReturnSuccess)
+        let image = try XCTUnwrap(buffer)
+        var drains = 0
+        let firstFrameBytes = OSAllocatedUnfairLock(initialState: 0)
+        controller.onEncodedSample = { sequence, sample in
+            if sequence == 1 {
+                firstFrameBytes.withLock { $0 = CMSampleBufferGetTotalSampleSize(sample) }
+            }
+        }
+        controller.completeFrames = { encoder, timestamp in
+            drains += 1
+            let status = VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: timestamp)
+            XCTAssertEqual(status, noErr)
+            return status
+        }
+        let expected = try isM1TestHost() ? 1 : 0
+        for index in 1...2 {
+            XCTAssertTrue(session.pushVideoFrame(image, timestampNs: Int64(index) * 33_333_333, forceKeyFrame: true))
+            XCTAssertEqual(drains, expected)
+            if index == 1 && expected == 1 {
+                XCTAssertGreaterThan(firstFrameBytes.withLock { $0 }, 0)
+            }
+        }
+        XCTAssertEqual(VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid), noErr)
+        XCTAssertGreaterThan(firstFrameBytes.withLock { $0 }, 0)
+    }
+
+    @MainActor
     func testLiveRateControlChangesOnHardwareEncoder() async throws {
         let requiresDrain = try isM1TestHost()
         var buffer: CVPixelBuffer?
@@ -362,7 +407,7 @@ final class VideoToolboxCapabilitiesTests: XCTestCase {
                 XCTAssertTrue(session.pushVideoFrame(image, timestampNs: Int64(index) * 33_333_333, forceKeyFrame: true))
             }
             XCTAssertGreaterThan(changes, 1)
-            XCTAssertEqual(drains, requiresDrain ? changes : 0, "\(rateKey)")
+            XCTAssertEqual(drains, requiresDrain ? changes + 1 : 0, "\(rateKey)")
             XCTAssertTrue(session.usesTailVision)
         }
     }
