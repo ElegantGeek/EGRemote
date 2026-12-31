@@ -440,10 +440,12 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         }
         const tr_jv_t *cursor = tr_jv_get(body, "showCursor");
         char old_display[sizeof(s->display_id)];
+        pthread_mutex_lock(&s->media_mu);
         memcpy(old_display, s->display_id, sizeof(old_display));
         snprintf(s->display_id, sizeof(s->display_id), "%s", disp_id);
         tr_capture_t *new_cap = tr_host_create_capture(s);
         memcpy(s->display_id, old_display, sizeof(s->display_id));
+        pthread_mutex_unlock(&s->media_mu);
         if (new_cap) {
             if (has_fps) tr_capture_set_fps(new_cap, new_fps);
             if (tr_jv_is_bool(cursor)) tr_capture_set_show_cursor(new_cap, tr_jv_bool(cursor, false));
@@ -463,11 +465,13 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         tr_capture_t *old_cap = s->cap;
         if (old_cap) ++s->captures_draining;
         tr_host_set_capture_locked(s, new_cap);
+        bool drop_hdr = !s->hdr_requested;
         snprintf(s->display_id, sizeof(s->display_id), "%s", disp_id);
         if (has_fps) s->fps = new_fps;
         if (tr_jv_is_bool(cursor)) s->show_cursor = tr_jv_bool(cursor, false);
         set_budget(s, budget);
         pthread_mutex_unlock(&s->media_mu);
+        if (drop_hdr) tr_capture_set_hdr(new_cap, false);
         tr_stylus_uinput_release(&s->stylus, s->input ? s->input : host->input);
         tr_stylus_uinput_set_display(&s->stylus, s->display_id);
         if (s->input) {
