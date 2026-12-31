@@ -260,7 +260,7 @@ void drawGuideButton(const DRAWITEMSTRUCT* d) {
     const int h = std::max<int>(1, int(d->rcItem.bottom - d->rcItem.top));
     const int id = int(d->CtlID);
     const bool primary = id == GuidePrimary;
-    const bool small = id == GuideDeviceManager || id == GuideWindowsUpdate;
+    const bool compact = id == GuideDeviceManager || id == GuideWindowsUpdate;
     const bool disabled = (d->itemState & ODS_DISABLED) != 0;
     const bool pressed = (d->itemState & ODS_SELECTED) != 0;
     const bool hot = d->hwndItem == hotButton && !disabled;
@@ -272,8 +272,8 @@ void drawGuideButton(const DRAWITEMSTRUCT* d) {
         theme.d2dRT->BindDC(mem, &target);
         theme.d2dRT->BeginDraw();
         theme.d2dRT->SetTransform(D2D1::Matrix3x2F::Identity());
-        theme.d2dRT->Clear(d2dColor(small ? theme.bg : theme.card));
-        const float r = pxf(small ? 7.0f : 9.0f);
+        theme.d2dRT->Clear(d2dColor(compact ? theme.bg : theme.card));
+        const float r = pxf(compact ? 7.0f : 9.0f);
         if (primary) {
             const COLORREF fill = disabled ? theme.line : (pressed || hot) ? theme.accentHover : theme.accent;
             fillRoundRect(0.5f, 0.5f, float(w) - 1.0f, float(h) - 1.0f, r, fill, fill, 0.0f, 0.0f);
@@ -284,7 +284,7 @@ void drawGuideButton(const DRAWITEMSTRUCT* d) {
         }
         const COLORREF fg = primary ? (disabled ? theme.muted : theme.accentText)
                                     : (disabled ? theme.muted : theme.ink);
-        drawText(windowLabel(d->hwndItem), small ? theme.fmtSmall.Get() : theme.fmtSemiBold.Get(), 0.0f, 0.0f,
+        drawText(windowLabel(d->hwndItem), compact ? theme.fmtSmall.Get() : theme.fmtSemiBold.Get(), 0.0f, 0.0f,
                  float(w), float(h), fg, DWRITE_TEXT_ALIGNMENT_CENTER);
         theme.d2dRT->EndDraw();
     }
