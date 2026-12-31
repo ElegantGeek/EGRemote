@@ -63,6 +63,7 @@ struct GuideMetrics {
     int recheckX = 0, recheckY = 0, recheckW = 0, recheckH = 0;
     int laterX = 0, laterY = 0, laterW = 0, laterH = 0;
     int primaryX = 0, primaryY = 0, primaryW = 0, primaryH = 0;
+    int closeX = 0, closeY = 0, closeS = 0;
 };
 
 GuideMetrics computeGuideMetrics() {
@@ -80,6 +81,9 @@ GuideMetrics computeGuideMetrics() {
 
     m.titleY = px(22);
     m.titleH = px(30);
+    m.closeS = px(28);
+    m.closeX = m.cw - m.margin - m.closeS;
+    m.closeY = px(18);
     m.subY = px(58);
     m.subH = textHeightPx(T(tv::i18n::Key::GuideSubtitle), theme.fmtSmall.Get(), cardW);
     int y = m.subY + m.subH + px(18);
@@ -141,25 +145,48 @@ GuideMetrics computeGuideMetrics() {
 
     // Footer buttons
     const int footerY = m.vddCardY + m.vddCardH + px(16);
+    const int gap = px(8);
     m.primaryH = px(34);
     m.primaryY = footerY;
     const bool needsInstall = !vddIsReady(env);
     const std::wstring primaryLabel =
         T(needsInstall ? tv::i18n::Key::GuideInstallVddBtn : tv::i18n::Key::GuideFinishBtn);
     m.primaryW = std::max(px(150), textWidthPx(primaryLabel, theme.fmtSemiBold.Get(), px(28)));
-    if (m.primaryW > cardW) m.primaryW = cardW;
-    m.primaryX = m.cw - m.margin - m.primaryW;
 
     m.recheckH = px(34);
     m.recheckY = footerY;
     m.recheckW = std::max(px(88), textWidthPx(T(tv::i18n::Key::GuideRecheckBtn), theme.fmtSemiBold.Get(), px(24)));
     m.recheckX = m.margin;
 
+    // Keep the whole footer inside the card even for long translations: Recheck stays on the left,
+    // the primary action stays pinned to the right, and the secondary action shrinks between them.
+    const int minPrimary = px(96);
+    if (m.recheckW > cardW - minPrimary - gap) m.recheckW = std::max(px(48), cardW - minPrimary - gap);
     if (needsInstall) {
         m.laterH = px(34);
         m.laterY = footerY;
         m.laterW = std::max(px(84), textWidthPx(guideSecondaryLabel(env), theme.fmtSemiBold.Get(), px(24)));
-        m.laterX = m.primaryX - px(8) - m.laterW;
+        m.primaryW = std::min(m.primaryW, cardW);
+        int avail = cardW - m.recheckW - gap * 2;
+        int over = m.laterW + gap + m.primaryW - avail;
+        if (over > 0) {
+            const int laterMin = px(56);
+            int cut = std::min(over, std::max(0, m.laterW - laterMin));
+            m.laterW -= cut;
+            over -= cut;
+        }
+        if (over > 0) {
+            int cut = std::min(over, std::max(0, m.primaryW - minPrimary));
+            m.primaryW -= cut;
+            over -= cut;
+        }
+        if (over > 0) m.laterW = std::max(px(32), m.laterW - over);
+        m.primaryX = m.cw - m.margin - m.primaryW;
+        m.laterX = m.primaryX - gap - m.laterW;
+        if (m.laterX < m.recheckX + m.recheckW + gap) m.laterX = m.recheckX + m.recheckW + gap;
+    } else {
+        m.primaryW = std::min(m.primaryW, std::max(px(48), cardW - m.recheckW - gap));
+        m.primaryX = m.cw - m.margin - m.primaryW;
     }
 
     m.ch = footerY + m.primaryH + px(20);
@@ -223,7 +250,7 @@ void paintSetupGuide(HWND w) {
         const GuideMetrics m = computeGuideMetrics();
         const auto& env = dialogs.guideEnv;
         drawText(T(tv::i18n::Key::GuideTitle), theme.fmtHost.Get(), float(m.margin), float(m.titleY),
-                 float(m.cw - m.margin * 2), float(m.titleH), theme.ink);
+                 float(m.closeX - m.margin - px(8)), float(m.titleH), theme.ink);
         drawText(T(tv::i18n::Key::GuideSubtitle), theme.fmtSmall.Get(), float(m.margin), float(m.subY),
                  float(m.cw - m.margin * 2), float(m.subH), theme.muted, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
 
@@ -264,7 +291,7 @@ void drawGuideButton(const DRAWITEMSTRUCT* d) {
     const int h = std::max<int>(1, int(d->rcItem.bottom - d->rcItem.top));
     const int id = int(d->CtlID);
     const bool primary = id == GuidePrimary;
-    const bool compact = id == GuideDeviceManager || id == GuideWindowsUpdate;
+    const bool compact = id == GuideDeviceManager || id == GuideWindowsUpdate || id == GuideClose;
     const bool disabled = (d->itemState & ODS_DISABLED) != 0;
     const bool pressed = (d->itemState & ODS_SELECTED) != 0;
     const bool hot = d->hwndItem == hotButton && !disabled;
@@ -317,18 +344,20 @@ void openSystemTool(HWND owner, const wchar_t* what) {
 }
 
 void startVirtualDisplayInstall(HWND owner) {
-    if (dialogs.guideBusy) return;
+    if (dialogs.guideBusy || !mainWindow) return;
     dialogs.guideBusy = true;
     dialogs.guideStatus = T(tv::i18n::Key::VddDownloading);
     layoutSetupGuide(owner);
-    std::thread([owner]() {
+    // `owner` (the guide window) is only the parent for UAC/driver UI. Progress and completion messages
+    // always go to the main panel window, which owns handlePanelAppMessage() and the guide state.
+    const HWND notify = mainWindow;
+    std::thread([owner, notify]() {
         auto res = std::make_unique<tv::vdd::InstallResult>(tv::vdd::downloadAndInstallDriver(
-            owner, 1920, 1080, true, [owner](const std::string& stage) {
+            owner, 1920, 1080, true, [notify](const std::string& stage) {
                 const WPARAM code = stage == "downloading" ? 0 : stage == "verifying" ? 1 : 2;
-                PostMessageW(owner, vddStageMsg, code, 0);
+                if (notify) PostMessageW(notify, vddStageMsg, code, 0);
             }));
-        if (!PostMessageW(owner, vddInstallDone, 0, reinterpret_cast<LPARAM>(res.get())))
-            res.release();
+        postHeap(notify, vddInstallDone, 0, std::move(res));
     }).detach();
 }
 
@@ -340,7 +369,6 @@ void markSetupGuideCompleted() { setGuideMarkerDone(); }
 void layoutSetupGuide(HWND w) {
     if (!w || !IsWindow(w)) return;
     const GuideMetrics m = computeGuideMetrics();
-    dialogs.guideHeight = m.ch;
     RECT wr{};
     GetWindowRect(w, &wr);
     RECT mr{};
@@ -381,6 +409,10 @@ void layoutSetupGuide(HWND w) {
     if (dialogs.guideRecheckBtn) {
         MoveWindow(dialogs.guideRecheckBtn, m.recheckX, m.recheckY, m.recheckW, m.recheckH, TRUE);
         EnableWindow(dialogs.guideRecheckBtn, !busy);
+    }
+    if (dialogs.guideCloseBtn) {
+        MoveWindow(dialogs.guideCloseBtn, m.closeX, m.closeY, m.closeS, m.closeS, TRUE);
+        EnableWindow(dialogs.guideCloseBtn, !busy);
     }
     if (dialogs.guideDevMgrBtn) {
         const bool show = !gpuIsOk(dialogs.guideEnv);
@@ -429,6 +461,8 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         dialogs.guideRecheckBtn = makeGuideButton(w, GuideRecheck);
         dialogs.guideDevMgrBtn = makeGuideButton(w, GuideDeviceManager);
         dialogs.guideWinUpdateBtn = makeGuideButton(w, GuideWindowsUpdate);
+        dialogs.guideCloseBtn = makeGuideButton(w, GuideClose);
+        SetWindowTextW(dialogs.guideCloseBtn, L"\u00D7");
         SetWindowTextW(dialogs.guideRecheckBtn, T(tv::i18n::Key::GuideRecheckBtn).c_str());
         SetWindowTextW(dialogs.guideLaterBtn, T(tv::i18n::Key::GuideLaterBtn).c_str());
         SetWindowTextW(dialogs.guideDevMgrBtn, T(tv::i18n::Key::GuideDeviceManagerBtn).c_str());
@@ -444,6 +478,13 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_DRAWITEM:
         drawGuideButton(reinterpret_cast<const DRAWITEMSTRUCT*>(b));
         return TRUE;
+    case WM_DPICHANGED: {
+        const UINT newDpi = HIWORD(a);
+        if (newDpi >= 96) dpi = int(newDpi);
+        fonts();
+        layoutSetupGuide(w);
+        return 0;
+    }
     case WM_NCHITTEST:
         return HTCAPTION;
     case WM_NCLBUTTONDOWN:
@@ -476,6 +517,10 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             openSystemTool(w, L"devmgmt.msc");
         } else if (id == GuideWindowsUpdate) {
             openSystemTool(w, L"ms-settings:windowsupdate");
+        } else if (id == GuideClose) {
+            // Closing the guide never records completion; the guide returns on the next launch
+            // unless the user finishes the setup (Done / Skip on a desktop with a physical display).
+            DestroyWindow(w);
         }
         return 0;
     }
@@ -491,11 +536,15 @@ LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             dialogs.guideRecheckBtn = nullptr;
             dialogs.guideDevMgrBtn = nullptr;
             dialogs.guideWinUpdateBtn = nullptr;
+            dialogs.guideCloseBtn = nullptr;
             dialogs.guideBusy = false;
             dialogs.guideStatus.clear();
         }
         return 0;
     default:
+        if (msg >= WM_APP && mainWindow && IsWindow(mainWindow)) {
+            return SendMessageW(mainWindow, msg, a, b);
+        }
         break;
     }
     return DefWindowProcW(w, msg, a, b);

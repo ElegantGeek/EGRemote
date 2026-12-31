@@ -1,6 +1,7 @@
 #include "I18n.h"
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 
 using namespace tv::i18n;
@@ -46,6 +47,37 @@ int main() {
     }
     CHECK(languages == 9);
     CHECK(keyCount == 138);
+
+    // Placeholder tokens ({name}, {n}, {error}, ...) must match across every language so
+    // format() can never silently drop a substitution.
+    auto placeholderTokens = [](const std::string& text) {
+        std::map<std::string, int> tokens;
+        size_t pos = 0;
+        while ((pos = text.find('{', pos)) != std::string::npos) {
+            const size_t end = text.find('}', pos + 1);
+            if (end == std::string::npos) break;
+            ++tokens[text.substr(pos, end - pos + 1)];
+            pos = end + 1;
+        }
+        return tokens;
+    };
+    for (int k = 0; k < keyCount; ++k) {
+        const auto expected = placeholderTokens(toUtf8(tr("en", static_cast<Key>(k))));
+        for (const auto& opt : opts) {
+            if (std::string(opt.code) == "system") continue;
+            const auto actual = placeholderTokens(toUtf8(tr(opt.code, static_cast<Key>(k))));
+            if (actual != expected) {
+                std::fprintf(stderr, "placeholder mismatch for key %d lang %s\n", k, opt.code);
+                return 1;
+            }
+        }
+    }
+    CHECK(format(L"Graphics: {name}", L"{name}", L"NVIDIA RTX") == L"Graphics: NVIDIA RTX");
+    CHECK(format(L"{name} / {name}", L"{name}", L"X") == L"X / X");
+    CHECK(format(L"no token", L"{name}", L"X") == L"no token");
+    CHECK(format(L"v={name}", L"{name}", L"{name}") == L"v={name}");
+    CHECK(format(L"a{error}b", L"{error}", L"") == L"ab");
+    CHECK(format(L"", L"{name}", L"X") == L"");
     CHECK(toUtf8(tr("zh-Hans", Key::StatusReady)) == "就绪");
     CHECK(toUtf8(tr("en", Key::StatusReady)) == "Ready");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyButton)) == "验证");
@@ -61,6 +93,12 @@ int main() {
     CHECK(toUtf8(tr("en", Key::GuideFinishBtn)) == "Done");
     CHECK(toUtf8(tr("zh-Hans", Key::GuideSkipBtn)) == "暂不安装");
     CHECK(toUtf8(tr("zh-Hans", Key::InstDoneGuideHint)).find("初始设置引导") != std::string::npos);
+    CHECK(toUtf8(tr("zh-Hans", Key::GuideFinishBtn)) == "完成");
+    CHECK(toUtf8(tr("zh-Hans", Key::InstEnvVddInstalled)) == "虚拟显示器：已安装");
+    CHECK(toUtf8(tr("en", Key::InstEnvVddDisabled)) == "Virtual display: installed but disabled");
+    CHECK(toUtf8(tr("zh-Hans", Key::GuideGpuOkFmt)) == "正常 — {name}");
+    CHECK(toUtf8(tr("en", Key::GuideGpuOkFmt)) == "Working properly — {name}");
+    CHECK(toUtf8(tr("de", Key::GuideGpuOkFmt)).find("{name}") != std::string::npos);
 
     std::printf("test_i18n: ALL %d CHECKS PASSED\n", g_checks);
     return 0;

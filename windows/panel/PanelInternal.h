@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -77,7 +78,10 @@ enum ID {
     LastControl
 };
 enum PortPopID { PortEdit = 151, PortApply = 152 };
-enum GuideID { GuidePrimary = 301, GuideLater = 302, GuideRecheck = 303, GuideDeviceManager = 304, GuideWindowsUpdate = 305 };
+enum GuideID {
+    GuidePrimary = 301, GuideLater = 302, GuideRecheck = 303, GuideDeviceManager = 304, GuideWindowsUpdate = 305,
+    GuideClose = 306
+};
 
 constexpr int kRowH = 56;
 constexpr int kHeaderH = 48;
@@ -122,11 +126,10 @@ struct DialogState {
     bool portApplying = false;
 
     HWND guideWindow = nullptr, guidePrimaryBtn = nullptr, guideLaterBtn = nullptr, guideRecheckBtn = nullptr,
-         guideDevMgrBtn = nullptr, guideWinUpdateBtn = nullptr;
+         guideDevMgrBtn = nullptr, guideWinUpdateBtn = nullptr, guideCloseBtn = nullptr;
     bool guideBusy = false;
     tv::syscheck::Environment guideEnv{};
     std::wstring guideStatus;
-    int guideHeight = 0;
 
     bool totpBusy = false;
 };
@@ -137,6 +140,16 @@ extern Snapshot model;
 extern HWND mainWindow;
 extern HWND hotButton;
 RECT controlScreenRect(int id);
+
+// Posts a heap object to the panel window. On success ownership transfers to
+// the UI thread (the message handler wraps it in unique_ptr); on failure the
+// payload is destroyed here so no worker can get the ownership backwards.
+template <typename T>
+bool postHeap(HWND owner, UINT msg, WPARAM wp, std::unique_ptr<T> payload) {
+    if (!owner || !PostMessageW(owner, msg, wp, reinterpret_cast<LPARAM>(payload.get()))) return false;
+    payload.release();
+    return true;
+}
 
 // Shared helpers implemented in Panel.cpp
 std::wstring T(tv::i18n::Key k);

@@ -3,20 +3,6 @@
 
 namespace panel_ui {
 
-namespace {
-// Posts a heap object to the panel window. On success ownership transfers to
-// the UI thread (which deletes it in the message handler); on failure the
-// object is deleted here so no caller can get the ownership backwards.
-template <typename T>
-bool postHeap(HWND owner, UINT msg, WPARAM wp, std::unique_ptr<T> payload) {
-    if (PostMessageW(owner, msg, wp, reinterpret_cast<LPARAM>(payload.get()))) {
-        payload.release();
-        return true;
-    }
-    return false;
-}
-} // namespace
-
 LRESULT CALLBACK hoverProc(HWND w, UINT msg, WPARAM a, LPARAM b, UINT_PTR subclassId, DWORD_PTR) {
     if (msg == WM_ERASEBKGND)
         return 1;

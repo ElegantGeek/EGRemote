@@ -304,7 +304,9 @@ if(EGREMOTE_BUILD_TESTS)
 
   add_test(NAME test_panel_ownership
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_panel_ownership.py
-                   ${CMAKE_CURRENT_SOURCE_DIR}/panel/PanelActions.cpp)
+                   ${CMAKE_CURRENT_SOURCE_DIR}/panel/PanelInternal.h
+                   ${CMAKE_CURRENT_SOURCE_DIR}/panel/PanelActions.cpp
+                   ${CMAKE_CURRENT_SOURCE_DIR}/panel/PanelGuide.cpp)
 
   add_executable(test_session_bitrate tests/test_session_bitrate.cpp)
   target_link_libraries(test_session_bitrate PRIVATE host)

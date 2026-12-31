@@ -92,9 +92,21 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         dialogs.guideStatus.clear();
         if (!window || !IsWindow(w))
             return 0;
-        if (res && res->ok) refresh();
-        if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) {
+        bool installSucceeded = false;
+        if (res && res->ok) {
+            refresh();
             dialogs.guideEnv = tv::syscheck::check();
+            const bool envReady = dialogs.guideEnv.gpu == tv::syscheck::GpuState::Ok &&
+                                  dialogs.guideEnv.vddInstalled && !dialogs.guideEnv.vddDisabled;
+            if (envReady) {
+                // Everything the guide checks is ready after a successful install: record completion
+                // now so closing the guide later cannot make it reappear on the next launch.
+                markSetupGuideCompleted();
+                installSucceeded = true;
+            }
+        }
+        if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) {
+            if (!installSucceeded) dialogs.guideEnv = tv::syscheck::check();
             layoutSetupGuide(dialogs.guideWindow);
         }
         if (res && !res->ok && !res->cancelled) {

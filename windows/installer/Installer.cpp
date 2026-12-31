@@ -481,7 +481,7 @@ void paintWindow() {
 
         // Middle card
         const bool installMode = gMode == Mode::Install;
-        float cardY = pxf(100.0f), cardH = pxf(installMode ? 220.0f : 144.0f);
+        float cardY = pxf(100.0f), cardH = pxf(installMode ? 226.0f : 144.0f);
         fillRoundRect(pxf(28.0f), cardY, float(cw) - pxf(56.0f), cardH, pxf(14.0f), cCard, cLine,
                       gDark ? 0.75f : 1.0f);
 
@@ -496,9 +496,9 @@ void paintWindow() {
                               D2D1::Point2F(float(cw) - pxf(48.0f), pxf(232.0f)), divBr.Get(), 1.0f);
                 const COLORREF gpuColor = gEnv.gpu == tv::syscheck::GpuState::Ok ? cGood : cWarn;
                 const bool vddReady = gEnv.vddInstalled && !gEnv.vddDisabled;
-                drawText(gpuEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(238.0f), float(cw) - pxf(96.0f), pxf(34.0f),
+                drawText(gpuEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(236.0f), float(cw) - pxf(96.0f), pxf(38.0f),
                          gpuColor, DWRITE_TEXT_ALIGNMENT_LEADING, true);
-                drawText(vddEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(274.0f), float(cw) - pxf(96.0f), pxf(34.0f),
+                drawText(vddEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(276.0f), float(cw) - pxf(96.0f), pxf(38.0f),
                          vddReady ? cGood : cWarn, DWRITE_TEXT_ALIGNMENT_LEADING, true);
             } else {
                 drawText(gInstallDir, gFmtMono.Get(), pxf(48.0f), pxf(160.0f), float(cw) - pxf(96.0f), pxf(22.0f),

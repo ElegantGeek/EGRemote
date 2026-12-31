@@ -435,6 +435,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             fitWindowHeight();
         }
         layout();
+        if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) layoutSetupGuide(dialogs.guideWindow);
         RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE);
         return 0;
     }
