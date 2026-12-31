@@ -158,7 +158,8 @@ final class VideoToolboxCapabilities {
         VTSessionSetProperty(encoder, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse)
         VTSessionSetProperty(encoder, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
         let profile = hdr ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel
-        guard VTSessionSetProperty(encoder, key: kVTCompressionPropertyKey_ProfileLevel, value: profile) == noErr
+        guard VTSessionSetProperty(encoder, key: kVTCompressionPropertyKey_ProfileLevel, value: profile) == noErr,
+              VTCompressionSessionPrepareToEncodeFrames(encoder) == noErr
         else { return false }
         let forceKey = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
         for index in 0...1 {
@@ -169,10 +170,10 @@ final class VideoToolboxCapabilities {
                       presentationTimeStamp: CMTime(value: Int64(index), timescale: 60),
                       duration: CMTime(value: 1, timescale: 60), frameProperties: forceKey,
                       sourceFrameRefcon: UnsafeMutableRawPointer(bitPattern: index), infoFlagsOut: nil
-                  ) == noErr else { return false }
+                  ) == noErr,
+                  VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid) == noErr
+            else { return false }
         }
-        guard VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid) == noErr
-        else { return false }
         let counts = sizes.snapshot()
         return tailvision_select_control(true, UInt32(clamping: counts.low), UInt32(clamping: counts.high)) == TAILVISION_QUALITY
     }
