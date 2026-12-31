@@ -152,6 +152,7 @@ add_library(host STATIC
   host/updater/UpdaterApply.cpp
   host/VirtualDisplay.cpp
   host/VirtualDisplayPackage.cpp
+  host/SystemCheck.cpp
 )
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
@@ -165,6 +166,7 @@ add_executable(EGRemote WIN32
   panel/PanelActions.cpp
   panel/PanelRender.cpp
   panel/PanelDialogs.cpp
+  panel/PanelGuide.cpp
   panel/PanelPopupMenu.cpp
   panel/PanelUia.cpp
   ../shared/MiniQr.c
@@ -219,6 +221,10 @@ if(EGREMOTE_BUILD_TESTS)
   add_executable(test_json tests/test_json.cpp host/json/Json.cpp)
   target_include_directories(test_json PRIVATE host host/json)
   add_test(NAME test_json COMMAND test_json)
+
+  add_executable(test_system_check tests/test_system_check.cpp)
+  target_include_directories(test_system_check PRIVATE host)
+  add_test(NAME test_system_check COMMAND test_system_check)
 
   add_executable(test_capture_fit tests/test_capture_fit.cpp)
   target_include_directories(test_capture_fit PRIVATE host)

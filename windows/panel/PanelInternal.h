@@ -3,6 +3,7 @@
 #include "I18n.h"
 #include "updater/Updater.h"
 #include "VirtualDisplay.h"
+#include "SystemCheck.h"
 #include <windowsx.h>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -42,13 +43,14 @@ using Microsoft::WRL::ComPtr;
 
 constexpr wchar_t mainClass[] = L"EGRemote.NativePanel";
 constexpr wchar_t portClass[] = L"EGRemote.PortPopover";
-constexpr wchar_t vddClass[] = L"EGRemote.VddDialog";
+constexpr wchar_t guideClass[] = L"EGRemote.SetupGuide";
 
 
 constexpr UINT fetched = WM_APP + 1, serviceDone = WM_APP + 3, directDone = WM_APP + 4,
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                uiaActivateMsg = WM_APP + 22,
-               totpShowDone = WM_APP + 24, totpResetDone = WM_APP + 25, totpVerifyDone = WM_APP + 26;
+               totpShowDone = WM_APP + 24, totpResetDone = WM_APP + 25, totpVerifyDone = WM_APP + 26,
+               showGuideMsg = WM_APP + 27;
 
 enum ID {
     Login = 13,
@@ -75,7 +77,7 @@ enum ID {
     LastControl
 };
 enum PortPopID { PortEdit = 151, PortApply = 152 };
-enum VddID { VddInstall = 301, VddCancel = 302 };
+enum GuideID { GuidePrimary = 301, GuideLater = 302, GuideRecheck = 303, GuideDeviceManager = 304, GuideWindowsUpdate = 305 };
 
 constexpr int kRowH = 56;
 constexpr int kHeaderH = 48;
@@ -119,8 +121,12 @@ struct DialogState {
     bool portHintError = false;
     bool portApplying = false;
 
-    HWND vddWindow = nullptr, vddStatusLbl = nullptr, vddInstallBtn = nullptr, vddCancelBtn = nullptr;
-    bool vddBusy = false;
+    HWND guideWindow = nullptr, guidePrimaryBtn = nullptr, guideLaterBtn = nullptr, guideRecheckBtn = nullptr,
+         guideDevMgrBtn = nullptr, guideWinUpdateBtn = nullptr;
+    bool guideBusy = false;
+    tv::syscheck::Environment guideEnv{};
+    std::wstring guideStatus;
+    int guideHeight = 0;
 
     bool totpBusy = false;
 };
@@ -184,7 +190,10 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
 LRESULT CALLBACK portProc(HWND w, UINT msg, WPARAM a, LPARAM b);
 void openPortPopover();
 void applyPortFromPopover();
-LRESULT CALLBACK vddProc(HWND w, UINT msg, WPARAM a, LPARAM b);
-void openVddDialog();
+LRESULT CALLBACK guideProc(HWND w, UINT msg, WPARAM a, LPARAM b);
+void openSetupGuide();
+void layoutSetupGuide(HWND w);
+bool setupGuideCompleted();
+void markSetupGuideCompleted();
 
 } // namespace panel_ui

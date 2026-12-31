@@ -45,7 +45,7 @@ int main() {
         }
     }
     CHECK(languages == 9);
-    CHECK(keyCount == 112);
+    CHECK(keyCount == 137);
     CHECK(toUtf8(tr("zh-Hans", Key::StatusReady)) == "就绪");
     CHECK(toUtf8(tr("en", Key::StatusReady)) == "Ready");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyButton)) == "验证");
@@ -57,6 +57,9 @@ int main() {
           "扫码或复制链接添加后，输入 6 位动态码验证即可完成绑定。");
     CHECK(toUtf8(tr("en", Key::TotpShowButton)) == "Show Pairing QR Code");
     CHECK(toUtf8(tr("zh-Hans", Key::TotpVerifyServerFailed)) == "验证失败，请检查主机服务后重试。");
+    CHECK(toUtf8(tr("zh-Hans", Key::GuideTitle)) == "初始设置引导");
+    CHECK(toUtf8(tr("en", Key::GuideFinishBtn)) == "Done");
+    CHECK(toUtf8(tr("zh-Hans", Key::InstDoneGuideHint)).find("初始设置引导") != std::string::npos);
 
     std::printf("test_i18n: ALL %d CHECKS PASSED\n", g_checks);
     return 0;

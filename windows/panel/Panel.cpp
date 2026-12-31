@@ -9,7 +9,7 @@ std::vector<Control> controls(LastControl);
 int hovered = 0, pressedControl = 0, focused = 0;
 bool keyboardFocus = false;
 HWND tooltipHwnd = nullptr;
-bool startupShowVddGuide = false;
+bool startupShowGuide = false;
 std::string appliedLanguage;
 std::wstring totpHint;
 std::optional<QrCode> directQr;
@@ -82,7 +82,7 @@ static LRESULT onCreate(HWND w) {
     model.remoteUnlock = serviceInstalled();
     render(true);
     SetTimer(w, 1, 2000, nullptr);
-    SetTimer(w, 5, startupShowVddGuide ? 600 : 5000, nullptr);
+    SetTimer(w, 5, startupShowGuide ? 600 : 5000, nullptr);
     refresh();
     return 0;
 }
@@ -459,8 +459,8 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))
             DestroyWindow(portWindow);
-        if (vddWindow && IsWindow(vddWindow))
-            DestroyWindow(vddWindow);
+        if (dialogs.guideWindow && IsWindow(dialogs.guideWindow))
+            DestroyWindow(dialogs.guideWindow);
         if (tooltipHwnd && IsWindow(tooltipHwnd))
             DestroyWindow(tooltipHwnd);
         tooltipHwnd = nullptr;
@@ -482,8 +482,9 @@ using namespace panel_ui;
 
 namespace tv {
 int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
-    if (argStr.find(L"--show-vdd-guide") != std::wstring_view::npos)
-        startupShowVddGuide = true;
+    const bool forceGuide = argStr.find(L"--setup-guide") != std::wstring_view::npos ||
+                            argStr.find(L"--show-vdd-guide") != std::wstring_view::npos;
+    startupShowGuide = forceGuide || !setupGuideCompleted();
 
     std::wstring mutexName = panel::isIsolated()
         ? (L"Local\\EGRemote.NativePanel." + std::to_wstring(panel::apiPort()))
@@ -496,6 +497,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
             if (auto existing = FindWindowW(mainClass, nullptr)) {
                 ShowWindow(existing, IsIconic(existing) ? SW_RESTORE : SW_SHOW);
                 SetForegroundWindow(existing);
+                if (forceGuide) PostMessageW(existing, showGuideMsg, 0, 0);
             }
         }
         CloseHandle(mutex);
@@ -514,8 +516,8 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     wc.lpfnWndProc = portProc;
     wc.lpszClassName = portClass;
     RegisterClassW(&wc);
-    wc.lpfnWndProc = vddProc;
-    wc.lpszClassName = vddClass;
+    wc.lpfnWndProc = guideProc;
+    wc.lpszClassName = guideClass;
     RegisterClassW(&wc);
     dpi = GetDpiForSystem();
     readScale();
@@ -566,9 +568,10 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
                 continue;
             }
         }
-        if (vddWindow && (msg.hwnd == vddWindow || IsChild(vddWindow, msg.hwnd)) &&
-            msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && !vddBusy) {
-            DestroyWindow(vddWindow);
+        if (dialogs.guideWindow && (msg.hwnd == dialogs.guideWindow || IsChild(dialogs.guideWindow, msg.hwnd)) &&
+            msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && !dialogs.guideBusy) {
+            markSetupGuideCompleted();
+            DestroyWindow(dialogs.guideWindow);
             continue;
         }
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F5) {
@@ -576,7 +579,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
             continue;
         }
         if (!(portWindow && IsDialogMessageW(portWindow, &msg)) &&
-            !(vddWindow && IsDialogMessageW(vddWindow, &msg))) {
+            !(dialogs.guideWindow && IsDialogMessageW(dialogs.guideWindow, &msg))) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

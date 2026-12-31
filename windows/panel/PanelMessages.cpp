@@ -62,9 +62,9 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
     }
     if (timer == 5) {
         KillTimer(w, 5);
-        if (startupShowVddGuide) {
-            startupShowVddGuide = false;
-            openVddDialog();
+        if (startupShowGuide) {
+            startupShowGuide = false;
+            openSetupGuide();
         }
     }
     return 0;
@@ -72,41 +72,35 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
 
 LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
     switch (msg) {
+    case showGuideMsg: {
+        openSetupGuide();
+        return 0;
+    }
     case vddStageMsg: {
-        if (vddWindow && vddStatusLbl) {
+        if (dialogs.guideWindow) {
             auto key = (a == 0) ? tv::i18n::Key::VddDownloading
                      : (a == 1) ? tv::i18n::Key::VddVerifying
                                 : tv::i18n::Key::VddInstalling;
-            SetWindowTextW(vddStatusLbl, T(key).c_str());
-            InvalidateRect(vddWindow, nullptr, FALSE);
+            dialogs.guideStatus = T(key);
+            InvalidateRect(dialogs.guideWindow, nullptr, FALSE);
         }
         return 0;
     }
     case vddInstallDone: {
         std::unique_ptr<tv::vdd::InstallResult> res((tv::vdd::InstallResult *)b);
-        vddBusy = false;
+        dialogs.guideBusy = false;
+        dialogs.guideStatus.clear();
         if (!window || !IsWindow(w))
             return 0;
-        if (res && res->ok) {
-            if (vddWindow)
-                DestroyWindow(vddWindow);
-            refresh();
-            return 0;
+        if (dialogs.guideWindow && IsWindow(dialogs.guideWindow)) {
+            dialogs.guideEnv = tv::syscheck::check();
+            layoutSetupGuide(dialogs.guideWindow);
         }
-        if (vddWindow) {
-            SetWindowTextW(vddStatusLbl, L"");
-            EnableWindow(vddInstallBtn, TRUE);
-            EnableWindow(vddCancelBtn, TRUE);
-            ShowWindow(vddInstallBtn, SW_SHOWNA);
-            ShowWindow(vddCancelBtn, SW_SHOWNA);
-            InvalidateRect(vddWindow, nullptr, FALSE);
-            UpdateWindow(vddWindow);
-        }
-        if (res && !res->cancelled) {
+        if (res && !res->ok && !res->cancelled) {
             auto body = tv::i18n::format(T(tv::i18n::Key::VddFailedBodyFmt), L"{error}",
                                          tv::i18n::toWide(res->error));
-            MessageBoxW(vddWindow ? vddWindow : window, body.c_str(), T(tv::i18n::Key::VddFailedTitle).c_str(),
-                        MB_ICONWARNING);
+            MessageBoxW(dialogs.guideWindow ? dialogs.guideWindow : window, body.c_str(),
+                        T(tv::i18n::Key::VddFailedTitle).c_str(), MB_ICONWARNING);
         }
         return 0;
     }

@@ -19,7 +19,7 @@ void invalidateControl(int id);
 void applyTextRenderingParams();
 void activate(int id);
 
-extern bool startupShowVddGuide;
+extern bool startupShowGuide;
 extern std::string appliedLanguage;
 extern std::optional<QrCode> directQr;
 extern std::wstring directQrText;
@@ -46,9 +46,7 @@ extern int width, height;
 // Convenience aliases matching Panel.cpp
 inline HWND &window = mainWindow;
 inline HWND &portWindow = dialogs.portWindow;
-inline HWND &vddWindow = dialogs.vddWindow, &vddStatusLbl = dialogs.vddStatusLbl,
-            &vddInstallBtn = dialogs.vddInstallBtn, &vddCancelBtn = dialogs.vddCancelBtn;
-inline bool &vddBusy = dialogs.vddBusy, &portApplying = dialogs.portApplying;
+inline bool &portApplying = dialogs.portApplying;
 inline auto &fmtRegular = theme.fmtRegular, &fmtMedium = theme.fmtMedium, &fmtSemiBold = theme.fmtSemiBold,
             &fmtSmall = theme.fmtSmall, &fmtHost = theme.fmtHost, &fmtMono = theme.fmtMono;
 inline auto &cardShadowBmp = theme.cardShadowBmp, &btnGlowBmp = theme.btnGlowBmp,

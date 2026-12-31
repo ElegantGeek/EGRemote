@@ -1,6 +1,7 @@
 #include "I18n.h"
 #include "InstallerInternal.h"
 #include "SetupError.h"
+#include "SystemCheck.h"
 #include "updater/Updater.h"
 #include "WinFs.h"
 #include <windows.h>
@@ -46,6 +47,7 @@ bool gWasUserHostRunning = false;
 bool gAutoRelaunched = false;
 std::wstring gInstallDir;
 std::wstring gErrorMsg;
+tv::syscheck::Environment gEnv;
 std::string gLang;
 HWND gWnd = nullptr, gHot = nullptr;
 HWND gCloseBtn = nullptr, gRemoteBtn = nullptr, gDesktopBtn = nullptr, gChangeBtn = nullptr,
@@ -63,6 +65,21 @@ ComPtr<IDWriteTextFormat> gFmtTitle, gFmtSub, gFmtRegular, gFmtSemi, gFmtSmall, 
 int px(int n) { return MulDiv(n, gDpi * gTextScale, 9600); }
 float pxf(float n) { return n * float(gDpi * gTextScale) / 9600.0f; }
 std::wstring T(i18n::Key k) { return i18n::tr(gLang, k); }
+std::wstring gpuEnvLine() {
+    if (gEnv.gpu == tv::syscheck::GpuState::Ok) {
+        const std::wstring name = gEnv.gpuName.empty() ? L"GPU" : gEnv.gpuName;
+        return i18n::format(T(i18n::Key::InstEnvGpuOkFmt), L"{name}", name);
+    }
+    return T(gEnv.gpu == tv::syscheck::GpuState::BasicDisplay ? i18n::Key::InstEnvGpuBasic
+                                                              : i18n::Key::InstEnvGpuMissing);
+}
+
+std::wstring vddEnvLine() {
+    if (gEnv.vddInstalled && !gEnv.vddDisabled) return T(i18n::Key::InstEnvVddInstalled);
+    if (gEnv.vddInstalled) return T(i18n::Key::InstEnvVddDisabled);
+    if (!gEnv.hasPhysicalDisplay) return T(i18n::Key::InstEnvVddRequired);
+    return T(i18n::Key::InstEnvVddMissing);
+}
 // --- Direct2D UI helpers (aligned with Panel.cpp) ---
 
 D2D1_COLOR_F d2dColor(COLORREF c, float a = 1.0f) {
@@ -463,36 +480,51 @@ void paintWindow() {
         drawText(sub, gFmtSub.Get(), pxf(86.0f), pxf(53.0f), float(cw) - pxf(116.0f), pxf(20.0f), cMuted);
 
         // Middle card
-        float cardY = pxf(100.0f), cardH = pxf(144.0f);
+        const bool installMode = gMode == Mode::Install;
+        float cardY = pxf(100.0f), cardH = pxf(installMode ? 220.0f : 144.0f);
         fillRoundRect(pxf(28.0f), cardY, float(cw) - pxf(56.0f), cardH, pxf(14.0f), cCard, cLine,
                       gDark ? 0.75f : 1.0f);
 
         if (gState == State::Ready) {
-            if (gMode == Mode::Install) {
+            if (installMode) {
                 auto divBr = makeBrush(cLine, gDark ? 0.55f : 0.8f);
                 gRT->DrawLine(D2D1::Point2F(pxf(48.0f), pxf(195.0f)),
                               D2D1::Point2F(float(cw) - pxf(48.0f), pxf(195.0f)), divBr.Get(), 1.0f);
                 drawText(gInstallDir, gFmtMono.Get(), pxf(48.0f), pxf(207.0f), float(cw) - pxf(174.0f), pxf(20.0f),
                          cMuted);
+                gRT->DrawLine(D2D1::Point2F(pxf(48.0f), pxf(232.0f)),
+                              D2D1::Point2F(float(cw) - pxf(48.0f), pxf(232.0f)), divBr.Get(), 1.0f);
+                const COLORREF gpuColor = gEnv.gpu == tv::syscheck::GpuState::Ok ? cGood : cWarn;
+                const bool vddReady = gEnv.vddInstalled && !gEnv.vddDisabled;
+                drawText(gpuEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(238.0f), float(cw) - pxf(96.0f), pxf(34.0f),
+                         gpuColor, DWRITE_TEXT_ALIGNMENT_LEADING, true);
+                drawText(vddEnvLine(), gFmtSmall.Get(), pxf(48.0f), pxf(274.0f), float(cw) - pxf(96.0f), pxf(34.0f),
+                         vddReady ? cGood : cWarn, DWRITE_TEXT_ALIGNMENT_LEADING, true);
             } else {
                 drawText(gInstallDir, gFmtMono.Get(), pxf(48.0f), pxf(160.0f), float(cw) - pxf(96.0f), pxf(22.0f),
                          cMuted);
             }
         } else if (gState == State::Working) {
-            std::wstring msg = gMode == Mode::Install ? T(i18n::Key::InstInstalling) : T(i18n::Key::InstUninstalling);
-            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(148.0f), float(cw) - pxf(96.0f), pxf(24.0f), cInk,
+            std::wstring msg = installMode ? T(i18n::Key::InstInstalling) : T(i18n::Key::InstUninstalling);
+            const float msgY = pxf(installMode ? 176.0f : 148.0f);
+            drawText(msg, gFmtSemi.Get(), pxf(48.0f), msgY, float(cw) - pxf(96.0f), pxf(24.0f), cInk,
                      DWRITE_TEXT_ALIGNMENT_CENTER);
             // Clean animated-feel progress track
+            const float barY = pxf(installMode ? 210.0f : 184.0f);
             float barW = float(cw) - pxf(144.0f), barH = pxf(5.0f);
-            fillRoundRect(pxf(72.0f), pxf(184.0f), barW, barH, barH * 0.5f, cLine, cLine, 0.0f, 0.0f);
-            fillRoundRect(pxf(72.0f), pxf(184.0f), barW * 0.65f, barH, barH * 0.5f, cAccent, cAccent, 0.0f, 0.0f);
+            fillRoundRect(pxf(72.0f), barY, barW, barH, barH * 0.5f, cLine, cLine, 0.0f, 0.0f);
+            fillRoundRect(pxf(72.0f), barY, barW * 0.65f, barH, barH * 0.5f, cAccent, cAccent, 0.0f, 0.0f);
         } else if (gState == State::Done) {
-            std::wstring msg = gMode == Mode::Install ? T(i18n::Key::InstDoneTitle) : T(i18n::Key::InstUninstallDone);
-            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(158.0f), float(cw) - pxf(96.0f), pxf(26.0f), cGood,
-                     DWRITE_TEXT_ALIGNMENT_CENTER);
+            std::wstring msg = installMode ? T(i18n::Key::InstDoneTitle) : T(i18n::Key::InstUninstallDone);
+            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(installMode ? 150.0f : 158.0f),
+                     float(cw) - pxf(96.0f), pxf(26.0f), cGood, DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (installMode) {
+                drawText(T(i18n::Key::InstDoneGuideHint), gFmtSmall.Get(), pxf(48.0f), pxf(190.0f),
+                         float(cw) - pxf(96.0f), pxf(78.0f), cMuted, DWRITE_TEXT_ALIGNMENT_CENTER, true);
+            }
         } else if (gState == State::Error) {
-            drawText(gErrorMsg, gFmtRegular.Get(), pxf(48.0f), pxf(116.0f), float(cw) - pxf(96.0f), pxf(112.0f), cWarn,
-                     DWRITE_TEXT_ALIGNMENT_CENTER, true);
+            drawText(gErrorMsg, gFmtRegular.Get(), pxf(48.0f), pxf(installMode ? 138.0f : 116.0f),
+                     float(cw) - pxf(96.0f), pxf(112.0f), cWarn, DWRITE_TEXT_ALIGNMENT_CENTER, true);
         }
 
         if (gRT->EndDraw() == D2DERR_RECREATE_TARGET) discardResources();
@@ -697,6 +729,7 @@ int installer::runInstaller(HINSTANCE instance, int show) {
         CoUninitialize();
         return *rc;
     }
+    if (gMode == Mode::Install) gEnv = tv::syscheck::check();
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = wndProc;
@@ -712,7 +745,7 @@ int installer::runInstaller(HINSTANCE instance, int show) {
                  nullptr, &sc, &sz);
     gTextScale = std::clamp<int>(sc, 100, 225);
 
-    int w = px(480), h = px(330);
+    int w = px(480), h = px(gMode == Mode::Install ? 410 : 330);
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     int x = work.left + (work.right - work.left - w) / 2;
