@@ -1,84 +1,42 @@
-<div align="center">
-
-<br />
-
-<img src="docs/assets/logo.png" width="88" height="88" alt="EGRemote" />
-
 # EGRemote
+> Windows x64 直连远程桌面宿主（基于 TailRemote 的 EGRemote 分支，AGPL-3.0）：无账号、无中继，经局域网或既有 VPN/虚拟组网直连，浏览器即可观看，6 位 TOTP 登录
 
-**Zero-relay direct remote desktop over LAN / VPN. No account, no relay.**
+## 功能
+- Windows x64 专属分支：仅保留 Windows 宿主与浏览器观看端，移除 Tailscale/Tailnet、远程更新与 mDNS 广播；保留 TailRemote 原作者署名、AGPL-3.0 许可证与第三方声明
+- Direct 直连网络：列出全部活动 IPv4 网卡地址（LAN、EasyTier、其他 VPN/虚拟网卡），无中继，默认 TCP 7444
+- 6 位 TOTP（RFC 6238，HMAC-SHA1，±1 步）登录；面板显示二维码 + 复制链接 + 6 位码验证，不显示明文密钥；连接断开即失效
+- 浏览器观看端（无需安装客户端）：WebRTC DTLS/SRTP，优先 H.265/H.264 硬件编码，软件回退；Opus 音频、剪切板、拖放文件传输
+- Windows 服务 EGRemote（LocalSystem）提供 Remote Unlock（锁屏 / Ctrl+Alt+Del / UAC）；托盘常驻
+- 虚拟显示器支持：初始设置引导一键下载、SHA-256 校验并安装固定版本 Virtual Display Driver；兼容 Spacedesk 等第三方虚拟显示器
+- 首次启动初始设置引导：安装器预检显卡驱动与虚拟显示器，引导卡片展示状态并一键安装；点击面板版本徽章可重新打开
+- Windows 服务自动恢复（v1.0.9）：安装/升级时配置 SCM 失败恢复动作（5s / 15s / 60s 重启，24h 重置失败计数）；配置失败返回 ServiceConfig 错误
+- 多语言：面板/安装器/浏览器观看端 9 种语言，含 i18n 占位符一致性测试
+- 文档：README/RELEASE 由 EGR 维护；docs/DEVELOPMENT.md、windows/README.md 记录构建/打包/测试；SECURITY.md 安全模型；SKILL.md Agent 操作说明
+- 许可证与署名：基于 TailRemote by Lewis Orton（https://github.com/LewisOrton/tailremote），AGPL-3.0（LICENSE），第三方声明见 THIRD_PARTY_LICENSES.md；安全模型见 SECURITY.md；Agent 安装/排障说明见 SKILL.md
+- 版本与发布约定：开发分支 `egremote-v1` 已快进到默认分支 `main`；发布标签与 GitHub Release 使用 `egremote-v` 加版本号（例如 `egremote-v1.0.9`），历史版本沿用此格式；发布产物在 `dist/`（本地，不进 Git）并由 `egr bundle` 汇总到 `versions/1.0.9/`
 
-> **Based on TailRemote by Lewis Orton** ([https://github.com/LewisOrton/tailremote](https://github.com/LewisOrton/tailremote)) — retained under the original AGPL-3.0 license and author attribution.
+## 技术栈 / 目录
+- 技术栈：C++20 / Win32、CMake 3.24+ / Visual Studio 2022 Build Tools / Ninja、Windows Media Foundation（H.264 / H.265 硬件编码）、TailRTC（内置 C 核心）/ Mbed TLS 3.6.4、浏览器观看端（原生 JS，9 种语言 i18n）、Python 3 + zopfli（发布打包）
+- 关键目录：windows/（host、panel、installer、tests、构建与打包脚本）、web/（浏览器观看端与语言包）、tailrtc/（内置传输/编解码库）、shared/、docs/、scripts/、tests/
 
-<sub>
-[Security](SECURITY.md) · [Third-Party Licenses](THIRD_PARTY_LICENSES.md) · [SKILL.md](SKILL.md) · [Development](docs/DEVELOPMENT.md)
-</sub>
+## 构建与运行
+```bash
+# 安装依赖
+运行 windows\release.ps1 产出的 EGRemote-1.0.9-windows-x64-setup.exe（需管理员权限；安装 EGRemote 服务、C:\Program Files\EGRemote、EGRemote.exe --tray 登录项、防火墙规则与开始菜单快捷方式），按安装器/首次启动初始设置引导完成配置
 
-</div>
+# 构建
+Windows x64：在 VS 2022 开发者环境（cmd/PowerShell）运行 .\windows\build.ps1 -Architecture x64 -UnitTests，或 cmake -S windows -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DEGREMOTE_BUILD_TESTS=ON -DEGREMOTE_VERSION=1.0.9 && cmake --build out --parallel；发布包：.\windows\release.ps1 -Architecture x64 -Version 1.0.9
 
-<br />
+# 运行
+安装后自动启动托盘与 EGRemote 服务；面板显示直连地址与 TOTP 配对二维码。CLI：egremote status / egremote help；观看端：浏览器访问 http://<ip>:7444/ 并输入 6 位 TOTP 验证码
 
-## Overview
-
-EGRemote is a fork of TailRemote. It keeps the ultra-lightweight native host and the browser-only viewer experience, but ships **only a Windows host** and replaces the shared static token with a rotating TOTP code.
-
-- **Windows host only**: this fork retains the Windows x64 host and browser viewer; the upstream Linux/macOS hosts and their CI are removed.
-- **Direct networking only**: plain LAN, or an existing VPN / WireGuard mesh (NetBird, ZeroTier, custom WireGuard).
-- **TOTP login**: 6-digit authenticator code (RFC 6238, HMAC-SHA1, 30s period, ±1 step); the web/host session dies the moment the active session disconnects, and the secret can be reset from the local panel.
-- **No remote update**: the host does not check for upgrades or download remote i18n language packs.
-- **No mDNS broadcast**: local discovery is not advertised; the LAN/VPN address shown in the panel is what viewers connect to.
-- **Original attribution preserved**: AGPL-3.0 license, third-party license list, and upstream author credits are kept intact.
-
-<br />
-
-## Quick Start (Windows)
-
-Ask your agent to build and install it:
-
-```text
-Read SKILL.md and install EGRemote on this machine
+# 测试 / 校验
+ctest --test-dir out --output-on-failure；发布包一致性：python windows\tests\verify_packaged_release.py setup.exe portable.zip。1.0.9 结果：CTest 22/23 通过（test_package_payload 需带 zopfli 的 Python 3.12；test_direct_network 末尾 refreshLocalKeyAcl 需管理员权限，1.0.8 同机同样失败）；verify_packaged_release.py 38 个文件 SHA-256 一致
 ```
 
-Or build from source:
+## 使用
+1) 运行 setup 或便携版 EGRemote.exe；无实体显示器时按首次启动初始设置引导安装虚拟显示器（EGRemote VDD 或 Spacedesk）。2) 在面板选择直连网卡地址（LAN / EasyTier / 其他 VPN，默认 TCP 7444）。3) 另一台设备浏览器打开 http://<ip>:7444/，扫描面板 TOTP 二维码或复制 otpauth 链接绑定验证器，输入 6 位验证码。4) 观看端支持画面、码率、剪切板、拖放文件传输与远程控制；面板可重置 TOTP、重开设置引导、查看版本徽章。5) v1.0.9 起服务异常崩溃由 Windows SCM 在 5s / 15s / 60s 后自动重启，24h 重置失败计数。
 
-```powershell
-# Windows (CMake 3.24+ / Visual Studio 2022 Build Tools)
-.\windows\build.ps1 -Architecture x64 -UnitTests
-```
-
-Package the installer and portable `.zip` (see [windows/README.md](windows/README.md) for details):
-
-```powershell
-.\windows\release.ps1 -Architecture x64 -Version <version>
-```
-
-The Windows bundle ships `EGRemote.exe` and the `egremote` CLI, installs to `C:\Program Files\EGRemote`, registers the `EGRemote` Remote Unlock service, the `EGRemote` Firewall rule, and the Start Menu shortcut `EGRemote.lnk`.
-
-1. **Run the host** on the machine you want to control; open the panel to see the direct address and the TOTP pairing QR code (the pairing view stays available until verification completes; no plaintext secret is shown).
-2. **Connect** from any browser on the same LAN/VPN: open the plain `http://<ip>:<port>/` address shown in the panel and enter the 6-digit authenticator code. No viewer app is required.
-
-<br />
-
-## Features
-
-- **Browser viewer, no app**: any modern desktop or mobile browser decodes hardware HEVC over WebRTC; no client install on the viewing device.
-- **P2P transport**: encrypted DTLS/SRTP WebRTC with Opus audio, bidirectional clipboard, drag-and-drop file transfer, and congestion control.
-- **Virtual displays & remote unlock**: optional virtual display support on Windows; the optional local background helper lets you unlock the Lock Screen (Ctrl+Alt+Del) and answer UAC prompts remotely.
-- **CLI**: the `egremote` CLI exposes plain-text status, Direct network control, virtual display and Wake-on-LAN for humans and AI agents (see [SKILL.md](SKILL.md)).
-
-<br />
-
-## License
-
-EGRemote is licensed under **AGPL-3.0** — see [LICENSE](LICENSE). It is based on [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote); the original copyright, license and third-party attributions in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) are preserved unchanged.
-
----
-
-<div align="center">
-
-<sub>
-Licensed under <a href="LICENSE">AGPL-3.0</a> · <a href="SECURITY.md">Security</a> · <a href="THIRD_PARTY_LICENSES.md">Third-Party Licenses</a><br />
-Based on <a href="https://github.com/LewisOrton/tailremote">TailRemote</a> by <a href="https://lewiso.com/about">Lewis Orton</a> · Upstream support: <a href="https://buymeacoffee.com/lewisorton">Buy Me a Coffee</a>
-</sub>
-
-</div>
+## 版本与发布
+- 当前版本：1.0.9
+- 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/EGRemote/releases
