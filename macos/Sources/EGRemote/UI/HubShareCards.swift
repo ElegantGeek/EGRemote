@@ -720,7 +720,7 @@ final class EasyTierShareCard: NSObject {
                 prefix: "",
                 prefixColor: .secondaryLabelColor,
                 linkText: lang.t("easytier.download"),
-                url: URL(string: "https://github.com/EasyTier/EasyTier/releases")
+                url: URL(string: "https://github.com/EasyTier/EasyTier/releases")!
             )
             configLabel.stringValue = ""
             actionButton.isEnabled = false

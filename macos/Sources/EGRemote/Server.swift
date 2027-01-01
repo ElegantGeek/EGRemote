@@ -111,7 +111,7 @@ actor HostHTTPServer {
     private(set) var directBoundPort: UInt16 = 0
     private var directGeneration: UInt64 = 0
     var authFailures: [String: AuthFailureRecord] = [:]
-    private var lastTotpStep: UInt64 = 0
+    var lastTotpStep: UInt64 = 0
     var onTotpBound: (@MainActor @Sendable () -> Void)?
 
     private let webRoot: URL

@@ -71,13 +71,14 @@ enum Totp {
         for i in 0..<8 {
             message[7 - i] = UInt8((step >> UInt64(i * 8)) & 0xFF)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LEN))
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
         CCHmac(CCHmacAlgorithm(kCCHmacAlgSHA1), key, key.count, message, message.count, &digest)
         let offset = Int(digest[digest.count - 1] & 0x0F)
-        let binary = (UInt32(digest[offset] & 0x7F) << 24) |
-            (UInt32(digest[offset + 1]) << 16) |
-            (UInt32(digest[offset + 2]) << 8) |
-            UInt32(digest[offset + 3])
+        let b0 = UInt32(digest[offset] & 0x7F)
+        let b1 = UInt32(digest[offset + 1])
+        let b2 = UInt32(digest[offset + 2])
+        let b3 = UInt32(digest[offset + 3])
+        let binary = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
         let mod: UInt32 = 1_000_000
         return String(format: "%06u", binary % mod)
     }
