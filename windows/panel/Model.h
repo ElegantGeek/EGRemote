@@ -124,6 +124,7 @@ inline tv::JsonDoc request(const tv::http::Connection &connection, const wchar_t
     if (!doc) return fail("invalid response");
     return doc;
 }
+inline void parseEasyTier(Snapshot& s, tv::JsonVal e);
 inline Snapshot fetch(std::optional<bool> setting) {
     Snapshot s;
     s.writeFailed = setting.has_value();
