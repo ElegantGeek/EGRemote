@@ -1,0 +1,66 @@
+name: Build macOS Installer (cross)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ESBUILD_VERSION: '0.28.2'
+  VERSION: '2.0.0'
+  ARCH: arm64
+
+jobs:
+  macos-cross:
+    name: macOS arm64 installer cross
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Select Xcode and set version
+        run: |
+          BEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|rc' | sort -V | tail -n 1 || true)
+          if [[ -n "$BEST" && -d "$BEST/Contents/Developer" ]]; then sudo xcode-select -s "$BEST/Contents/Developer"; fi
+          uname -m
+          xcodebuild -version
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ env.VERSION }}" macos/Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ env.VERSION }}" macos/Packaging/Info.plist
+      - name: Install xz and pinned esbuild
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install xz
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"; fi
+          [[ -x "$ESBUILD_BIN" ]]
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+      - name: Build unsigned macOS app
+        run: |
+          ARCH=arm64 ./tailrtc/scripts/build_mbedtls_min.sh
+          ARCH=arm64 EGREMOTE_UI_TEST=0 ./macos/build.sh --release
+          file macos/.build/EGRemote.app/Contents/MacOS/EGRemote
+      - name: Package unsigned dmg
+        run: |
+          APP="macos/.build/EGRemote.app"
+          DMG="macos/dist/EGRemote-${VERSION}-arm64.dmg"
+          STAGING="macos/dist/.dmg-staging"
+          rm -rf "$STAGING" "$DMG"
+          mkdir -p macos/dist "$STAGING"
+          cp -R "$APP" "$STAGING/EGRemote.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "EGRemote" -srcfolder "$STAGING" -fs HFS+ -layout NONE -ov -format ULMO "$DMG"
+          rm -rf "$STAGING"
+          ls -lh "$DMG"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-arm64-dmg-cross
+          path: macos/dist/EGRemote-${{ env.VERSION }}-arm64.dmg
+          if-no-files-found: error
+      - name: Upload installer to temporary release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload ci-drop-2.0.0 "macos/dist/EGRemote-${VERSION}-arm64.dmg" --clobber --repo ElegantGeek/EGRemote
