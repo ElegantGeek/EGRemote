@@ -69,7 +69,7 @@ $stage=Join-Path ([System.IO.Path]::GetTempPath()) ("EGRemote-stage-" + [System.
 $bundle=Join-Path $stage 'EGRemote'
 New-Item -ItemType Directory -Force $bundle | Out-Null
 try {
-    $required=@('EGRemote.exe','github.com/ElegantGeek/EGRemote')
+    $required=@('EGRemote.exe','egremote.com')
     foreach($name in $required){
         $src=Join-Path $out $name
         if(!(Test-Path -LiteralPath $src)){ throw "Missing required release file: $src" }

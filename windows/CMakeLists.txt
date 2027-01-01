@@ -194,7 +194,7 @@ target_include_directories(EGRemote PRIVATE host panel installer ../shared)
 target_link_libraries(EGRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore)
 
 add_executable(egremote-cli host/cli/CliMain.c)
-tv_add_version_rc(egremote-cli "EGRemote CLI" "egremote" "github.com/ElegantGeek/EGRemote")
+tv_add_version_rc(egremote-cli "EGRemote CLI" "egremote" "egremote.com")
 target_compile_definitions(egremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(egremote-cli PRIVATE /GS- /utf-8)
 target_link_options(egremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)

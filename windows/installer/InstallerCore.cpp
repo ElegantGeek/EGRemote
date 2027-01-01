@@ -596,7 +596,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         } else {
             // Fallback for legacy installs predating install-manifest.txt
             relFiles = {
-                L"EGRemote.exe", L"github.com/ElegantGeek/EGRemote", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
+                L"EGRemote.exe", L"egremote.com", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
                 L"Uninstall.exe", L"install-manifest.txt",
             };
             auto webDir = fs::join(targetDir, L"Web");
