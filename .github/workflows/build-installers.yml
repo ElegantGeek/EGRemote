@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   ESBUILD_VERSION: '0.28.2'
@@ -52,14 +52,10 @@ jobs:
           name: windows-${{ matrix.arch }}-setup
           path: dist/EGRemote-${{ env.VERSION }}-windows-${{ matrix.arch }}-setup.exe
           if-no-files-found: error
-      - name: Upload installer to temporary release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ci-drop-2.0.0 "dist/EGRemote-${{ env.VERSION }}-windows-${{ matrix.arch }}-setup.exe" --clobber --repo ElegantGeek/EGRemote
 
   macos:
     name: macOS arm64 installer
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Select Xcode and set version
@@ -83,8 +79,9 @@ jobs:
           echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
       - name: Build unsigned macOS app
         run: |
-          ./tailrtc/scripts/build_mbedtls_min.sh
-          EGREMOTE_UI_TEST=0 ./macos/build.sh --release
+          ARCH=arm64 ./tailrtc/scripts/build_mbedtls_min.sh
+          ARCH=arm64 EGREMOTE_UI_TEST=0 ./macos/build.sh --release
+          file macos/.build/EGRemote.app/Contents/MacOS/EGRemote
       - name: Package unsigned dmg
         run: |
           APP="macos/.build/EGRemote.app"
@@ -102,10 +99,6 @@ jobs:
           name: macos-arm64-dmg
           path: macos/dist/EGRemote-${{ env.VERSION }}-arm64.dmg
           if-no-files-found: error
-      - name: Upload installer to temporary release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ci-drop-2.0.0 "macos/dist/EGRemote-${VERSION}-arm64.dmg" --clobber --repo ElegantGeek/EGRemote
 
   linux-deb:
     name: Linux ${{ matrix.arch }} deb
@@ -149,10 +142,6 @@ jobs:
           name: linux-deb-${{ matrix.arch }}
           path: dist/egremote_${{ env.VERSION }}_${{ matrix.arch }}.deb
           if-no-files-found: error
-      - name: Upload installer to temporary release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ci-drop-2.0.0 "dist/egremote_${VERSION}_${{ matrix.arch }}.deb" --clobber --repo ElegantGeek/EGRemote
 
   linux-arch:
     name: Linux Arch x86_64 package
@@ -189,7 +178,3 @@ jobs:
           name: linux-arch-x86_64
           path: dist/egremote-*.pkg.tar.zst
           if-no-files-found: error
-      - name: Upload installer to temporary release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ci-drop-2.0.0 dist/egremote-*.pkg.tar.zst --clobber --repo ElegantGeek/EGRemote
