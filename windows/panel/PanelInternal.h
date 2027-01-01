@@ -50,7 +50,7 @@ constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_A
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                triggerManualUpdateCheck = WM_APP + 20,
                triggerSilentUpdateCheck = WM_APP + 21, uiaActivateMsg = WM_APP + 22,
-               wakeDone = WM_APP + 23, etActionDone = WM_APP + 24;
+               wakeDone = WM_APP + 23, etActionDone = WM_APP + 24, totpVerifyDone = WM_APP + 25;
 
 enum ID {
     QR = 10,
@@ -80,6 +80,14 @@ enum ID {
     EtToggleBtn = 44,
     EtGuide = 45,
     EtError = 46,
+    DirTotpTitle = 47,
+    DirTotpSubtitle = 48,
+    DirTotpCopyBtn = 49,
+    DirTotpCodeEdit = 50,
+    DirTotpVerifyBtn = 51,
+    DirTotpError = 52,
+    DirTotpQrBtn = 53,
+    DirTotpBoundNote = 54,
     StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
     PeersTitle, EmptyLabel, FirstPeer
 };
@@ -93,8 +101,8 @@ constexpr int kHeaderH = 48;
 constexpr int kFooterH = 46;
 constexpr int kDefaultW = 520;
 constexpr int kMinH = 400;
-constexpr int kMaxAutoH = 620;
-constexpr int kMaxH = 680;
+constexpr int kMaxAutoH = 700;
+constexpr int kMaxH = 760;
 
 struct ThemeState {
     ComPtr<ID2D1Factory> d2dFactory;

@@ -33,6 +33,8 @@ struct Snapshot {
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
     bool directEnabled = false;
+    bool directTotpBound = false;
+    bool directTotpQrShown = false;
     int directPort = 7444;
     std::wstring directError;
     std::vector<DirectAddress> directAddresses;
@@ -158,6 +160,8 @@ inline Snapshot fetch(std::optional<bool> setting) {
     s.remoteUnlock = status.boolean("remoteUnlock", s.remoteUnlock);
     if (auto d = status["direct"]; d.isObject()) {
         s.directEnabled = d.boolean("enabled", false);
+        s.directTotpBound = d.boolean("totpBound", false);
+        s.directTotpQrShown = d.boolean("totpQrShown", false);
         s.directPort = d.i32("port", 7444);
         s.directError = wide(d.str("error"));
         d["addresses"].forEachArray([&](tv::JsonVal a) {
@@ -202,6 +206,15 @@ inline std::optional<std::wstring> updateDirect(const std::string &payload) {
     if (!request(conn, L"/api/direct", payload, &err))
         return wide(err.empty() ? "host request failed" : err);
     return std::nullopt;
+}
+inline bool verifyDirectTotpBinding(const std::string &code) {
+    auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 4000);
+    if (!conn) return false;
+    auto body = tv::MutJsonDoc::object();
+    body.root().set("verifyTotp", code);
+    std::string err;
+    auto doc = request(conn, L"/api/direct", body.dump(), &err);
+    return doc.isObject() && doc.root().boolean("totpBound", false);
 }
 inline std::optional<tv::JsonDoc> fetchHostUpdateState() {
     auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 1500, 1500, 1500, 3000);

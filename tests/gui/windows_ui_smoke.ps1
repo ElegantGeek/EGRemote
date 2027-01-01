@@ -416,6 +416,7 @@ public sealed class MockHostServer : IDisposable {
     public int Port { get; private set; }
     public bool LaunchAtLogin { get; set; }
     public bool DirectEnabled { get; set; }
+    public bool DirectTotpBound { get; set; }
     public int DirectPort { get; set; }
     public int RotateCount { get; private set; }
     public int RequestCount { get; private set; }
@@ -426,6 +427,7 @@ public sealed class MockHostServer : IDisposable {
     public MockHostServer() {
         LaunchAtLogin = false;
         DirectEnabled = false;
+        DirectTotpBound = false;
         DirectPort = 7444;
         Online = true;
         FailPeers = false;
@@ -509,13 +511,16 @@ public sealed class MockHostServer : IDisposable {
                         string urlVal = Online ? "https://smoke-pc.example.test:7443" : "";
                         string tok = "tok" + RotateCount;
                         string addrs = "[{\"label\":\"LAN (192.168.1.50)\",\"url\":\"http://192.168.1.50:" + DirectPort +
-                            "\",\"shareUrl\":\"http://192.168.1.50:" + DirectPort + "/?token=" + tok + "\"}]";
+                            "\",\"shareUrl\":\"http://192.168.1.50:" + DirectPort + "\"" +
+                            (DirectTotpBound ? "" : ",\"qrUrl\":\"otpauth://totp/EGRemote?secret=SMOKE\"") + "}]";
                         json = "{\"name\":\"Smoke PC\",\"url\":\"" + urlVal + "\",\"networkError\":\"\"," +
                             "\"displays\":[{\"id\":\"disp0\",\"isVirtual\":false}],\"connections\":0," +
                             "\"launchAtLogin\":" + (LaunchAtLogin ? "true" : "false") + "," +
                             "\"remoteUnlock\":false," +
                             "\"virtualDisplayDriverInstalled\":true," +
                             "\"direct\":{\"enabled\":" + (DirectEnabled ? "true" : "false") + ",\"port\":" + DirectPort +
+                            ",\"totpBound\":" + (DirectTotpBound ? "true" : "false") + ",\"totpQrShown\":" +
+                            (DirectTotpBound ? "false" : "true") +
                             ",\"error\":\"\",\"addresses\":" + addrs + "}," +
                             "\"update\":{\"current\":\"1.2.1\",\"state\":\"idle\",\"available\":\"\",\"progress\":0}}";
                     } else if (method == "GET" && path.StartsWith("/api/peers", StringComparison.Ordinal)) {
@@ -551,7 +556,11 @@ public sealed class MockHostServer : IDisposable {
                         } else if (path == "/api/direct") {
                             if (body.Contains("\"enabled\":true")) DirectEnabled = true;
                             else if (body.Contains("\"enabled\":false")) DirectEnabled = false;
-                            if (body.Contains("\"rotateToken\":true")) RotateCount++;
+                            if (body.Contains("\"rotateToken\":true")) {
+                                RotateCount++;
+                                DirectTotpBound = false;
+                            }
+                            if (body.Contains("\"verifyTotp\":\"123456\"")) DirectTotpBound = true;
                             int pIdx = body.IndexOf("\"port\":", StringComparison.Ordinal);
                             if (pIdx >= 0) {
                                 int s = pIdx + 7;
@@ -561,7 +570,16 @@ public sealed class MockHostServer : IDisposable {
                                 if (int.TryParse(body.Substring(s, e - s), out parsed) && parsed >= 1024 && parsed <= 65535)
                                     DirectPort = parsed;
                             }
-                            json = "{}";
+                            if (body.Contains("\"verifyTotp\"")) {
+                                if (body.Contains("\"verifyTotp\":\"123456\"")) {
+                                    json = "{\"totpBound\":true,\"totpQrShown\":false}";
+                                } else {
+                                    code = 400;
+                                    json = "{\"error\":\"invalid code\"}";
+                                }
+                            } else {
+                                json = "{}";
+                            }
                         } else if (path == "/api/update/check") {
                             json = "{\"ok\":true,\"updateAvailable\":false,\"currentVersion\":\"1.2.1\"}";
                         } else if (path == "/api/wake") {
@@ -734,7 +752,53 @@ try {
     if (-not $uia.Toggle($hwnd, 'DirToggle')) { throw "UIA Toggle(DirToggle) failed" }
     Wait-Until -Label 'Direct enabled controls visible' -TimeoutMs 4000 -Condition {
         $s = $uia.Snapshot($hwnd)
-        return $server.DirectEnabled -and $s.ContainsKey('DirCopyBtn') -and $s.ContainsKey('DirResetBtn') -and $s.ContainsKey('DirPortPill')
+        return $server.DirectEnabled -and $s.ContainsKey('DirCopyBtn') -and $s.ContainsKey('DirTotpVerifyBtn') -and $s.ContainsKey('DirPortPill')
+    } | Out-Null
+
+    # TOTP pending: click the 6-digit code field (aligned with the copy-link button), type 5 then 6 digits,
+    # bind via the button, then reset via the confirmation dialog and verify the pending UI returns.
+    Wait-Until -Label 'TOTP controls laid out' -TimeoutMs 3000 -Condition {
+        $s = $uia.Snapshot($hwnd)
+        if (-not $s.ContainsKey('DirTotpCodeEdit') -or -not $s.ContainsKey('DirTotpVerifyBtn')) { return $false }
+        $editH = $s['DirTotpCodeEdit'].Rect.Bottom - $s['DirTotpCodeEdit'].Rect.Top
+        $verifyH = $s['DirTotpVerifyBtn'].Rect.Bottom - $s['DirTotpVerifyBtn'].Rect.Top
+        return ($editH -ge 30) -and ($verifyH -ge 33)
+    } | Out-Null
+    $s = $uia.Snapshot($hwnd)
+    $editRect = $s['DirTotpCodeEdit'].Rect
+    $editPt = [WinGuiHarness+POINT]::new()
+    $editPt.X = [int](($editRect.Left + $editRect.Right) / 2)
+    $editPt.Y = [int](($editRect.Top + $editRect.Bottom) / 2)
+    if (-not [WinGuiHarness]::ScreenToClient($hwnd, [ref]$editPt)) { throw "ScreenToClient for TOTP input failed" }
+    [WinGuiHarness]::ClickClient($hwnd, $editPt.X, $editPt.Y)
+    Start-Sleep -Milliseconds 120
+    foreach ($ch in @(0x31, 0x32, 0x33, 0x34, 0x35)) {
+        [void][WinGuiHarness]::PostMessageW($hwnd, 0x0102, [IntPtr]$ch, [IntPtr]::Zero)
+    }
+    Wait-Until -Label 'TOTP verify disabled for 5 digits' -TimeoutMs 2500 -Condition {
+        $s = $uia.Snapshot($hwnd)
+        return $s.ContainsKey('DirTotpVerifyBtn') -and (-not $s['DirTotpVerifyBtn'].Enabled)
+    } | Out-Null
+    [void][WinGuiHarness]::PostMessageW($hwnd, 0x0102, [IntPtr][int][char]'6', [IntPtr]::Zero)
+    Wait-Until -Label 'TOTP verify enabled for 6 digits' -TimeoutMs 2500 -Condition {
+        $s = $uia.Snapshot($hwnd)
+        return $s.ContainsKey('DirTotpVerifyBtn') -and $s['DirTotpVerifyBtn'].Enabled
+    } | Out-Null
+    if (-not $uia.Invoke($hwnd, 'DirTotpVerifyBtn')) { throw "UIA Invoke(DirTotpVerifyBtn) failed" }
+    Wait-Until -Label 'TOTP bound UI visible' -TimeoutMs 4000 -Condition {
+        $s = $uia.Snapshot($hwnd)
+        return $server.DirectTotpBound -and $s.ContainsKey('DirResetBtn') -and (-not $s.ContainsKey('DirTotpVerifyBtn'))
+    } | Out-Null
+    if (-not $uia.Invoke($hwnd, 'DirResetBtn')) { throw "UIA Invoke(DirResetBtn) failed" }
+    $resetDialog = Wait-Until -Label 'TOTP reset confirmation dialog' -TimeoutMs 3000 -Condition {
+        $d = [WinGuiHarness]::FindWindowForPid($proc.Id, '#32770')
+        if ($d -ne [IntPtr]::Zero) { return $d }
+        return $null
+    }
+    [void][WinGuiHarness]::PostMessageW($resetDialog, 0x0111, [IntPtr]6, [IntPtr]::Zero)
+    Wait-Until -Label 'TOTP reset back to pending' -TimeoutMs 4000 -Condition {
+        $s = $uia.Snapshot($hwnd)
+        return (-not $server.DirectTotpBound) -and $server.RotateCount -ge 1 -and $s.ContainsKey('DirTotpVerifyBtn') -and (-not $s.ContainsKey('DirResetBtn'))
     } | Out-Null
 
     if (-not $uia.Invoke($hwnd, 'TabTailscale')) { throw "UIA Invoke(TabTailscale) failed" }

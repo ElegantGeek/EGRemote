@@ -29,6 +29,11 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
         KillTimer(w, 13);
         render();
     }
+    if (timer == 15) {
+        totpCopied = false;
+        KillTimer(w, 15);
+        render();
+    }
     if (timer == 11) {
         KillTimer(w, 11);
         copiedPeerUrl.clear();
@@ -349,6 +354,28 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
             MessageBoxW(window, err->c_str(), T(tv::i18n::Key::AppTitle).c_str(), MB_ICONWARNING);
         }
         refresh();
+        return 0;
+    }
+    case totpVerifyDone: {
+        totpVerifying = false;
+        if (!window || !IsWindow(w))
+            return 0;
+        if (a) {
+            totpCode.clear();
+            totpError = TotpError::None;
+            if (focused == DirTotpCodeEdit || focused == DirTotpVerifyBtn || focused == DirTotpCopyBtn)
+                focused = 0;
+            model.directTotpBound = true;
+            model.directTotpQrShown = false;
+            for (auto &addr : model.directAddresses)
+                addr.qrUrl.clear();
+            refresh();
+        } else {
+            totpError = TotpError::Failed;
+            focused = DirTotpCodeEdit;
+            invalidateControl(DirTotpCodeEdit);
+        }
+        render();
         return 0;
     }
     case serviceDone: {

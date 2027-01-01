@@ -202,9 +202,14 @@ std::wstring currentDirectQrUrl() {
         return {};
     int idx = std::clamp(directAddrIndex, 0, int(model.directAddresses.size()) - 1);
     const auto &a = model.directAddresses[idx];
-    if (!a.qrUrl.empty())
-        return a.qrUrl;
     return a.shareUrl.empty() ? a.url : a.shareUrl;
+}
+
+std::wstring currentDirectTotpUrl() {
+    if (model.directAddresses.empty() || model.directTotpBound)
+        return {};
+    int idx = std::clamp(directAddrIndex, 0, int(model.directAddresses.size()) - 1);
+    return model.directAddresses[idx].qrUrl;
 }
 
 void copyTextToClipboard(const std::wstring &text, UINT timerId, UINT durationMs) {
@@ -228,6 +233,8 @@ void copyTextToClipboard(const std::wstring &text, UINT timerId, UINT durationMs
                         tsAiCopied = true;
                     if (timerId == 13)
                         dirAiCopied = true;
+                    if (timerId == 15)
+                        totpCopied = true;
                     if (timerId) {
                         SetTimer(window, timerId, durationMs, nullptr);
                         render();
@@ -336,6 +343,36 @@ void sendDirectAction(std::string payload) {
         if (!PostMessageW(owner, directDone, 0, (LPARAM)ptr))
             delete ptr;
     }).detach();
+}
+
+void verifyDirectTotp() {
+    if (totpVerifying) return;
+    if (totpCode.size() != 6) {
+        totpError = TotpError::NeedSix;
+        render();
+        return;
+    }
+    totpVerifying = true;
+    totpError = TotpError::None;
+    render();
+    HWND owner = window;
+    const std::string code = utf8(totpCode);
+    std::thread([owner, code] {
+        const bool ok = verifyDirectTotpBinding(code);
+        PostMessageW(owner, totpVerifyDone, ok ? 1 : 0, 0);
+    }).detach();
+}
+
+void resetDirectTotp() {
+    if (MessageBoxW(window, T(tv::i18n::Key::DirectRotateConfirmBody).c_str(),
+                    T(tv::i18n::Key::DirectRotateTooltip).c_str(),
+                    MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+        return;
+    totpCode.clear();
+    totpError = TotpError::None;
+    auto doc = tv::MutJsonDoc::object();
+    doc.root().set("rotateToken", true);
+    sendDirectAction(doc.dump());
 }
 
 static constexpr const wchar_t *kEtReleasesUrl = L"https://github.com/EasyTier/EasyTier/releases";
@@ -657,12 +694,18 @@ void activate(int id) {
         copyTextToClipboard(currentDirectShareUrl(), 4);
         return;
     }
-    case DirResetBtn: {
-        auto doc = tv::MutJsonDoc::object();
-        doc.root().set("rotateToken", true);
-        sendDirectAction(doc.dump());
+    case DirTotpCopyBtn: {
+        copyTextToClipboard(currentDirectTotpUrl(), 15, 1600);
         return;
     }
+    case DirTotpCodeEdit:
+        return;
+    case DirTotpVerifyBtn:
+        verifyDirectTotp();
+        return;
+    case DirResetBtn:
+        resetDirectTotp();
+        return;
     case Login: {
         pending = !model.login;
         settingsBusy = true;

@@ -489,6 +489,37 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     return replyError(res, "Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", 400);
                 next.port = static_cast<uint16_t>(p);
             }
+            if (!body["verifyTotp"].isNull()) {
+                if (!body["verifyTotp"].isString())
+                    return replyError(res, "Verification code must be a string.", 400);
+                const std::string code = body.str("verifyTotp");
+                uint64_t lastStep = 0;
+                {
+                    std::lock_guard lock(mutex);
+                    lastStep = state.auth.lastTotpStep;
+                }
+                uint64_t matchedStep = 0;
+                const auto bind = bindDirectTotp(next, code, totp::unixNow(), lastStep, matchedStep);
+                if (bind == DirectTotpBindStatus::AlreadyBound)
+                    return replyError(res, "TOTP is already bound.", 409);
+                if (bind == DirectTotpBindStatus::Replayed)
+                    return replyError(res, "Verification code already used.", 400);
+                if (bind != DirectTotpBindStatus::Bound)
+                    return replyError(res, "Invalid or expired verification code.", 400);
+                std::string applyErr;
+                if (!applyDirectConfigLocked(next, !test, &applyErr, &revoked))
+                    return replyError(res, applyErr.empty() ? "Could not save TOTP binding" : applyErr, 500);
+                DirectConfig replyCfg;
+                std::string replyErr;
+                {
+                    std::lock_guard lock(mutex);
+                    state.auth.lastTotpStep = std::max(state.auth.lastTotpStep, matchedStep);
+                    replyCfg = directCfg;
+                    replyErr = directError;
+                }
+                reply(res, directStatusDoc(replyCfg, replyErr, true));
+                return;
+            }
             if (body.boolean("rotateToken", false) || (next.enabled && next.totpSecret.empty())) {
                 next.totpSecret = totp::generateSecret();
                 if (next.totpSecret.empty()) return replyError(res, "Failed to generate TOTP secret", 500);

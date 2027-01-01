@@ -119,6 +119,9 @@ DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
     if (cfg.totpSecret.empty()) {
         cfg.totpQrShown = false;
         cfg.totpBound = false;
+    } else {
+        // Pending bindings always expose the QR; bound profiles never do.
+        cfg.totpQrShown = !cfg.totpBound;
     }
     return cfg;
 }
@@ -304,6 +307,18 @@ std::string directBaseURL(const std::string& ip, uint16_t port) {
 
 std::string directShareURL(const std::string& ip, uint16_t port) {
     return directBaseURL(ip, port);
+}
+
+DirectTotpBindStatus bindDirectTotp(DirectConfig& cfg, std::string_view code, uint64_t now,
+                                    uint64_t lastStep, uint64_t& matchedStep) {
+    if (cfg.totpBound) return DirectTotpBindStatus::AlreadyBound;
+    if (cfg.totpSecret.empty() || code.size() != 6 ||
+        !totp::verify(cfg.totpSecret, code, now, totp::kDefaultWindow, &matchedStep))
+        return DirectTotpBindStatus::InvalidCode;
+    if (matchedStep <= lastStep) return DirectTotpBindStatus::Replayed;
+    cfg.totpBound = true;
+    cfg.totpQrShown = false;
+    return DirectTotpBindStatus::Bound;
 }
 
 std::string directQRURL(const std::string& ip, const DirectConfig& cfg) {

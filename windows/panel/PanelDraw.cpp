@@ -116,11 +116,96 @@ static void drawControl(int id) {
             drawText(name, fmtSemiBold.Get(), pxf(8.0f), 0.0f, float(bw) - pxf(16.0f), float(bh), fg,
                      DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+    } else if (id == DirTotpTitle) {
+        const float titleW = measureTextWidth(controls[id].text, fmtSemiBold.Get());
+        const bool pending = !model.directTotpBound;
+        const std::wstring badge = T(pending ? tv::i18n::Key::DirectTotpPending : tv::i18n::Key::DirectTotpBound);
+        const float badgeW = measureTextWidth(badge, fmtSmall.Get()) + pxf(14.0f);
+        const float badgeH = pxf(18.0f);
+        const float badgeX = std::min(titleW + pxf(8.0f), std::max(0.0f, float(bw) - badgeW));
+        const float titleRectW = std::max(0.0f, badgeX - pxf(6.0f));
+        drawText(controls[id].text, fmtSemiBold.Get(), 0.0f, 0.0f, titleRectW, float(bh), ink);
+        const float badgeY = (float(bh) - badgeH) * 0.5f;
+        const COLORREF badgeBg = pending ? (darkMode ? RGB(58, 45, 24) : RGB(255, 240, 211)) : goodPill;
+        const COLORREF badgeFg = pending ? warnOrange : goodText;
+        fillRoundRect(badgeX, badgeY, badgeW, badgeH, badgeH * 0.5f, badgeBg, badgeBg, 0.0f, 0.0f);
+        drawText(badge, fmtSmall.Get(), badgeX, badgeY, badgeW, badgeH, badgeFg, DWRITE_TEXT_ALIGNMENT_CENTER);
+    } else if (id == DirTotpSubtitle || id == DirTotpError) {
+        COLORREF col = id == DirTotpError ? warnOrange : muted;
+        drawText(controls[id].text, fmtSmall.Get(), 0.0f, 0.0f, float(bw), float(bh), col,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, false, bh > px(22));
+    } else if (id == DirTotpCopyBtn) {
+        const bool copied = totpCopied;
+        COLORREF fill = copied ? goodPill : pressed ? tint : hot ? btnHover : card;
+        COLORREF edge = copied ? good : (hot ? muted : line);
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+        auto name = controls[id].text;
+        const float tw = measureTextWidth(name, fmtSemiBold.Get());
+        const float iconW = pxf(13.0f), gap = pxf(5.0f);
+        const float totalW = iconW + gap + tw;
+        const float startX = std::max(pxf(8.0f), (float(bw) - totalW) * 0.5f);
+        COLORREF fg = copied ? goodText : enabled ? ink : muted;
+        if (copied) drawCheckIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
+        else drawLinkIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
+        drawText(name, fmtSemiBold.Get(), startX + iconW + gap, 0.0f,
+                 float(bw) - (startX + iconW + gap) - pxf(4.0f), float(bh), fg);
+    } else if (id == DirTotpCodeEdit) {
+        const bool focusedNow = (focused == id && GetFocus() == window);
+        COLORREF fill = !enabled ? bg : (darkMode ? RGB(20, 22, 26) : RGB(246, 247, 250));
+        COLORREF edge = focusedNow ? accent : line;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+        auto *tf = fmtMono ? fmtMono.Get() : fmtSemiBold.Get();
+        if (totpCode.empty()) {
+            drawText(T(tv::i18n::Key::DirectTotpPlaceholder), fmtSmall.Get(), pxf(10.0f), 0.0f,
+                     float(bw) - pxf(16.0f), float(bh), muted);
+        } else {
+            drawText(totpCode, tf, pxf(11.0f), 0.0f, float(bw) - pxf(18.0f), float(bh),
+                     enabled ? ink : muted);
+            if (focusedNow) {
+                const float cx = pxf(11.0f) + measureTextWidth(totpCode, tf) + pxf(2.0f);
+                if (cx < float(bw) - pxf(6.0f)) {
+                    auto caret = makeBrush(accent);
+                    rt->DrawLine(D2D1::Point2F(cx, pxf(9.0f)), D2D1::Point2F(cx, float(bh) - pxf(9.0f)),
+                                 caret.Get(), std::max(1.0f, pxf(1.4f)));
+                }
+            }
+        }
+    } else if (id == DirTotpVerifyBtn) {
+        if (enabled) {
+            ensureShadows();
+            drawNineSliceShadow(btnGlowBmp.Get(), 0.0f, 0.0f, float(bw), float(bh), px(9),
+                                std::max(3, px(5)), pxf(1.5f));
+            COLORREF topC = pressed ? RGB(32, 96, 212) : hot ? RGB(48, 120, 242) : RGB(45, 117, 240);
+            COLORREF botC = pressed ? RGB(40, 106, 224) : hot ? RGB(66, 138, 252) : RGB(58, 130, 246);
+            fillGradientButton(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), topC, botC,
+                               pressed ? 0.08f : 0.16f);
+            drawText(controls[id].text, fmtSemiBold.Get(), pxf(4.0f), 0.0f, float(bw) - pxf(8.0f),
+                     float(bh), accentText, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), bg, line, 1.0f, 1.0f);
+            drawText(controls[id].text, fmtSemiBold.Get(), pxf(4.0f), 0.0f, float(bw) - pxf(8.0f),
+                     float(bh), muted, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    } else if (id == DirTotpBoundNote) {
+        auto br = makeBrush(good);
+        const float cx = pxf(10.0f), cy = float(bh) * 0.5f, rr = pxf(8.0f);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), rr, rr), br.Get());
+        drawCheckIcon(cx, cy, RGB(255, 255, 255));
+        drawText(controls[id].text, fmtSmall.Get(), pxf(24.0f), 0.0f, float(bw) - pxf(24.0f),
+                 float(bh), muted, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
     } else if (id == DirResetBtn) {
         COLORREF fill = !enabled ? bg : pressed ? tint : hot ? btnHover : card;
         COLORREF edge = !enabled ? line : hot ? muted : line;
         fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
-        drawRotateIcon(float(bw) * 0.5f, float(bh) * 0.5f, enabled ? ink : muted);
+        auto name = controls[id].text;
+        const float tw = measureTextWidth(name, fmtSemiBold.Get());
+        const float iconW = pxf(13.0f), gap = pxf(5.0f);
+        const float totalW = iconW + gap + tw;
+        const float startX = std::max(pxf(8.0f), (float(bw) - totalW) * 0.5f);
+        COLORREF fg = enabled ? ink : muted;
+        drawRotateIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
+        drawText(name, fmtSemiBold.Get(), startX + iconW + gap, 0.0f,
+                 float(bw) - (startX + iconW + gap) - pxf(4.0f), float(bh), fg);
     } else if (id == EtTitle) {
         drawText(controls[EtTitle].text, fmtHost.Get(), 0.0f, 0.0f, float(bw), float(bh), ink);
     } else if (id == EtSubtitle || id == EtError) {
@@ -384,6 +469,7 @@ static void drawControl(int id) {
         const QrCode *qrToDraw =
             (id == QR && qr && !compact()) ? &*qr
             : (id == DirQrBtn && directQr)         ? &*directQr
+            : (id == DirTotpQrBtn && totpQr)       ? &*totpQr
                                                            : nullptr;
         if (qrToDraw) {
             int n = qrToDraw->getSize();
@@ -641,9 +727,22 @@ void paint() {
                            model.deviceType == "desktop");
         } else if (shareTab == ShareTab::Direct && model.directEnabled && cardH >= 120.0f) {
             auto divBr = makeBrush(dividerLine);
-            const float divY = cardTopF + (model.directError.empty() ? 61.0f : 103.0f);
-            rt->DrawLine(D2D1::Point2F(pxf(36.0f), pxf(divY)),
-                            D2D1::Point2F(pxf(float(width - 36)), pxf(divY)), divBr.Get(), 1.0f);
+            const float errShift = model.directError.empty() ? 0.0f : kDirectErrShiftH;
+            const float baseY = cardTopF + kDirectHeaderH + errShift;
+            rt->DrawLine(D2D1::Point2F(pxf(36.0f), pxf(baseY)),
+                            D2D1::Point2F(pxf(float(width - 36)), pxf(baseY)), divBr.Get(), 1.0f);
+            if (cardH >= 275.0f + errShift) {
+                rt->DrawLine(D2D1::Point2F(pxf(36.0f), pxf(baseY + 108.0f)),
+                             D2D1::Point2F(pxf(float(width - 36)), pxf(baseY + 108.0f)), divBr.Get(), 1.0f);
+                fillRoundRect(pxf(36.0f), pxf(baseY + 120.0f), pxf(34.0f), pxf(34.0f), pxf(9.0f), tint,
+                              highContrast ? line : accent, highContrast ? 1.0f : 0.16f, 1.0f);
+                drawCheckIcon(pxf(53.0f), pxf(baseY + 137.0f), model.directTotpBound ? good : accent);
+                if (model.directTotpBound) {
+                    const COLORREF rowBg = darkMode ? RGB(22, 32, 28) : RGB(242, 250, 245);
+                    fillRoundRect(pxf(36.0f), pxf(baseY + 166.0f), pxf(float(width - 72)), pxf(46.0f),
+                                  pxf(11.0f), rowBg, good, 0.28f, 1.0f);
+                }
+            }
         }
 
         // My Devices grouped inset card with true Gaussian soft shadow
@@ -657,8 +756,10 @@ void paint() {
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82)-scrollY), float(client.right),
                                             pxf(82 + cardH)-scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
         for (int id : {HostLabel, HintLabel, Copy, QR, TsOpenConsole, TsGetTailscale, TsCopyAiBtn, DirectTitle, DirToggle,
-                       DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirResetBtn,
-                       DirQrBtn, EtTitle, EtSubtitle, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide, EtError})
+                       DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirQrBtn,
+                       DirTotpTitle, DirTotpSubtitle, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirTotpError,
+                       DirTotpQrBtn, DirTotpBoundNote, DirResetBtn,
+                       EtTitle, EtSubtitle, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide, EtError})
             drawControl(id);
         rt->PopAxisAlignedClip();
         drawControl(PeersTitle);

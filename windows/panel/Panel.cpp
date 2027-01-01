@@ -19,6 +19,12 @@ bool startupShowVddGuide = false, startupManualCheck = false, startupSilentCheck
 std::string appliedLanguage;
 std::optional<QrCode> directQr;
 std::wstring directQrText;
+std::optional<QrCode> totpQr;
+std::wstring totpQrText;
+bool totpCopied = false;
+bool totpVerifying = false;
+std::wstring totpCode;
+TotpError totpError = TotpError::None;
 int directAddrIndex = 0;
 bool directToggleInFlight = false;
 std::optional<bool> desiredDirectEnabled;
@@ -48,7 +54,8 @@ std::optional<QrCode> qr;
 static std::vector<int> focusOrder() {
     std::vector<int> order{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
                            TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
-                           DirCopyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
+                           DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn,
+                           EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -116,7 +123,9 @@ void openTroubleshootingDocs() {
 
 static int hitControl(POINT pt) {
     for (int id = QR; id < int(controls.size()); ++id) {
-        if (id == QR || id == DirQrBtn || (id >= StatusLabel && id < FirstPeer)) continue;
+        if (id == QR || id == DirQrBtn || id == DirTotpQrBtn ||
+            id == DirTotpTitle || id == DirTotpSubtitle || id == DirTotpError || id == DirTotpBoundNote ||
+            (id >= StatusLabel && id < FirstPeer)) continue;
         const auto &c = controls[id];
         if (!c.visible || !PtInRect(&c.rect, pt)) continue;
         if (c.scrollable && (pt.y < px(kHeaderH) || pt.y >= px(height - kFooterH))) continue;
@@ -304,10 +313,16 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_SETCURSOR: {
         if (LOWORD(b) == HTCLIENT) {
             POINT pt{};
-            if (GetCursorPos(&pt) && ScreenToClient(w, &pt) &&
-                (hitPeerRelay(pt) >= 0 || hitPeerName(pt) >= 0 || hitControl(pt) == TsGetTailscale)) {
-                SetCursor(LoadCursorW(nullptr, IDC_HAND));
-                return TRUE;
+            if (GetCursorPos(&pt) && ScreenToClient(w, &pt)) {
+                int hit = hitControl(pt);
+                if (hit == DirTotpCodeEdit) {
+                    SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+                    return TRUE;
+                }
+                if (hitPeerRelay(pt) >= 0 || hitPeerName(pt) >= 0 || hit == TsGetTailscale) {
+                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    return TRUE;
+                }
             }
         }
         break;
@@ -335,6 +350,32 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         InvalidateRect(w, nullptr, FALSE);
         return 0;
     case WM_KEYDOWN:
+        if (focused == DirTotpCodeEdit && controls[DirTotpCodeEdit].visible) {
+            if (a == VK_RETURN) {
+                if (!(b & (1L << 30))) activate(DirTotpVerifyBtn);
+                return 0;
+            }
+            if (a == 'V' && (GetKeyState(VK_CONTROL) < 0)) {
+                if (OpenClipboard(w)) {
+                    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+                        if (auto *p = static_cast<const wchar_t *>(GlobalLock(h))) {
+                            for (const wchar_t *q = p; *q && totpCode.size() < 6; ++q) {
+                                if (*q >= L'0' && *q <= L'9') {
+                                    totpCode.push_back(*q);
+                                    totpError = TotpError::None;
+                                }
+                            }
+                            GlobalUnlock(h);
+                        }
+                    }
+                    CloseClipboard();
+                }
+                invalidateControl(DirTotpCodeEdit);
+                render();
+                return 0;
+            }
+            if (a == VK_SPACE) return 0;
+        }
         if (a == VK_TAB) {
             auto order = focusOrder();
             std::erase_if(order, [](int id) { return !controls[id].visible || !controls[id].enabled; });
@@ -357,6 +398,30 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             return 0;
         }
         break;
+    case WM_CHAR: {
+        if (focused != DirTotpCodeEdit || !controls[DirTotpCodeEdit].visible || !controls[DirTotpCodeEdit].enabled)
+            break;
+        const wchar_t ch = wchar_t(a);
+        if (ch >= L'0' && ch <= L'9') {
+            if (totpCode.size() < 6) {
+                totpCode.push_back(ch);
+                totpError = TotpError::None;
+                invalidateControl(DirTotpCodeEdit);
+                render();
+            }
+            return 0;
+        }
+        if (ch == L'\b' || ch == 127) {
+            if (!totpCode.empty()) {
+                totpCode.pop_back();
+                totpError = TotpError::None;
+                invalidateControl(DirTotpCodeEdit);
+                render();
+            }
+            return 0;
+        }
+        return 0;
+    }
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED:
@@ -462,7 +527,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         return handlePanelTimer(w, a);
     case WM_DESTROY:
         RemovePropW(w, L"EGRemote.ApiPort");
-        for (UINT_PTR tid : {1u, 2u, 3u, 4u, 5u, 7u, 8u, 9u, 11u, 12u, 13u, 14u})
+        for (UINT_PTR tid : {1u, 2u, 3u, 4u, 5u, 7u, 8u, 9u, 11u, 12u, 13u, 14u, 15u})
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))
             DestroyWindow(portWindow);

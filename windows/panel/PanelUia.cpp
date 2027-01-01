@@ -8,7 +8,8 @@ namespace {
 std::vector<int> visibleInteractiveIds() {
     std::vector<int> ids{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
                          TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
-                         DirCopyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
+                         DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn,
+                         EtToggleBtn, EtGuide};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -22,6 +23,8 @@ std::vector<int> visibleInteractiveIds() {
 bool isToggleId(int id) {
     return id == Login || id == RemoteUnlock || id == DirToggle;
 }
+
+bool isEditId(int id) { return id == DirTotpCodeEdit; }
 
 int stablePeerRuntimeId(const std::wstring &dns) {
     uint32_t h = 2166136261u;
@@ -48,6 +51,9 @@ std::wstring automationIdFor(int id) {
     case DirCopyAiBtn:  return L"DirCopyAiBtn";
     case DirToggle:     return L"DirToggle";
     case DirCopyBtn:    return L"DirCopyBtn";
+    case DirTotpCopyBtn: return L"DirTotpCopyBtn";
+    case DirTotpCodeEdit: return L"DirTotpCodeEdit";
+    case DirTotpVerifyBtn: return L"DirTotpVerifyBtn";
     case DirResetBtn:   return L"DirResetBtn";
     case DirPortPill:   return L"DirPortPill";
     case DirAddrCombo:  return L"DirAddrCombo";
@@ -93,6 +99,7 @@ std::wstring nameFor(int id) {
 long controlTypeFor(int id) {
     if (id == TabTailscale || id == TabDirect || id == TabEasyTier) return UIA_TabItemControlTypeId;
     if (id == TsGetTailscale || id == EtGuide) return UIA_HyperlinkControlTypeId;
+    if (isEditId(id)) return UIA_EditControlTypeId;
     if (isToggleId(id)) return UIA_CheckBoxControlTypeId;
     return UIA_ButtonControlTypeId;
 }
@@ -266,7 +273,7 @@ public:
             *ppv = static_cast<IRawElementProviderSimple *>(this);
         } else if (riid == __uuidof(IRawElementProviderFragment)) {
             *ppv = static_cast<IRawElementProviderFragment *>(this);
-        } else if (riid == __uuidof(IInvokeProvider)) {
+        } else if (riid == __uuidof(IInvokeProvider) && !isEditId(staticId_)) {
             *ppv = static_cast<IInvokeProvider *>(this);
         } else if (riid == __uuidof(IToggleProvider) && isToggleId(staticId_)) {
             *ppv = static_cast<IToggleProvider *>(this);
@@ -285,7 +292,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID patternId, IUnknown **pRetVal) override {
         if (!pRetVal) return E_POINTER;
-        if (patternId == UIA_InvokePatternId) {
+        if (patternId == UIA_InvokePatternId && !isEditId(staticId_)) {
             *pRetVal = static_cast<IInvokeProvider *>(this);
             AddRef();
             return S_OK;

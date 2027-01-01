@@ -186,8 +186,10 @@ float desiredCardHeight() {
             return 96.0f;
         return model.etError.empty() ? 136.0f : 178.0f;
     }
-    if (model.directEnabled)
-        return model.directError.empty() ? 182.0f : 224.0f;
+    if (model.directEnabled) {
+        const float base = kDirectHeaderH + (model.directError.empty() ? 0.0f : kDirectErrShiftH);
+        return base + (model.directTotpBound ? 230.0f : 276.0f);
+    }
     return model.directError.empty() ? 72.0f : 114.0f;
 }
 
@@ -333,11 +335,26 @@ void layout() {
             std::max(116, width - 72));
         putScrollable(DirCopyAiBtn, 36, cardTop + 68, dirAiW, 30);
     }
-    putScrollable(DirAddrCombo, 36, cardTop + 88 + dirErrShift, std::min(220, width - 170), 28);
-    putScrollable(NoInterface, 36, cardTop + 92 + dirErrShift, std::min(260, width - 160), 20);
-    putScrollable(DirCopyBtn, 36, cardTop + 127 + dirErrShift, 116, 30);
-    putScrollable(DirResetBtn, 160, cardTop + 127 + dirErrShift, 34, 30);
-    putScrollable(DirQrBtn, width - 36 - 88, cardTop + 78 + dirErrShift, 88, 88);
+    const int dirBase = cardTop + int(kDirectHeaderH) + dirErrShift;
+    const int dirQrX = width - 36 - 88;
+    const int dirLeftW = std::max(120, dirQrX - 14 - 36);
+    putScrollable(DirAddrCombo, 36, dirBase + 24, std::min(220, dirLeftW), 28);
+    putScrollable(NoInterface, 36, dirBase + 28, std::min(260, dirLeftW), 20);
+    putScrollable(DirCopyBtn, 36, dirBase + 60, 116, 30);
+    putScrollable(DirQrBtn, dirQrX, dirBase + 16, 88, 88);
+    putScrollable(DirTotpTitle, 80, dirBase + 120, width - 80 - 36, 22);
+    putScrollable(DirTotpSubtitle, 80, dirBase + 143, width - 80 - 36, 18);
+    const int verifyW = std::clamp(dirLeftW / 2, 88, 108);
+    const int codeW = std::clamp(dirLeftW - verifyW - 8, 84, 156);
+    putScrollable(DirTotpCopyBtn, 36, dirBase + 168, std::min(158, dirLeftW), 30);
+    putScrollable(DirTotpCodeEdit, 36, dirBase + 206, codeW, 34);
+    putScrollable(DirTotpVerifyBtn, 36 + codeW + 8, dirBase + 206, verifyW, 34);
+    putScrollable(DirTotpError, 36, dirBase + 244, dirLeftW, 16);
+    putScrollable(DirTotpQrBtn, dirQrX, dirBase + 160, 88, 88);
+    const int resetW = 124;
+    const int resetX = width - 36 - 8 - resetW;
+    putScrollable(DirTotpBoundNote, 46, dirBase + 172, std::max(40, resetX - 14 - 46), 34);
+    putScrollable(DirResetBtn, resetX, dirBase + 172, resetW, 34);
 
     // EasyTier inline card controls (external core; config TOML chosen by the user)
     putScrollable(EtTitle, 36, cardTop + 14, width - 72, 21);
@@ -549,6 +566,15 @@ void render(bool forceLayout) {
     set(DirectSubtitle, sub);
     set(DirCopyAiBtn, T(dirAiCopied ? tv::i18n::Key::AiCopiedBtn : tv::i18n::Key::AiCopyBtn));
     set(DirCopyBtn, T(directCopied ? tv::i18n::Key::BtnCopied : tv::i18n::Key::BtnCopyLink));
+    set(DirTotpTitle, T(tv::i18n::Key::DirectTotpTitle));
+    set(DirTotpSubtitle, T(model.directTotpBound ? tv::i18n::Key::DirectTotpBoundSub
+                                                 : tv::i18n::Key::DirectTotpPendingSub));
+    set(DirTotpCopyBtn, T(totpCopied ? tv::i18n::Key::BtnCopied : tv::i18n::Key::DirectTotpCopyLink));
+    set(DirTotpVerifyBtn, T(totpVerifying ? tv::i18n::Key::DirectTotpVerifying : tv::i18n::Key::DirectTotpVerify));
+    set(DirTotpError, totpError == TotpError::NeedSix ? T(tv::i18n::Key::DirectTotpInvalidFormat)
+                                                     : T(tv::i18n::Key::DirectTotpVerifyFailed));
+    set(DirTotpBoundNote, T(tv::i18n::Key::DirectTotpBoundNote));
+    set(DirResetBtn, T(tv::i18n::Key::DirectRotateTooltip));
     if (dirAiCopied != c.dirAiCopied) {
         c.dirAiCopied = dirAiCopied;
         needLayout = true;
@@ -575,7 +601,17 @@ void render(bool forceLayout) {
             directQr = QrCode::encodeText(utf8(qrUrl).c_str());
         invalidateControl(DirQrBtn);
     }
+    auto totpUrl = (model.directEnabled && !model.directTotpBound) ? currentDirectTotpUrl() : L"";
+    if (totpQrText != totpUrl) {
+        totpQrText = totpUrl;
+        totpQr.reset();
+        if (!totpUrl.empty())
+            totpQr = QrCode::encodeText(utf8(totpUrl).c_str());
+        invalidateControl(DirTotpQrBtn);
+    }
 
+    const bool dirPending = showExpanded && !model.directTotpBound;
+    const bool dirBound = showExpanded && model.directTotpBound;
     showIfChanged(DirectTitle, showDirect);
     showIfChanged(DirectSubtitle, showDirect);
     showIfChanged(DirToggle, showDirect);
@@ -584,15 +620,30 @@ void render(bool forceLayout) {
     showIfChanged(DirAddrCombo, showExpanded && !model.directAddresses.empty());
     showIfChanged(NoInterface, showExpanded && model.directAddresses.empty());
     showIfChanged(DirCopyBtn, showExpanded);
-    showIfChanged(DirResetBtn, showExpanded);
     showIfChanged(DirQrBtn, showExpanded && directQr.has_value());
+    showIfChanged(DirTotpTitle, showExpanded);
+    showIfChanged(DirTotpSubtitle, showExpanded);
+    showIfChanged(DirTotpCopyBtn, dirPending);
+    showIfChanged(DirTotpCodeEdit, dirPending);
+    showIfChanged(DirTotpVerifyBtn, dirPending);
+    showIfChanged(DirTotpError, dirPending && totpError != TotpError::None);
+    showIfChanged(DirTotpQrBtn, dirPending && totpQr.has_value());
+    showIfChanged(DirTotpBoundNote, dirBound);
+    showIfChanged(DirResetBtn, dirBound);
 
     enableIfChanged(DirToggle, model.reachable);
     enableIfChanged(DirCopyAiBtn, showDirect && hasDirectErr);
     enableIfChanged(DirPortPill, model.reachable);
     enableIfChanged(DirCopyBtn, showExpanded && !share.empty());
-    enableIfChanged(DirResetBtn, showExpanded && model.reachable);
     enableIfChanged(DirQrBtn, showExpanded && directQr.has_value());
+    enableIfChanged(DirTotpCopyBtn, dirPending && !totpUrl.empty());
+    enableIfChanged(DirTotpCodeEdit, dirPending && model.reachable && !totpVerifying);
+    enableIfChanged(DirTotpVerifyBtn,
+                    dirPending && model.reachable && !totpVerifying && totpCode.size() == 6);
+    enableIfChanged(DirTotpQrBtn, dirPending && totpQr.has_value());
+    enableIfChanged(DirResetBtn, dirBound && model.reachable);
+    if (focused >= int(controls.size()) || (focused && !controls[focused].visible))
+        focused = 0;
 
     // EasyTier page
     const bool showEt = (shareTab == ShareTab::EasyTier);
@@ -761,6 +812,7 @@ void apply(Snapshot next) {
     }
     const bool tsWentOffline = !model.url.empty() && next.url.empty();
     const bool tsCameOnline = model.url.empty() && !next.url.empty();
+    const bool wasTotpBound = model.directTotpBound;
     if (next.reachable) {
         if (next.updateState == "idle" && !dialogs.updateApplyBusy) {
             dialogs.activeUpdateInfo.reset();
@@ -783,6 +835,10 @@ void apply(Snapshot next) {
     }
     hasFetched = true;
     model = std::move(next);
+    if (!wasTotpBound && model.directTotpBound) {
+        totpCode.clear();
+        totpError = TotpError::None;
+    }
     render();
     if (tsWentOffline || tsCameOnline)
         beginDiscovery();

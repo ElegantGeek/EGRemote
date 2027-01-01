@@ -31,6 +31,17 @@ extern bool startupShowVddGuide, startupManualCheck, startupSilentCheck;
 extern std::string appliedLanguage;
 extern std::optional<QrCode> directQr;
 extern std::wstring directQrText;
+enum class TotpError { None, NeedSix, Failed };
+extern std::optional<QrCode> totpQr;
+extern std::wstring totpQrText;
+extern bool totpCopied;
+extern bool totpVerifying;
+extern std::wstring totpCode;
+extern TotpError totpError;
+constexpr float kDirectHeaderH = 61.0f;
+constexpr float kDirectErrShiftH = 42.0f;
+void verifyDirectTotp();
+void resetDirectTotp();
 extern int directAddrIndex;
 extern bool directToggleInFlight;
 extern std::optional<bool> desiredDirectEnabled;
@@ -125,6 +136,7 @@ void apply(Snapshot next);
 // PanelActions.cpp
 std::wstring currentDirectShareUrl();
 std::wstring currentDirectQrUrl();
+std::wstring currentDirectTotpUrl();
 void copyTextToClipboard(const std::wstring &text, UINT timerId = 0, UINT durationMs = 1600);
 void copyAiPrompt(const std::wstring &context, const std::wstring &rawError, const std::wstring &status,
                   UINT timerId);

@@ -26,6 +26,10 @@ struct DirectInterface {
 bool isValidDirectPort(int port);
 bool constantTimeEqual(std::string_view a, std::string_view b);
 
+enum class DirectTotpBindStatus { Bound, AlreadyBound, InvalidCode, Replayed };
+DirectTotpBindStatus bindDirectTotp(DirectConfig& cfg, std::string_view code, uint64_t now,
+                                    uint64_t lastStep, uint64_t& matchedStep);
+
 DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled);
 DirectConfig loadDirectConfig();
 bool saveDirectConfig(const DirectConfig& cfg, std::string* err = nullptr);

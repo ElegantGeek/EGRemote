@@ -1,5 +1,6 @@
 #include "cli/CliInternal.h"
 #include "DirectNetwork.h"
+#include "Totp.h"
 #include "mdns/DirectMdns.h"
 #include "SettingsStore.h"
 #include "WinFs.h"
@@ -408,6 +409,39 @@ int main() {
         CHECK(explicitTrueWithTS.enabled);
         CHECK(explicitTrueWithTS.port == 8444);
         CHECK(explicitTrueWithTS.totpSecret.empty());
+
+        // Pending TOTP bindings expose the otpauth pairing QR; bound profiles never do.
+        auto pendingDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"port":7444,"totpSecret":"JBSWY3DPEHPK3PXP","totpBound":false,"totpQrShown":false}})");
+        auto pending = parseDirectConfig(pendingDoc.root(), false);
+        CHECK(!pending.totpBound);
+        CHECK(pending.totpQrShown);
+        CHECK(!directQRURL("192.168.1.20", pending).empty());
+        CHECK(directQRURL("192.168.1.20", pending).rfind("otpauth://totp/", 0) == 0);
+
+        auto boundDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"port":7444,"totpSecret":"JBSWY3DPEHPK3PXP","totpBound":true,"totpQrShown":true}})");
+        auto bound = parseDirectConfig(boundDoc.root(), false);
+        CHECK(bound.totpBound);
+        CHECK(!bound.totpQrShown);
+        CHECK(directQRURL("192.168.1.20", bound).empty());
+
+        // Binding requires a fresh code within the TOTP window and becomes final once accepted.
+        DirectConfig bindCfg;
+        bindCfg.totpSecret = "JBSWY3DPEHPK3PXP";
+        bindCfg.totpQrShown = true;
+        const uint64_t now = 1700000030ULL;
+        const std::string code = totp::codeAt(bindCfg.totpSecret, now);
+        const std::string prevCode = totp::codeAt(bindCfg.totpSecret, now - 30);
+        const std::string staleCode = totp::codeAt(bindCfg.totpSecret, now - 60);
+        uint64_t matched = 0;
+        CHECK(bindDirectTotp(bindCfg, "12345", now, 0, matched) == DirectTotpBindStatus::InvalidCode);
+        CHECK(bindDirectTotp(bindCfg, staleCode, now, 0, matched) == DirectTotpBindStatus::InvalidCode);
+        CHECK(bindDirectTotp(bindCfg, prevCode, now, now / 30, matched) == DirectTotpBindStatus::Replayed);
+        CHECK(!bindCfg.totpBound && bindCfg.totpQrShown);
+        CHECK(bindDirectTotp(bindCfg, code, now, 0, matched) == DirectTotpBindStatus::Bound);
+        CHECK(matched == now / 30);
+        CHECK(bindCfg.totpBound && !bindCfg.totpQrShown);
+        CHECK(directQRURL("192.168.1.20", bindCfg).empty());
+        CHECK(bindDirectTotp(bindCfg, code, now, 0, matched) == DirectTotpBindStatus::AlreadyBound);
     }
 
     // CLI status action selection for Direct Network bind errors
