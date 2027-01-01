@@ -209,7 +209,7 @@ static void drawControl(int id) {
     } else if (id == EtTitle) {
         drawText(controls[EtTitle].text, fmtHost.Get(), 0.0f, 0.0f, float(bw), float(bh), ink);
     } else if (id == EtSubtitle || id == EtError) {
-        COLORREF col = id == EtError ? warnOrange : muted;
+        COLORREF col = (id == EtError || (id == EtSubtitle && !model.etInstalled)) ? warnOrange : muted;
         drawText(controls[id].text, fmtSmall.Get(), 0.0f, 0.0f, float(bw), float(bh), col,
                  DWRITE_TEXT_ALIGNMENT_LEADING, false, bh > px(22));
     } else if (id == EtConfigRow) {
@@ -725,6 +725,13 @@ void paint() {
         if (shareTab == ShareTab::Tailscale) {
             drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), false,
                            model.deviceType == "desktop");
+        } else if (shareTab == ShareTab::EasyTier && cardH >= 60.0f) {
+            drawNetworkTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), false);
+            if (model.etInstalled) {
+                auto divBr = makeBrush(dividerLine);
+                rt->DrawLine(D2D1::Point2F(pxf(36.0f), pxf(cardTopF + 62.0f)),
+                             D2D1::Point2F(pxf(float(width - 36)), pxf(cardTopF + 62.0f)), divBr.Get(), 1.0f);
+            }
         } else if (shareTab == ShareTab::Direct && model.directEnabled && cardH >= 120.0f) {
             auto divBr = makeBrush(dividerLine);
             const float errShift = model.directError.empty() ? 0.0f : kDirectErrShiftH;

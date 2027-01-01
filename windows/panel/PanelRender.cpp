@@ -352,6 +352,31 @@ void drawLaptopTile(float x, float y, float w, float h, float radius, bool conne
     theme.drawingTarget()->FillRoundedRectangle(baseRR, strokeBr.Get());
 }
 
+void drawNetworkTile(float x, float y, float w, float h, float radius, bool connectedTint) {
+    float tileR = std::max(radius, w * 0.27f);
+    COLORREF tileFill = connectedTint ? theme.goodPill : theme.tint;
+    COLORREF glyphCol = connectedTint ? theme.good : theme.accent;
+    fillRoundRect(x, y, w, h, tileR, tileFill, theme.ink, theme.highContrast ? 1.0f : 0.0f,
+                  theme.highContrast ? 1.0f : 0.0f);
+    float cx = x + w * 0.5f, cy = y + h * 0.5f;
+    float s = w / 36.0f;
+    auto strokeBr = makeBrush(glyphCol);
+    auto st = roundStroke();
+    float sw = std::max(1.35f, 1.55f * s);
+    float topY = cy - 4.6f * s, baseY = cy + 4.4f * s;
+    float half = 6.2f * s;
+    auto *rt = theme.drawingTarget();
+    rt->DrawLine(D2D1::Point2F(cx, topY), D2D1::Point2F(cx - half, baseY), strokeBr.Get(), sw, st.Get());
+    rt->DrawLine(D2D1::Point2F(cx, topY), D2D1::Point2F(cx + half, baseY), strokeBr.Get(), sw, st.Get());
+    rt->DrawLine(D2D1::Point2F(cx - half, baseY), D2D1::Point2F(cx + half, baseY), strokeBr.Get(), sw, st.Get());
+    auto fillBr = makeBrush(tileFill);
+    float r = std::max(1.9f, 2.15f * s);
+    for (D2D1_POINT_2F pt : {D2D1::Point2F(cx, topY), D2D1::Point2F(cx - half, baseY), D2D1::Point2F(cx + half, baseY)}) {
+        rt->FillEllipse(D2D1::Ellipse(pt, r + sw * 0.15f, r + sw * 0.15f), fillBr.Get());
+        rt->DrawEllipse(D2D1::Ellipse(pt, r, r), strokeBr.Get(), sw, st.Get());
+    }
+}
+
 void drawLinkIcon(float cx, float cy, COLORREF color) {
     auto br = makeBrush(color);
     auto st = roundStroke();

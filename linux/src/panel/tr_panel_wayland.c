@@ -597,6 +597,22 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
                 any_active_timer = true;
             }
         }
+        if (p.state.direct_totp_copied_until_ms > 0) {
+            if (now >= p.state.direct_totp_copied_until_ms) {
+                p.state.direct_totp_copied_until_ms = 0;
+                p.dirty = true;
+            } else {
+                any_active_timer = true;
+            }
+        }
+        if (p.state.direct_reset_confirm_until_ms > 0) {
+            if (now >= p.state.direct_reset_confirm_until_ms) {
+                p.state.direct_reset_confirm_until_ms = 0;
+                p.dirty = true;
+            } else {
+                any_active_timer = true;
+            }
+        }
         if (p.state.toast_until_ms > 0) {
             if (now >= p.state.toast_until_ms) {
                 p.state.toast_until_ms = 0;

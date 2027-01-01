@@ -90,6 +90,10 @@ struct HostResponse: Sendable {
     }
 }
 
+enum DirectTotpBindResult: Sendable {
+    case bound, alreadyBound, invalid, replayed
+}
+
 actor HostHTTPServer {
     typealias Handler = @Sendable (HostRequest) async throws -> HostResponse
     typealias UploadCreator = @Sendable (String, String, String?, String?, Bool, String?) async throws -> (url: URL, handle: FileHandle?, relativePath: String, releaseLease: (@Sendable () -> Void)?)
@@ -352,6 +356,18 @@ actor HostHTTPServer {
             await oldServer.stop()
         }
         oldTask?.cancel()
+    }
+
+    func verifyDirectTotp(code: String) -> DirectTotpBindResult {
+        guard !directConfig.totpBound else { return .alreadyBound }
+        guard !directConfig.totpSecret.isEmpty else { return .invalid }
+        let verified = Totp.verify(secret: directConfig.totpSecret, code: code)
+        guard verified.ok else { return .invalid }
+        guard verified.matchedStep > lastTotpStep else { return .replayed }
+        lastTotpStep = verified.matchedStep
+        directConfig.totpBound = true
+        directConfig.totpQrShown = false
+        return .bound
     }
 
     private func stopDirect() async {

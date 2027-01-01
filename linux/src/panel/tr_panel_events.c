@@ -508,6 +508,10 @@ static void on_pointer_button(void *data, struct wl_pointer *pointer, uint32_t s
                 p->state.port_err = false;
                 p->dirty = true;
             }
+            if (p->state.direct_totp_editing) {
+                p->state.direct_totp_editing = false;
+                p->dirty = true;
+            }
             if (p->focused.kind != TR_HIT_NONE) {
                 p->focused = (tr_hit_t){ TR_HIT_NONE, -1 };
                 p->dirty = true;
@@ -617,6 +621,38 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+
+    if (p->state.direct_totp_editing) {
+        if (key == TR_KEY_ESC) {
+            p->state.direct_totp_editing = false;
+            p->dirty = true;
+            return;
+        }
+        if (key == TR_KEY_ENTER || key == TR_KEY_KPENTER) {
+            tr_panel_action_verify_direct_totp(p);
+            return;
+        }
+        if (key == TR_KEY_BACKSPACE) {
+            size_t len = strlen(p->state.direct_totp_code);
+            if (len > 0) {
+                p->state.direct_totp_code[len - 1] = '\0';
+                p->state.direct_totp_error[0] = '\0';
+                p->dirty = true;
+            }
+            return;
+        }
+        int digit = keycode_to_digit(key);
+        if (digit >= 0) {
+            size_t len = strlen(p->state.direct_totp_code);
+            if (len < 6) {
+                p->state.direct_totp_code[len] = (char)('0' + digit);
+                p->state.direct_totp_code[len + 1] = '\0';
+                p->state.direct_totp_error[0] = '\0';
+                p->dirty = true;
+            }
+            return;
+        }
+    }
 
     if (p->state.port_editing) {
         if (key == TR_KEY_ESC) {

@@ -207,13 +207,24 @@ int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, 
     return TR_SHADOW_PAD;
 }
 
+static double direct_share_card_height(const tr_panel_state_t *st) {
+    if (!st || !st->direct_enabled) return 72.0;
+    /* 67 header + 120 QR zone + TOTP section below the second divider */
+    return 183.0 + (st->direct_totp_bound ? 118.0 : 160.0);
+}
+
+static double easytier_share_card_height(const tr_panel_state_t *st) {
+    if (!st) return 120.0;
+    return st->et_installed ? 136.0 : 72.0;
+}
+
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
     int w = TR_PANEL_DEFAULT_W;
     int share_h = TR_QR_SIZE + 2 * TR_CARD_PAD;
     if (st && st->share_tab == TR_TAB_DIRECT) {
-        share_h = st->direct_enabled ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
+        share_h = (int)direct_share_card_height(st);
     } else if (st && st->share_tab == TR_TAB_EASYTIER) {
-        share_h = 120;
+        share_h = (int)easytier_share_card_height(st);
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
         share_h = 72;
     }
@@ -274,10 +285,9 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     double qr_sz = (double)TR_QR_SIZE;
     double share_h = qr_sz + 2.0 * pad; /* 120px: exact 16px top/bottom/right around 88px QR */
     if (st && st->share_tab == TR_TAB_DIRECT) {
-        /* Divider at y + 66.5 (bottom 67.0); QR zone below has exact 16px top/bottom/right around 88px QR */
-        share_h = st->direct_enabled ? (67.0 + pad + qr_sz + pad) : 72.0;
+        share_h = direct_share_card_height(st);
     } else if (st && st->share_tab == TR_TAB_EASYTIER) {
-        share_h = 120.0;
+        share_h = easytier_share_card_height(st);
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
         share_h = 72.0;
     }
@@ -363,11 +373,33 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
         l->direct_addr.y + l->direct_addr.h + 10.0,
         dn_ready ? 122.0 : ai_btn_w, 32.0
     };
-    l->direct_rotate = (tr_rect_t){
-        l->direct_copy.x + l->direct_copy.w + 8.0,
-        l->direct_copy.y,
-        34.0, 32.0
-    };
+    l->direct_rotate = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+
+    /* TOTP binding section (below the second divider at y + 183) */
+    {
+        double totp_top = l->share_card.y + 183.0;
+        l->direct_totp_qr = (tr_rect_t){
+            l->share_card.x + l->share_card.w - pad - qr_sz,
+            totp_top + 56.0,
+            qr_sz, qr_sz
+        };
+        double left_x = l->share_card.x + pad;
+        double left_w = l->direct_totp_qr.x - 14.0 - left_x;
+        if (left_w < 150.0) left_w = 150.0;
+        l->direct_totp_copy = (tr_rect_t){ left_x, totp_top + 62.0, 136.0, 30.0 };
+        double verify_w = floor(left_w * 0.38);
+        if (verify_w < 88.0) verify_w = 88.0;
+        if (verify_w > 108.0) verify_w = 108.0;
+        double code_w = left_w - verify_w - 8.0;
+        if (code_w < 84.0) code_w = 84.0;
+        l->direct_totp_code = (tr_rect_t){ left_x, totp_top + 100.0, code_w, 34.0 };
+        l->direct_totp_verify = (tr_rect_t){ left_x + code_w + 8.0, totp_top + 100.0, verify_w, 34.0 };
+        l->direct_totp_reset = (tr_rect_t){
+            l->share_card.x + l->share_card.w - pad - 112.0,
+            totp_top + 66.0,
+            112.0, 32.0
+        };
+    }
 
     /* EasyTier (independent) Share Card controls */
     l->et_toggle = (tr_rect_t){
@@ -377,14 +409,53 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     };
     l->et_import = (tr_rect_t){
         l->share_card.x + pad,
-        l->share_card.y + 70.0,
-        122.0, 32.0
+        l->share_card.y + 98.0,
+        112.0, 32.0
     };
     l->et_download = (tr_rect_t){
         l->et_import.x + l->et_import.w + 8.0,
         l->et_import.y,
-        122.0, 32.0
+        116.0, 32.0
     };
+    l->et_link_prefix_w = 0.0;
+    l->et_link_text_h = 0.0;
+    if (st && !st->et_installed) {
+        const tr_text_style_t f_hint = {
+            "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END
+        };
+        double text_x = l->share_card.x + pad + 52.0;
+        double text_w = (l->share_card.x + l->share_card.w - pad) - text_x;
+        double prefix_w = 132.0, prefix_h = 15.0;
+        double gap = 4.0;
+        double link_w = 74.0, link_h = 15.0;
+        if (g && g->image_surface_create && g->create) {
+            cairo_surface_t *surf = g->image_surface_create(TR_CAIRO_FORMAT_ARGB32, 1, 1);
+            if (surf) {
+                cairo_t *cr = g->create(surf);
+                if (cr) {
+                    double prefix_sp_w = 0.0, prefix_sp_h = 0.0;
+                    tr_panel_measure_text(g, cr, "EasyTier isn't installed.", &f_hint, text_w, &prefix_w, &prefix_h);
+                    tr_panel_measure_text(g, cr, "EasyTier isn't installed. ", &f_hint, text_w, &prefix_sp_w, &prefix_sp_h);
+                    gap = (prefix_sp_w > prefix_w + 1.0) ? (prefix_sp_w - prefix_w) : 4.0;
+                    double link_max_w = text_w - prefix_w - gap;
+                    if (link_max_w < 40.0) link_max_w = 40.0;
+                    tr_panel_measure_text(g, cr, "Get EasyTier", &f_hint, link_max_w, &link_w, &link_h);
+                    g->destroy(cr);
+                }
+                g->surface_destroy(surf);
+            }
+        }
+        l->et_link_prefix_w = prefix_w;
+        l->et_link_text_h = link_h;
+        l->et_download = (tr_rect_t){
+            text_x + prefix_w + gap,
+            l->share_card.y + 37.0,
+            link_w + 2.0,
+            18.0
+        };
+        l->et_toggle = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+        l->et_import = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+    }
 
     /* 3. Footer Bar (bottom 44px) */
     l->footer = (tr_rect_t){ ox, oy + content_h - (double)TR_FOOTER_H, content_w, (double)TR_FOOTER_H };
@@ -572,21 +643,38 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                 h.kind = dn_ready ? TR_HIT_DIRECT_COPY : TR_HIT_AI_FIX;
                 return h;
             }
-            if (rect_contains(l->direct_rotate, x, y)) {
-                h.kind = TR_HIT_DIRECT_ROTATE;
-                return h;
-            }
             if (st->direct_qr_valid && rect_contains(l->direct_qr, x, y)) {
                 h.kind = TR_HIT_DIRECT_QR;
                 return h;
             }
+            if (!st->direct_totp_bound) {
+                if (rect_contains(l->direct_totp_copy, x, y)) {
+                    h.kind = TR_HIT_DIRECT_TOTP_COPY;
+                    return h;
+                }
+                if (rect_contains(l->direct_totp_code, x, y)) {
+                    h.kind = TR_HIT_DIRECT_TOTP_CODE;
+                    return h;
+                }
+                if (rect_contains(l->direct_totp_verify, x, y)) {
+                    h.kind = TR_HIT_DIRECT_TOTP_VERIFY;
+                    return h;
+                }
+                if (st->direct_totp_qr_valid && rect_contains(l->direct_totp_qr, x, y)) {
+                    h.kind = TR_HIT_DIRECT_TOTP_QR;
+                    return h;
+                }
+            } else if (rect_contains(l->direct_totp_reset, x, y)) {
+                h.kind = TR_HIT_DIRECT_RESET;
+                return h;
+            }
         }
     } else if (st->share_tab == TR_TAB_EASYTIER) {
-        if (rect_contains(l->et_toggle, x, y)) {
+        if (st->et_installed && rect_contains(l->et_toggle, x, y)) {
             h.kind = TR_HIT_ET_TOGGLE;
             return h;
         }
-        if (rect_contains(l->et_import, x, y)) {
+        if (st->et_installed && rect_contains(l->et_import, x, y)) {
             h.kind = TR_HIT_ET_IMPORT;
             return h;
         }
@@ -651,12 +739,21 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
             if (st->direct_addr_count > 1) TARGET(TR_HIT_DIRECT_ADDR, l->direct_addr, true, -1);
             bool ready = st->direct_url[0] && !st->direct_error[0];
             TARGET(ready ? TR_HIT_DIRECT_COPY : TR_HIT_AI_FIX, l->direct_copy, true, -1);
-            TARGET(TR_HIT_DIRECT_ROTATE, l->direct_rotate, true, -1);
             if (st->direct_qr_valid) TARGET(TR_HIT_DIRECT_QR, l->direct_qr, true, -1);
+            if (!st->direct_totp_bound) {
+                TARGET(TR_HIT_DIRECT_TOTP_COPY, l->direct_totp_copy, true, -1);
+                TARGET(TR_HIT_DIRECT_TOTP_CODE, l->direct_totp_code, true, -1);
+                TARGET(TR_HIT_DIRECT_TOTP_VERIFY, l->direct_totp_verify, true, -1);
+                if (st->direct_totp_qr_valid) TARGET(TR_HIT_DIRECT_TOTP_QR, l->direct_totp_qr, true, -1);
+            } else {
+                TARGET(TR_HIT_DIRECT_RESET, l->direct_totp_reset, true, -1);
+            }
         }
     } else if (st->share_tab == TR_TAB_EASYTIER) {
-        TARGET(TR_HIT_ET_TOGGLE, l->et_toggle, true, -1);
-        TARGET(TR_HIT_ET_IMPORT, l->et_import, true, -1);
+        if (st->et_installed) {
+            TARGET(TR_HIT_ET_TOGGLE, l->et_toggle, true, -1);
+            TARGET(TR_HIT_ET_IMPORT, l->et_import, true, -1);
+        }
         TARGET(TR_HIT_ET_DOWNLOAD, l->et_download, true, -1);
     }
     for (size_t i = 0; i < st->peer_count; ++i) {

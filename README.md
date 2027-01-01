@@ -37,5 +37,5 @@ Linux：ctest --test-dir build-linux --output-on-failure；macOS：swift test（
 1) 在目标机器安装对应平台安装器并启动宿主。2) Tailscale 模式使用 Tailnet HTTPS 地址；Direct 模式在面板查看 LAN/VPN 地址（默认 7444）并用验证器绑定面板的 TOTP 二维码，输入 6 位验证码登录；EasyTier 模式在 EasyTier 一级页面检测/安装官方 easytier-core、导入 TOML 配置并启停。3) 浏览器观看端支持手机触屏全屏按钮与顶栏长按 1.5 秒快捷正常关机，桌面端可远程控制、剪贴板与文件传输。4) 三端只发布安装器，Windows ARM64 为自移植实验目标。
 
 ## 版本与发布
-- 当前版本：2.1.0
+- 当前版本：2.2.0
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/EGRemote/releases

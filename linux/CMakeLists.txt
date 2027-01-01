@@ -257,7 +257,7 @@ target_include_directories(egremote_core PUBLIC
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED EGREMOTE_VERSION)
-  set(EGREMOTE_VERSION "2.1.0")
+  set(EGREMOTE_VERSION "2.2.0")
 endif()
 target_compile_definitions(egremote_core PUBLIC
   EGREMOTE_VERSION="${EGREMOTE_VERSION}"

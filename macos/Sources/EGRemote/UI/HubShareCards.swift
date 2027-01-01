@@ -196,6 +196,19 @@ private func configureShareCopyButton(_ button: ModernButton, copied: Bool, lang
 }
 
 @MainActor
+private func configureTotpCopyButton(_ button: ModernButton, copied: Bool, lang: AppLanguage) {
+    button.variant = copied ? .success : .secondary
+    button.setStableWidth(
+        forTitles: [lang.t("direct.totp.copyLink"), lang.t("share.copied")],
+        leadingSymbols: ["doc.on.doc", "checkmark"]
+    )
+    button.configure(
+        title: copied ? lang.t("share.copied") : lang.t("direct.totp.copyLink"),
+        leadingSymbol: copied ? "checkmark" : "doc.on.doc"
+    )
+}
+
+@MainActor
 func configureAICopyButton(_ button: ModernButton, copied: Bool, lang: AppLanguage) {
     button.variant = copied ? .success : .secondary
     button.configure(
@@ -409,12 +422,13 @@ final class TailscaleShareCard {
 // MARK: - Direct Share Card
 
 @MainActor
-final class DirectShareCard: NSObject {
+final class DirectShareCard: NSObject, NSTextFieldDelegate {
     let view = NSView()
     var onToggleEnabled: ((Bool) -> Void)?
     var onSelectAddress: ((String) -> Void)?
     var onCopyLink: (() -> Void)?
     var onRotateToken: (() -> Void)?
+    var onVerifyTotp: ((String, @escaping @MainActor (String?) -> Void) -> Void)?
     var onSetPort: ((UInt16, @escaping @MainActor (String?) -> Void) -> Void)?
     var onCopyErrorForAI: (() -> Void)? {
         get { aiCopyButton.onClick }
@@ -441,15 +455,41 @@ final class DirectShareCard: NSObject {
     private let interfaceLabel = HubTheme.makeLabel("", size: 12.5, weight: .medium, monospaced: true)
     private let interfaceChevron = HubTheme.makeSymbolView("chevron.up.down", size: 10, weight: .semibold, tint: .secondaryLabelColor)
     private let copyButton = ModernButton(variant: .primary, compact: false)
-    private let rotateButton = ModernButton(variant: .icon, compact: false, leadingSymbol: "arrow.clockwise")
     private let aiCopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     private let aiRow = HubTheme.makeStack(orientation: .horizontal, alignment: .centerY, spacing: 8)
     private var qrBadge = QRCodeBadge()
+
+    // TOTP binding section (separate from the connection QR)
+    private let totpIconBadge = IconBadge(
+        size: 30,
+        cornerRadius: 8,
+        symbol: "lock.shield",
+        symbolSize: 14,
+        symbolWeight: .medium,
+        tone: .accent
+    )
+    private let totpTitleLabel = HubTheme.makeLabel("", size: 13, weight: .semibold)
+    private let totpStatusLabel = HubTheme.makeLabel("", size: 11.5, weight: .semibold)
+    private let totpSubtitleLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor, singleLine: false)
+    private let totpPendingStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 8)
+    private let totpCopyButton = ModernButton(variant: .secondary, compact: true)
+    private let totpCodeField = NSTextField()
+    private let totpVerifyButton = ModernButton(variant: .primary, compact: true)
+    private let totpErrorLabel = HubTheme.makeLabel("", size: 11.5, color: .systemOrange, singleLine: false)
+    private var totpQrBadge = QRCodeBadge()
+    private let totpBoundRow = HubTheme.makeStack(orientation: .horizontal, alignment: .centerY, spacing: 8)
+    private let totpBoundNoteLabel = HubTheme.makeLabel("", size: 11.5, color: .secondaryLabelColor, singleLine: false)
+    private let totpResetButton = ModernButton(variant: .secondary, compact: true)
 
     private var currentInterfaces: [DirectNetworkInterface] = []
     private var selectedInterfaceAddress: String?
     private var currentPort: UInt16 = DirectNetworkConfig.defaultPort
     private var portPopover: NSPopover?
+    private var currentState: HubState?
+    private var totpVerifying = false
+    private var totpCopied = false
+    private var totpCopyResetWork: DispatchWorkItem?
+    private var lastTotpBound: Bool?
 
     override init() {
         super.init()
@@ -520,12 +560,8 @@ final class DirectShareCard: NSObject {
 
         copyButton.onClick = { [weak self] in self?.onCopyLink?() }
         copyButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        rotateButton.customAccessibilityLabel = AppLanguage.shared.t("direct.rotateHelp")
-        rotateButton.setContentHuggingPriority(.required, for: .horizontal)
-        rotateButton.onClick = { [weak self] in self?.onRotateToken?() }
 
-        let buttonRow = HubTheme.makeStack([copyButton, rotateButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
-        let leftControls = HubTheme.makeStack([noInterfaceLabel, interfacePicker, buttonRow], orientation: .vertical, alignment: .width, spacing: 12)
+        let leftControls = HubTheme.makeStack([noInterfaceLabel, interfacePicker, copyButton], orientation: .vertical, alignment: .width, spacing: 12)
         leftControls.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         let bodyRow = HubTheme.makeStack([leftControls, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), qrBadge.view], orientation: .horizontal, alignment: .centerY, spacing: 14)
 
@@ -536,12 +572,51 @@ final class DirectShareCard: NSObject {
         aiRow.addArrangedSubview(HubTheme.makeSpacer(priority: .init(1)))
         aiRow.isHidden = true
 
+        // TOTP pending-binding section
+        totpTitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        totpStatusLabel.setContentHuggingPriority(.required, for: .horizontal)
+        let totpTitleRow = HubTheme.makeStack([totpTitleLabel, totpStatusLabel, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 6)
+        let totpHeader = HubTheme.makeStack(
+            [totpIconBadge.view, HubTheme.makeStack([totpTitleRow, totpSubtitleLabel], orientation: .vertical, alignment: .leading, spacing: 2)],
+            orientation: .horizontal,
+            alignment: .centerY,
+            spacing: 10
+        )
+
+        totpCodeField.translatesAutoresizingMaskIntoConstraints = false
+        totpCodeField.bezelStyle = .roundedBezel
+        totpCodeField.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        totpCodeField.delegate = self
+        totpCodeField.target = self
+        totpCodeField.action = #selector(totpCodeSubmit(_:))
+        totpCodeField.pinSize(width: 132)
+
+        totpVerifyButton.onClick = { [weak self] in self?.submitTotpCode() }
+        let totpCodeRow = HubTheme.makeStack([totpCodeField, totpVerifyButton, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 8)
+        let totpLeftStack = HubTheme.makeStack([totpCopyButton, totpCodeRow, totpErrorLabel], orientation: .vertical, alignment: .leading, spacing: 8)
+        totpCopyButton.onClick = { [weak self] in self?.copyTotpLink() }
+        let totpPendingRow = HubTheme.makeStack([totpLeftStack, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), totpQrBadge.view], orientation: .horizontal, alignment: .centerY, spacing: 14)
+        totpPendingStack.addArrangedSubview(totpPendingRow)
+
+        let boundCheck = HubTheme.makeSymbolView("checkmark.circle.fill", size: 15, weight: .semibold, tint: .systemGreen)
+        totpBoundNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        totpResetButton.onClick = { [weak self] in self?.confirmResetTotp() }
+        for item in [boundCheck, totpBoundNoteLabel, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), totpResetButton] {
+            totpBoundRow.addArrangedSubview(item)
+        }
+
+        expandedStack.addArrangedSubview(HubTheme.makeDivider(alpha: 0.45))
+        expandedStack.addArrangedSubview(totpHeader)
+        expandedStack.addArrangedSubview(totpPendingStack)
+        expandedStack.addArrangedSubview(totpBoundRow)
+
         let rootStack = HubTheme.makeStack([topRow, aiRow, expandedStack], orientation: .vertical, alignment: .width, spacing: 12)
         view.addSubview(rootStack)
         rootStack.pinEdges(to: view)
     }
 
     func update(state: HubState, lang: AppLanguage) {
+        currentState = state
         titleLabel.stringValue = lang.t("direct.title")
         currentPort = state.directPort
         portLabel.stringValue = ":\(state.directPort)"
@@ -592,10 +667,132 @@ final class DirectShareCard: NSObject {
         let shareURL = state.directShareURL
         configureShareCopyButton(copyButton, copied: state.directCopied, lang: lang)
         copyButton.isEnabled = (shareURL != nil)
-        let rotateHelp = lang.t("direct.rotateHelp")
-        rotateButton.toolTip = rotateHelp
-        rotateButton.customAccessibilityLabel = rotateHelp
-        qrBadge.update(url: state.directQRURL)
+        // Connection QR is always the viewer URL; TOTP has its own section and QR below.
+        qrBadge.update(url: shareURL)
+
+        let pending = !state.directTotpBound
+        totpTitleLabel.stringValue = lang.t("direct.totp.title")
+        totpStatusLabel.stringValue = lang.t(pending ? "direct.totp.pending" : "direct.totp.bound")
+        totpStatusLabel.textColor = pending ? .systemOrange : .systemGreen
+        totpSubtitleLabel.stringValue = lang.t(pending ? "direct.totp.pendingSub" : "direct.totp.boundSub")
+        totpPendingStack.isHidden = !pending
+        totpBoundRow.isHidden = pending
+        totpQrBadge.update(url: pending ? state.directTotpURI : nil)
+        totpCodeField.placeholderString = lang.t("direct.totp.placeholder")
+        totpBoundNoteLabel.stringValue = lang.t("direct.totp.boundNote")
+        configureTotpCopyButton(totpCopyButton, copied: totpCopied, lang: lang)
+        totpCopyButton.isEnabled = (state.directTotpURI != nil)
+        totpResetButton.configure(title: lang.t("direct.totp.reset"))
+        totpVerifyButton.configure(title: lang.t(totpVerifying ? "direct.totp.verifying" : "direct.totp.verify"))
+
+        if lastTotpBound != state.directTotpBound {
+            lastTotpBound = state.directTotpBound
+            totpCodeField.stringValue = ""
+            totpErrorLabel.stringValue = ""
+            totpVerifying = false
+            totpVerifyButton.configure(title: lang.t("direct.totp.verify"))
+        }
+        totpErrorLabel.isHidden = totpErrorLabel.stringValue.isEmpty
+        totpCodeField.isEnabled = pending && !totpVerifying
+        totpCopyButton.isEnabled = pending && state.directTotpURI != nil && !totpVerifying
+        updateTotpVerifyEnabled()
+    }
+
+    private func updateTotpVerifyEnabled() {
+        let state = currentState
+        let pending = state.map { $0.directEnabled && !$0.directTotpBound } ?? false
+        let digits = totpCodeField.stringValue.filter(\.isNumber)
+        totpVerifyButton.isEnabled = pending && !totpVerifying && digits.count == 6
+    }
+
+    private func setTotpError(_ text: String?) {
+        totpErrorLabel.stringValue = text ?? ""
+        totpErrorLabel.isHidden = (text ?? "").isEmpty
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard (obj.object as? NSTextField) === totpCodeField else { return }
+        let digits = String(totpCodeField.stringValue.filter(\.isNumber).prefix(6))
+        if digits != totpCodeField.stringValue {
+            totpCodeField.stringValue = digits
+        }
+        if !totpErrorLabel.stringValue.isEmpty {
+            setTotpError(nil)
+        }
+        updateTotpVerifyEnabled()
+    }
+
+    @objc private func totpCodeSubmit(_ sender: Any?) {
+        submitTotpCode()
+    }
+
+    private func submitTotpCode() {
+        guard !totpVerifying else { return }
+        let lang = AppLanguage.shared
+        let code = String(totpCodeField.stringValue.filter(\.isNumber).prefix(6))
+        guard code.count == 6 else {
+            setTotpError(lang.t("direct.totp.invalidFormat"))
+            return
+        }
+        guard let onVerifyTotp else {
+            setTotpError(lang.t("direct.totp.verifyFailed"))
+            return
+        }
+        totpVerifying = true
+        setTotpError(nil)
+        totpVerifyButton.configure(title: lang.t("direct.totp.verifying"))
+        totpCodeField.isEnabled = false
+        totpVerifyButton.isEnabled = false
+        onVerifyTotp(code) { [weak self] error in
+            guard let self else { return }
+            self.totpVerifying = false
+            if let error {
+                NSLog("EGRemote Direct TOTP: %@", error)
+                self.setTotpError(AppLanguage.shared.t("direct.totp.verifyFailed"))
+                self.totpVerifyButton.configure(title: AppLanguage.shared.t("direct.totp.verify"))
+                self.totpCodeField.isEnabled = !(self.currentState?.directTotpBound ?? true)
+                self.updateTotpVerifyEnabled()
+            } else {
+                self.totpCodeField.stringValue = ""
+                self.setTotpError(nil)
+                if let state = self.currentState {
+                    self.update(state: state, lang: AppLanguage.shared)
+                }
+            }
+        }
+    }
+
+    private func copyTotpLink() {
+        guard let uri = currentState?.directTotpURI else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(uri, forType: .string)
+        totpCopied = true
+        totpCopyResetWork?.cancel()
+        let lang = AppLanguage.shared
+        configureTotpCopyButton(totpCopyButton, copied: true, lang: lang)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.totpCopied = false
+            if let state = self.currentState {
+                self.update(state: state, lang: AppLanguage.shared)
+            }
+        }
+        totpCopyResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
+    }
+
+    private func confirmResetTotp() {
+        let lang = AppLanguage.shared
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = lang.t("direct.totp.resetConfirmTitle")
+        alert.informativeText = lang.t("direct.totp.resetConfirmBody")
+        alert.addButton(withTitle: lang.t("direct.totp.reset"))
+        let cancelButton = alert.addButton(withTitle: lang.t("direct.totp.cancel"))
+        cancelButton.keyEquivalent = "\u{1b}"
+        if alert.runModal() == .alertFirstButtonReturn {
+            onRotateToken?()
+        }
     }
 
     @objc private func switchToggled(_ sender: NSSwitch) {
@@ -668,6 +865,9 @@ final class EasyTierShareCard: NSObject {
     private let actionButton = ModernButton(variant: .primary, compact: false)
     private let statusLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor)
     private let installLinkLabel = InlineLinkLabel(size: 12.5)
+    private var configRow: NSStackView!
+    private var actionRow: NSStackView!
+    private var configPicker = HubActionControl()
 
     private var currentRunning = false
 
@@ -675,7 +875,6 @@ final class EasyTierShareCard: NSObject {
         super.init()
         view.translatesAutoresizingMaskIntoConstraints = false
 
-        let configPicker = HubActionControl()
         configPicker.wantsLayer = true
         configPicker.tracksHover = true
         configPicker.layer?.cornerRadius = 8
@@ -697,8 +896,8 @@ final class EasyTierShareCard: NSObject {
 
         let headerTextStack = HubTheme.makeStack([titleLabel, subtitleLabel], orientation: .vertical, alignment: .leading, spacing: 2)
         let topRow = HubTheme.makeStack([iconBadge.view, headerTextStack, HubTheme.makeSpacer(minWidth: 8)], orientation: .horizontal, alignment: .centerY, spacing: 12)
-        let configRow = HubTheme.makeStack([configPicker, chooseButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
-        let actionRow = HubTheme.makeStack([actionButton, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 8)
+        configRow = HubTheme.makeStack([configPicker, chooseButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
+        actionRow = HubTheme.makeStack([actionButton, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 8)
 
         let rootStack = HubTheme.makeStack([topRow, configRow, actionRow, installLinkLabel], orientation: .vertical, alignment: .width, spacing: 12)
         view.addSubview(rootStack)
@@ -715,20 +914,30 @@ final class EasyTierShareCard: NSObject {
         }
 
         if !state.easyTierInstalled {
-            subtitleLabel.setPlainText(lang.t("easytier.notInstalled"), color: .systemOrange)
-            installLinkLabel.setInlineLink(
-                prefix: "",
-                prefixColor: .secondaryLabelColor,
+            subtitleLabel.setInlineLink(
+                prefix: lang.t("easytier.notInstalled") + " ",
+                prefixColor: .systemOrange,
                 linkText: lang.t("easytier.download"),
                 url: URL(string: "https://github.com/EasyTier/EasyTier/releases")!
             )
+            installLinkLabel.setPlainText("", color: .secondaryLabelColor)
+            installLinkLabel.isHidden = true
+            configRow.isHidden = true
+            actionRow.isHidden = true
             configLabel.stringValue = ""
             actionButton.isEnabled = false
             statusLabel.stringValue = ""
+            configPicker.isHidden = true
+            chooseButton.isHidden = true
             return
         }
 
-        installLinkLabel.setPlainText("", color: .secondaryLabelColor)
+        installLinkLabel.isHidden = true
+        configRow.isHidden = false
+        actionRow.isHidden = false
+        configPicker.isHidden = false
+        chooseButton.isHidden = false
+        subtitleLabel.setPlainText(lang.t("easytier.active"), color: .secondaryLabelColor)
         actionButton.isEnabled = true
         if let path = state.easyTierConfigPath, !path.isEmpty {
             configLabel.stringValue = path

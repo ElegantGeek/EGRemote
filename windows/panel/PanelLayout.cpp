@@ -163,6 +163,49 @@ static TsLinkLayout computeTsLinkLayout() {
     return out;
 }
 
+static TsLinkLayout computeEtLinkLayout() {
+    TsLinkLayout out{};
+    float scaleF = float(dpi * textScale) / 9600.0f;
+    if (model.etInstalled || !fmtRegular || scaleF <= 0.0f)
+        return out;
+    int rightEdge = tsVisibleRightEdgeDip();
+    int availDip = std::max(24, rightEdge - 88);
+    int prefixDip = int(std::ceil(measureTextWidth(controls[EtSubtitle].text, fmtRegular.Get()) / scaleF));
+    int prefixSpaceDip = int(std::ceil(measureTextWidth(controls[EtSubtitle].text + L" ", fmtRegular.Get()) / scaleF));
+    if (prefixSpaceDip <= prefixDip)
+        prefixSpaceDip = prefixDip + 4;
+    int linkDip = std::max(24, int(std::ceil(measureTextWidth(controls[EtGuide].text, fmtRegular.Get()) / scaleF))) + 2;
+    if (prefixSpaceDip + linkDip <= availDip) {
+        out.wrapped = false;
+        out.hintW = prefixDip + 2;
+        out.hintH = 18;
+        out.linkX = 88 + prefixSpaceDip;
+        out.linkYOffset = 36;
+        out.linkW = linkDip;
+        out.linkH = 18;
+    } else {
+        out.wrapped = true;
+        out.hintW = availDip;
+        if (prefixDip > availDip) {
+            float wrappedHintH = measureWrappedTextHeight(controls[EtSubtitle].text, fmtRegular.Get(), pxf(float(availDip))) / scaleF;
+            out.hintH = std::max(18, int(std::ceil(wrappedHintH)) + 2);
+        } else {
+            out.hintH = 18;
+        }
+        out.linkX = (88 + linkDip <= rightEdge) ? 88 : 36;
+        out.linkYOffset = 36 + out.hintH + 2;
+        int linkMaxW = std::max(24, rightEdge - out.linkX);
+        out.linkW = std::min(linkDip, linkMaxW);
+        if (linkDip > linkMaxW) {
+            float wrappedH = measureWrappedTextHeight(controls[EtGuide].text, fmtRegular.Get(), pxf(float(linkMaxW))) / scaleF;
+            out.linkH = std::max(18, int(std::ceil(wrappedH)) + 2);
+        } else {
+            out.linkH = 18;
+        }
+    }
+    return out;
+}
+
 bool isTailscaleUnexpectedError() {
     if (!model.url.empty() || model.networkError.empty() || isTailscaleHttpsRequired())
         return false;
@@ -182,8 +225,10 @@ float desiredCardHeight() {
         return (isTailscaleHttpsRequired() || isTailscaleUnexpectedError()) ? 114.0f : 72.0f;
     }
     if (shareTab == ShareTab::EasyTier) {
-        if (!model.etInstalled)
-            return 96.0f;
+        if (!model.etInstalled) {
+            TsLinkLayout l = computeEtLinkLayout();
+            return l.wrapped ? std::max(90.0f, float(l.linkYOffset + l.linkH + 16)) : 72.0f;
+        }
         return model.etError.empty() ? 136.0f : 178.0f;
     }
     if (model.directEnabled) {
@@ -356,16 +401,24 @@ void layout() {
     putScrollable(DirTotpBoundNote, 46, dirBase + 172, std::max(40, resetX - 14 - 46), 34);
     putScrollable(DirResetBtn, resetX, dirBase + 172, resetW, 34);
 
-    // EasyTier inline card controls (external core; config TOML chosen by the user)
-    putScrollable(EtTitle, 36, cardTop + 14, width - 72, 21);
-    putScrollable(EtSubtitle, 36, cardTop + 37, width - 72, 18);
-    {
+    // EasyTier inline card controls (icon tile + title/subtitle aligned with Tailscale)
+    putScrollable(EtTitle, 88, cardTop + 14, width - 124, 21);
+    if (!model.etInstalled) {
+        TsLinkLayout l = computeEtLinkLayout();
+        putScrollable(EtSubtitle, 88, cardTop + 36, l.hintW, l.hintH);
+        putScrollable(EtGuide, l.linkX, cardTop + l.linkYOffset, l.linkW, l.linkH);
+        putScrollable(EtConfigRow, 0, 0, 0, 0);
+        putScrollable(EtBrowseBtn, 0, 0, 0, 0);
+        putScrollable(EtToggleBtn, 0, 0, 0, 0);
+        putScrollable(EtError, 0, 0, 0, 0);
+    } else {
+        putScrollable(EtSubtitle, 88, cardTop + 36, width - 124, 18);
         int configW = std::min(200, width - 260);
-        putScrollable(EtConfigRow, 36, cardTop + 62, configW, 28);
-        putScrollable(EtBrowseBtn, width - 36 - 116, cardTop + 62, 116, 28);
-        putScrollable(EtToggleBtn, 36, cardTop + 96, 116, 30);
-        putScrollable(EtGuide, 36, cardTop + 62, width - 72, 28);
-        putScrollable(EtError, 36, cardTop + 128, width - 72, 18);
+        putScrollable(EtConfigRow, 36, cardTop + 70, configW, 28);
+        putScrollable(EtBrowseBtn, width - 36 - 116, cardTop + 70, 116, 28);
+        putScrollable(EtToggleBtn, 36, cardTop + 104, 116, 30);
+        putScrollable(EtGuide, 0, 0, 0, 0);
+        putScrollable(EtError, 36, cardTop + 136, width - 72, 18);
     }
 
     layoutDevices();
@@ -670,7 +723,7 @@ void render(bool forceLayout) {
     showIfChanged(EtBrowseBtn, showEt && model.etInstalled);
     showIfChanged(EtToggleBtn, showEt && model.etInstalled);
     showIfChanged(EtGuide, showEt && !model.etInstalled);
-    showIfChanged(EtError, showEt && !model.etError.empty());
+    showIfChanged(EtError, showEt && model.etInstalled && !model.etError.empty());
 
     enableIfChanged(EtConfigRow, showEt && model.etInstalled && model.reachable && !etBusy);
     enableIfChanged(EtBrowseBtn, showEt && model.etInstalled && model.reachable && !etBusy);

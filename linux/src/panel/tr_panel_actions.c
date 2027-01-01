@@ -12,6 +12,7 @@ enum {
     TR_CLIP_OP_PEER_URL = 3,
     TR_CLIP_OP_AI_COPY = 4,
     TR_CLIP_OP_AI_TERM = 5,
+    TR_CLIP_OP_DIRECT_TOTP = 6,
     TR_CLIP_TIMEOUT_MS = 2000,
 };
 
@@ -110,6 +111,9 @@ static void panel_apply_clip_result(tr_wl_panel_t *p, int kind, uint32_t gen,
         p->dirty = true;
     } else if (kind == TR_CLIP_OP_DIRECT_URL) {
         p->state.direct_copied_until_ms = now + 1600;
+        p->dirty = true;
+    } else if (kind == TR_CLIP_OP_DIRECT_TOTP) {
+        p->state.direct_totp_copied_until_ms = now + 1600;
         p->dirty = true;
     } else if (kind == TR_CLIP_OP_PEER_URL) {
         if (peer_id && peer_id[0]) {
@@ -253,6 +257,83 @@ void tr_panel_action_copy_direct_url(tr_wl_panel_t *p) {
     }
 }
 
+void tr_panel_action_copy_direct_totp_url(tr_wl_panel_t *p) {
+    if (p->state.direct_totp_bound || !p->state.direct_qr_target[0]) {
+        tr_panel_show_toast(p, "No TOTP link available", 1800);
+        return;
+    }
+    pid_t pid = tr_omarchy_copy_text_spawn(p->state.direct_qr_target);
+    if (pid > 0) {
+        panel_track_clip_copy(p, pid, TR_CLIP_OP_DIRECT_TOTP, 0, NULL);
+    } else {
+        tr_panel_show_toast(p, "Install wl-clipboard to copy", 2200);
+    }
+}
+
+void tr_panel_action_verify_direct_totp(tr_wl_panel_t *p) {
+    if (p->state.direct_totp_bound || p->state.direct_totp_verifying) return;
+    size_t len = strlen(p->state.direct_totp_code);
+    bool digits = (len == 6);
+    for (size_t i = 0; digits && i < len; ++i) {
+        if (p->state.direct_totp_code[i] < '0' || p->state.direct_totp_code[i] > '9') digits = false;
+    }
+    if (!digits) {
+        snprintf(p->state.direct_totp_error, sizeof(p->state.direct_totp_error),
+                 "Enter the 6-digit code.");
+        p->dirty = true;
+        return;
+    }
+    if (p->cfg.fuzz_steps > 0) {
+        p->state.direct_totp_bound = true;
+        p->state.direct_totp_qr_shown = false;
+        p->state.direct_totp_code[0] = '\0';
+        p->state.direct_totp_error[0] = '\0';
+        p->state.direct_totp_editing = false;
+        p->state.direct_totp_verifying = false;
+        tr_panel_update_direct_url_and_qr(&p->state);
+        tr_panel_relayout(p);
+        return;
+    }
+    if (!p->state.host_running || p->state.host_port == 0) {
+        snprintf(p->state.direct_totp_error, sizeof(p->state.direct_totp_error),
+                 "EGRemote host is not running.");
+        p->dirty = true;
+        return;
+    }
+    p->state.direct_totp_verifying = true;
+    p->state.direct_totp_editing = false;
+    p->state.direct_totp_error[0] = '\0';
+    p->dirty = true;
+
+    char payload[64];
+    snprintf(payload, sizeof(payload), "{\"verifyTotp\":\"%s\"}", p->state.direct_totp_code);
+    char err[128] = {0};
+    bool ok = tr_panel_post_local_direct(p->state.host_port, payload, &p->state, err, sizeof(err));
+    p->state.direct_totp_verifying = false;
+    if (!ok) {
+        if (strstr(err, "already bound")) {
+            snprintf(p->state.direct_totp_error, sizeof(p->state.direct_totp_error),
+                     "TOTP is already bound.");
+        } else if (strstr(err, "already used")) {
+            snprintf(p->state.direct_totp_error, sizeof(p->state.direct_totp_error),
+                     "Verification code already used.");
+        } else {
+            snprintf(p->state.direct_totp_error, sizeof(p->state.direct_totp_error),
+                     "Invalid or expired verification code. Try again.");
+        }
+        tr_panel_invalidate_refresh(p);
+        p->dirty = true;
+        return;
+    }
+    p->state.direct_totp_code[0] = '\0';
+    p->state.direct_totp_error[0] = '\0';
+    p->state.direct_totp_editing = false;
+    tr_panel_invalidate_refresh(p);
+    tr_panel_update_direct_url_and_qr(&p->state);
+    tr_panel_relayout(p);
+    tr_panel_show_toast(p, "TOTP bound", 1800);
+}
+
 void tr_panel_relayout(tr_wl_panel_t *p) {
     tr_panel_sync_size_limits(p);
     p->state.shadow_pad = tr_panel_compute_shadow_pad(p->compositor_sized,
@@ -379,6 +460,8 @@ static void action_toggle_direct(tr_wl_panel_t *p) {
         return;
     }
     p->state.port_editing = false;
+    p->state.direct_totp_editing = false;
+    p->state.direct_reset_confirm_until_ms = 0;
     bool next = !p->state.direct_enabled;
     const char *payload = next ? "{\"enabled\":true}" : "{\"enabled\":false}";
     char err[128] = {0};
@@ -454,6 +537,17 @@ static void action_cycle_direct_addr(tr_wl_panel_t *p) {
 }
 
 static void action_rotate_direct_token(tr_wl_panel_t *p) {
+    p->state.direct_reset_confirm_until_ms = 0;
+    p->state.direct_totp_editing = false;
+    p->state.direct_totp_code[0] = '\0';
+    p->state.direct_totp_error[0] = '\0';
+    if (p->cfg.fuzz_steps > 0) {
+        p->state.direct_totp_bound = false;
+        p->state.direct_totp_qr_shown = true;
+        tr_panel_update_direct_url_and_qr(&p->state);
+        tr_panel_relayout(p);
+        return;
+    }
     if (!p->state.host_running || p->state.host_port == 0) {
         tr_panel_show_toast(p, "EGRemote host is not running", 2000);
         return;
@@ -465,7 +559,19 @@ static void action_rotate_direct_token(tr_wl_panel_t *p) {
     }
     tr_panel_invalidate_refresh(p);
     tr_panel_update_direct_url_and_qr(&p->state);
-    tr_panel_show_toast(p, "TOTP reset — scan the QR code with your authenticator", 1600);
+    tr_panel_relayout(p);
+    tr_panel_show_toast(p, "TOTP reset — scan the QR code with your authenticator", 1800);
+}
+
+static void action_reset_direct_totp(tr_wl_panel_t *p) {
+    if (!p->state.direct_totp_bound) return;
+    int64_t now = tr_panel_monotonic_ms();
+    if (p->cfg.fuzz_steps == 0 && now >= p->state.direct_reset_confirm_until_ms) {
+        p->state.direct_reset_confirm_until_ms = now + 4000;
+        p->dirty = true;
+        return;
+    }
+    action_rotate_direct_token(p);
 }
 
 typedef struct {
@@ -709,6 +815,15 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         p->state.port_err = false;
         p->dirty = true;
     }
+    if (p->state.direct_totp_editing && hit.kind != TR_HIT_DIRECT_TOTP_CODE &&
+        hit.kind != TR_HIT_DIRECT_TOTP_VERIFY) {
+        p->state.direct_totp_editing = false;
+        p->dirty = true;
+    }
+    if (hit.kind != TR_HIT_DIRECT_RESET && p->state.direct_reset_confirm_until_ms) {
+        p->state.direct_reset_confirm_until_ms = 0;
+        p->dirty = true;
+    }
     switch (hit.kind) {
     case TR_HIT_CLOSE_BTN:
         tr_panel_request_close(p);
@@ -757,7 +872,23 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         tr_panel_action_copy_direct_url(p);
         break;
     case TR_HIT_DIRECT_ROTATE:
-        action_rotate_direct_token(p);
+        action_reset_direct_totp(p);
+        break;
+    case TR_HIT_DIRECT_TOTP_COPY:
+    case TR_HIT_DIRECT_TOTP_QR:
+        tr_panel_action_copy_direct_totp_url(p);
+        break;
+    case TR_HIT_DIRECT_TOTP_CODE:
+        if (!p->state.direct_totp_bound && !p->state.direct_totp_verifying) {
+            p->state.direct_totp_editing = true;
+            p->dirty = true;
+        }
+        break;
+    case TR_HIT_DIRECT_TOTP_VERIFY:
+        tr_panel_action_verify_direct_totp(p);
+        break;
+    case TR_HIT_DIRECT_RESET:
+        action_reset_direct_totp(p);
         break;
     case TR_HIT_ET_TOGGLE:
         action_et_toggle(p);

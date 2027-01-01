@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 static bool is_loopback_ip(const char *ip) {
     return ip && (strcmp(ip, "127.0.0.1") == 0 || strcmp(ip, "::1") == 0);
@@ -106,6 +107,13 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     const tr_jv_t *port_val = tr_jv_get(body, "port");
     bool want_rotate = tr_jv_bool(tr_jv_get(body, "rotate"), false) ||
                        tr_jv_bool(tr_jv_get(body, "rotateToken"), false);
+    const tr_jv_t *verify_val = tr_jv_get(body, "verifyTotp");
+    bool has_verify = (verify_val != NULL);
+    bool verify_is_str = !has_verify || tr_jv_is_str(verify_val);
+    char verify_code[16] = {0};
+    if (has_verify && verify_is_str) {
+        snprintf(verify_code, sizeof(verify_code), "%s", tr_jv_str(verify_val, ""));
+    }
     bool has_enabled = (en_val != NULL);
     bool want_enabled = has_enabled ? tr_jv_bool(en_val, false) : false;
     bool has_port = (port_val != NULL);
@@ -113,6 +121,11 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     uint16_t parsed_port = 0;
     bool port_ok = !has_port || tr_settings_parse_direct_port_jv(port_val, main_port, &parsed_port);
     tr_json_free(body);
+
+    if (!verify_is_str) {
+        tailhttp_send_error(conn, 400, "Verification code must be a string.", NULL, false);
+        return;
+    }
 
     if (!port_ok) {
         tailhttp_send_error(conn, 400,
@@ -122,6 +135,77 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     }
 
     pthread_mutex_lock(&host->direct_ctrl_mu);
+
+    if (has_verify) {
+        pthread_mutex_lock(&host->mu);
+        bool bound = host->direct_totp_bound;
+        char token[65];
+        snprintf(token, sizeof(token), "%s", host->direct_token);
+        uint64_t last_step = host->last_totp_step;
+        bool v_direct_mode = host->cfg.direct_mode;
+        bool v_enabled = v_direct_mode || host->direct_http != NULL;
+        uint16_t v_port = v_direct_mode
+                              ? (host->http ? tailhttp_port(host->http) : host->cfg.port)
+                              : (host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT);
+        pthread_mutex_unlock(&host->mu);
+
+        if (bound) {
+            pthread_mutex_unlock(&host->direct_ctrl_mu);
+            tailhttp_send_error(conn, 409, "TOTP is already bound.", NULL, false);
+            return;
+        }
+        size_t code_len = strlen(verify_code);
+        bool digits_only = (code_len == 6);
+        for (size_t i = 0; digits_only && i < code_len; ++i) {
+            if (verify_code[i] < '0' || verify_code[i] > '9') digits_only = false;
+        }
+        uint64_t matched_step = 0;
+        if (!token[0] || !digits_only ||
+            !tr_totp_verify(token, verify_code, (uint64_t)time(NULL), TR_TOTP_DEFAULT_WINDOW, &matched_step)) {
+            pthread_mutex_unlock(&host->direct_ctrl_mu);
+            tailhttp_send_error(conn, 400, "Invalid or expired verification code.", NULL, false);
+            return;
+        }
+        if (matched_step <= last_step) {
+            pthread_mutex_unlock(&host->direct_ctrl_mu);
+            tailhttp_send_error(conn, 400, "Verification code already used.", NULL, false);
+            return;
+        }
+        if (!v_direct_mode) {
+            tr_direct_settings_t ds;
+            memset(&ds, 0, sizeof(ds));
+            ds.enabled = v_enabled;
+            ds.port = v_port;
+            snprintf(ds.token, sizeof(ds.token), "%s", token);
+            ds.totp_qr_shown = false;
+            ds.totp_bound = true;
+            if (!tr_settings_save_direct(&ds)) {
+                pthread_mutex_unlock(&host->direct_ctrl_mu);
+                tailhttp_send_error(conn, 500, "Failed to persist Direct Network settings.", NULL, false);
+                return;
+            }
+        }
+        pthread_mutex_lock(&host->mu);
+        host->last_totp_step = matched_step;
+        host->direct_totp_bound = true;
+        host->direct_totp_qr_shown = false;
+        pthread_mutex_unlock(&host->mu);
+        pthread_mutex_unlock(&host->direct_ctrl_mu);
+
+        tr_jb_t jb;
+        tr_jb_init(&jb, 192);
+        tr_jb_obj_begin(&jb);
+        tr_jb_kv_bool(&jb, "enabled", v_enabled);
+        tr_jb_kv_uint(&jb, "port", v_port);
+        tr_jb_kv_bool(&jb, "totpBound", true);
+        tr_jb_kv_bool(&jb, "totpQrShown", false);
+        tr_jb_obj_end(&jb);
+        size_t jlen = 0;
+        char *json = tr_jb_take(&jb, &jlen);
+        tailhttp_send_json(conn, 200, json, jlen, NULL);
+        free(json);
+        return;
+    }
 
     pthread_mutex_lock(&host->mu);
     bool direct_mode = host->cfg.direct_mode;
@@ -224,6 +308,10 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     uint16_t port = direct_mode
                         ? (host->http ? tailhttp_port(host->http) : host->cfg.port)
                         : (host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT);
+    char reply_qr[384] = {0};
+    if (enabled && cand_qr_shown && !cand_bound && cand_tok[0]) {
+        tr_totp_otpauth_uri(cand_tok, host->hostname, reply_qr, sizeof(reply_qr));
+    }
     pthread_mutex_unlock(&host->mu);
 
     pthread_mutex_unlock(&host->direct_ctrl_mu);
@@ -249,6 +337,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     tr_jb_kv_uint(&jb, "port", port);
     tr_jb_kv_bool(&jb, "totpBound", cand_bound);
     tr_jb_kv_bool(&jb, "totpQrShown", cand_qr_shown);
+    if (reply_qr[0]) tr_jb_kv_str(&jb, "qrUrl", reply_qr);
     tr_jb_obj_end(&jb);
     size_t jlen = 0;
     char *json = tr_jb_take(&jb, &jlen);

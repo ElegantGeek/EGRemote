@@ -226,6 +226,11 @@ typedef enum {
     TR_HIT_DIRECT_COPY,
     TR_HIT_DIRECT_ROTATE,
     TR_HIT_DIRECT_QR,
+    TR_HIT_DIRECT_TOTP_COPY,
+    TR_HIT_DIRECT_TOTP_CODE,
+    TR_HIT_DIRECT_TOTP_VERIFY,
+    TR_HIT_DIRECT_TOTP_QR,
+    TR_HIT_DIRECT_RESET,
     TR_HIT_ET_TOGGLE,
     TR_HIT_ET_IMPORT,
     TR_HIT_ET_DOWNLOAD,
@@ -275,10 +280,17 @@ typedef struct {
     tr_rect_t direct_copy;
     tr_rect_t direct_rotate;
     tr_rect_t direct_qr;
+    tr_rect_t direct_totp_qr;
+    tr_rect_t direct_totp_copy;
+    tr_rect_t direct_totp_code;
+    tr_rect_t direct_totp_verify;
+    tr_rect_t direct_totp_reset;
     /* EasyTier tab controls */
     tr_rect_t et_toggle;
     tr_rect_t et_import;
     tr_rect_t et_download;
+    double et_link_prefix_w;
+    double et_link_text_h;
 
     double peers_title_y;
     tr_rect_t peers_card;

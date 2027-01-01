@@ -129,11 +129,18 @@ extension HostController {
     }
 
     @inline(never)
-    func parseDirectPost(_ req: HostRequest) throws -> (enabled: Bool?, port: UInt16?, rotateTotp: Bool) {
+    func parseDirectPost(_ req: HostRequest) throws -> (enabled: Bool?, port: UInt16?, rotateTotp: Bool, verifyTotp: String?) {
         guard req.local else { throw PlatformError("Local access required.", status: 403) }
         let body = try JSONObject.decode(req.body)
         let enabled = try JSONObject.optBool(body, "enabled")
         let rotateTotp = try JSONObject.optBool(body, "rotateToken") == true || JSONObject.optBool(body, "rotateTotp") == true
+        var verifyTotp: String?
+        if let rawVerify = body["verifyTotp"], !(rawVerify is NSNull) {
+            guard let code = rawVerify as? String else {
+                throw PlatformError("Verification code must be a string.", status: 400)
+            }
+            verifyTotp = code
+        }
         var portValue: UInt16?
         if let p = try JSONObject.optInt(body, "port") {
             guard (1024...65535).contains(p) else {
@@ -141,7 +148,7 @@ extension HostController {
             }
             portValue = UInt16(p)
         }
-        return (enabled, portValue, rotateTotp)
+        return (enabled, portValue, rotateTotp, verifyTotp)
     }
 
     private struct ParsedOffer {

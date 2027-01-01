@@ -60,3 +60,71 @@ extension AppLanguage {
         ]
     ]
 }
+
+extension AppLanguage {
+    static let directTotpKeys = [
+        "direct.totp.title", "direct.totp.pending", "direct.totp.bound",
+        "direct.totp.pendingSub", "direct.totp.boundSub", "direct.totp.copyLink",
+        "direct.totp.verify", "direct.totp.verifying", "direct.totp.placeholder",
+        "direct.totp.invalidFormat", "direct.totp.verifyFailed", "direct.totp.boundNote",
+        "direct.totp.reset", "direct.totp.resetConfirmTitle", "direct.totp.resetConfirmBody",
+        "direct.totp.cancel"
+    ]
+
+    static let directTotpStrings = [
+        "en": [
+            "TOTP verification",
+            "Pending",
+            "Bound",
+            "Scan the QR code, then enter a 6-digit code to finish binding.",
+            "Authenticator verified. Next connection needs a 6-digit code.",
+            "Copy TOTP link",
+            "Verify & Bind",
+            "Verifying…",
+            "6-digit code",
+            "Enter the 6-digit code.",
+            "Invalid or expired code. Try again.",
+            "Reset TOTP if you change devices.",
+            "Reset TOTP",
+            "Reset TOTP?",
+            "This creates a new TOTP secret immediately. The current authenticator entry stops working and active Direct sessions are disconnected. Scan the new QR code and verify a code to bind again.",
+            "Cancel"
+        ],
+        "zh-Hans": [
+            "TOTP 双重验证",
+            "待绑定",
+            "已绑定",
+            "用身份验证器扫描二维码，再输入 6 位动态码完成绑定。",
+            "身份验证器已验证；下次连接需输入 6 位动态码。",
+            "复制 TOTP 链接",
+            "验证并绑定",
+            "验证中…",
+            "6 位动态码",
+            "请输入 6 位动态码。",
+            "验证码无效或已过期，请重试。",
+            "更换设备时可重置 TOTP。",
+            "重置 TOTP",
+            "重置 TOTP？",
+            "重置会立即生成新的 TOTP 密钥，当前验证器中的条目将失效，并断开已建立的直连会话。确认后需重新扫描二维码并输入动态码完成绑定。",
+            "取消"
+        ],
+        "zh-Hant": [
+            "TOTP 雙重驗證",
+            "待綁定",
+            "已綁定",
+            "使用驗證器掃描 QR 碼，再輸入 6 位動態碼完成綁定。",
+            "驗證器已驗證；下次連線需輸入 6 位動態碼。",
+            "複製 TOTP 連結",
+            "驗證並綁定",
+            "驗證中…",
+            "6 位動態碼",
+            "請輸入 6 位動態碼。",
+            "驗證碼無效或已過期，請重試。",
+            "更換裝置時可重設 TOTP。",
+            "重設 TOTP",
+            "重設 TOTP？",
+            "重設會立即產生新的 TOTP 密鑰，目前驗證器中的項目將失效，並中斷已建立的直連工作階段。確認後需重新掃描 QR 碼並輸入動態碼完成綁定。",
+            "取消"
+        ]
+    ]
+}

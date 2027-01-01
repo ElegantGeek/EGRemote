@@ -7,7 +7,7 @@
 #include "wol/tr_wol.h"
 
 #ifndef EGREMOTE_VERSION
-#define EGREMOTE_VERSION "2.1.0"
+#define EGREMOTE_VERSION "2.2.0"
 #endif
 
 typedef enum {
@@ -70,11 +70,21 @@ typedef struct {
     size_t direct_addr_count;
     size_t direct_addr_index;
     char direct_url[300];
-    uint8_t direct_qr_buf[MINIQR_BUF_LEN];
+    uint8_t direct_qr_buf[MINIQR_BUF_LEN]; /* connection (viewer URL) QR */
     bool direct_qr_valid;
     char direct_qr_url[384];
-    char direct_qr_target[384];
+    char direct_qr_target[384]; /* pending otpauth:// URI from host */
     bool direct_totp_bound;
+    bool direct_totp_qr_shown;
+    uint8_t direct_totp_qr_buf[MINIQR_BUF_LEN]; /* pending TOTP enrollment QR */
+    bool direct_totp_qr_valid;
+    char direct_totp_qr_url[384];
+    char direct_totp_code[8];
+    bool direct_totp_editing;
+    bool direct_totp_verifying;
+    char direct_totp_error[128];
+    int64_t direct_totp_copied_until_ms;
+    int64_t direct_reset_confirm_until_ms;
     int64_t direct_copied_until_ms;
     char direct_error[128];
     bool port_editing;

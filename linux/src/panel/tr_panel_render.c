@@ -17,6 +17,25 @@ static const char *friendly_ts_subtitle(const tr_panel_state_t *st) {
     return st->url[0] ? "Scan QR or copy link to connect" : "Tailscale isn't connected";
 }
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static void draw_lock_tile(const tr_gfx_t *g, cairo_t *cr, double x, double y,
+                           const tr_palette_t *pal) {
+    tr_panel_fill_stroke_rounded_rect(g, cr, x, y, 30.0, 30.0, 8.0,
+                                      pal->accent_bg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+    double cx = x + 15.0, cy = y + 15.0;
+    tr_panel_set_color(g, cr, pal->accent_icon);
+    tr_panel_path_rounded_rect(g, cr, cx - 5.5, cy - 1.0, 11.0, 8.0, 2.0);
+    g->fill(cr);
+    g->new_path(cr);
+    g->arc(cr, cx, cy - 1.0, 3.6, M_PI, 2.0 * M_PI);
+    g->set_line_width(cr, 1.6);
+    g->set_line_cap(cr, TR_CAIRO_LINE_CAP_ROUND);
+    g->stroke(cr);
+}
+
 void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scale_y,
                      tr_layout_t *l, const tr_palette_t *pal,
                      const tr_panel_state_t *st, double scroll_y,
@@ -33,6 +52,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     const tr_text_style_t f_pill    = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_peer    = { "Inter, Sans", 13.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_sub     = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_input   = { "JetBrains Mono, Monospace", 12.5, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_pbtn    = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_ver     = { "JetBrains Mono, Monospace", 11.0, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_footer  = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
@@ -304,49 +324,166 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                            has_durl && (now_ms < st->direct_copied_until_ms),
                                            st->has_ai_cli, hovered.kind == dhit, pressed.kind == dhit);
 
-            /* Rotate Token icon button */
-            bool rot_hot = (hovered.kind == TR_HIT_DIRECT_ROTATE);
-            bool rot_prs = (pressed.kind == TR_HIT_DIRECT_ROTATE);
-            tr_panel_fill_stroke_rounded_rect(g, cr, l->direct_rotate.x, l->direct_rotate.y,
-                                              l->direct_rotate.w, l->direct_rotate.h, 8.0,
-                                              rot_prs ? pal->press : rot_hot ? pal->hover : tr_panel_rgba_with_alpha(pal->fg, 0.05),
-                                              rot_hot ? pal->border_strong : pal->border, 1.0);
-            tr_panel_draw_icon_refresh(g, cr, l->direct_rotate.x + l->direct_rotate.w * 0.5,
-                                       l->direct_rotate.y + l->direct_rotate.h * 0.5,
-                                       rot_hot ? pal->fg : pal->fg_secondary);
-
-            /* Direct QR Code Badge */
+            /* Direct connection QR Code Badge (viewer URL) */
             if (st->direct_qr_valid) {
                 tr_panel_draw_qr_badge(g, cr, l->direct_qr, st->direct_qr_buf, st->direct_qr_valid,
                                        hovered.kind == TR_HIT_DIRECT_QR, pal);
+            }
+
+            /* TOTP binding section (separate QR and enrollment controls) */
+            double totp_top = l->share_card.y + 183.0;
+            tr_panel_draw_hline(g, cr, l->share_card.x + (double)TR_CARD_PAD,
+                                l->share_card.x + l->share_card.w - (double)TR_CARD_PAD,
+                                totp_top, pal->divider);
+
+            double lock_x = badge_x;
+            double lock_y = totp_top + 12.0;
+            draw_lock_tile(g, cr, lock_x, lock_y, pal);
+            double tt_text_x = lock_x + 42.0;
+            double tt_right = l->share_card.x + l->share_card.w - (double)TR_CARD_PAD;
+            bool tt_bound = st->direct_totp_bound;
+            tr_panel_draw_text_box(g, cr, "TOTP two-factor authentication",
+                                   tt_text_x, totp_top + 12.0,
+                                   tt_right - tt_text_x - 72.0, 20.0, &f_btn, pal->fg);
+            const char *tt_status = tt_bound ? "Bound" : "Pending setup";
+            tr_panel_draw_text_box(g, cr, tt_status,
+                                   tt_right - 72.0, totp_top + 12.0,
+                                   72.0, 20.0, &f_pill,
+                                   tt_bound ? pal->emerald_fg : pal->warning);
+            const char *tt_sub = tt_bound ? "Next connection needs a 6-digit code."
+                                          : "Scan the QR code and enter the 6-digit code.";
+            tr_panel_draw_text_box(g, cr, tt_sub, tt_text_x, totp_top + 33.0,
+                                   tt_right - tt_text_x, 16.0, &f_sub, pal->fg_secondary);
+
+            if (!tt_bound) {
+                if (st->direct_totp_qr_valid) {
+                    tr_panel_draw_qr_badge(g, cr, l->direct_totp_qr, st->direct_totp_qr_buf,
+                                           st->direct_totp_qr_valid,
+                                           hovered.kind == TR_HIT_DIRECT_TOTP_QR, pal);
+                }
+                /* Copy TOTP link */
+                bool cp_hot = hovered.kind == TR_HIT_DIRECT_TOTP_COPY;
+                bool cp_prs = pressed.kind == TR_HIT_DIRECT_TOTP_COPY;
+                bool cp_copied = now_ms < st->direct_totp_copied_until_ms;
+                const char *cp_label = cp_copied ? "Copied" : "Copy TOTP Link";
+                tr_panel_fill_stroke_rounded_rect(g, cr, l->direct_totp_copy.x, l->direct_totp_copy.y,
+                                                  l->direct_totp_copy.w, l->direct_totp_copy.h, 8.0,
+                                                  cp_prs ? pal->press : cp_hot ? pal->hover : tr_panel_rgba_with_alpha(pal->fg, 0.05),
+                                                  cp_hot ? pal->border_strong : pal->border, 1.0);
+                tr_panel_draw_text_box(g, cr, cp_label, l->direct_totp_copy.x,
+                                       l->direct_totp_copy.y, l->direct_totp_copy.w,
+                                       l->direct_totp_copy.h, &f_pbtn,
+                                       cp_copied ? pal->emerald_fg : pal->fg);
+
+                /* 6-digit code input */
+                bool ed = st->direct_totp_editing;
+                tr_panel_fill_stroke_rounded_rect(g, cr, l->direct_totp_code.x, l->direct_totp_code.y,
+                                                  l->direct_totp_code.w, l->direct_totp_code.h, 8.0,
+                                                  ed ? pal->bg : tr_panel_rgba_with_alpha(pal->fg, 0.04),
+                                                  ed ? pal->accent : pal->border, ed ? 1.6 : 1.0);
+                char code_view[16];
+                size_t code_len = strlen(st->direct_totp_code);
+                if (ed) {
+                    snprintf(code_view, sizeof(code_view), "%s%s", st->direct_totp_code, "|");
+                } else {
+                    snprintf(code_view, sizeof(code_view), "%s", st->direct_totp_code);
+                }
+                if (code_view[0]) {
+                    tr_panel_draw_text_box(g, cr, code_view,
+                                           l->direct_totp_code.x + 10.0, l->direct_totp_code.y,
+                                           l->direct_totp_code.w - 18.0, l->direct_totp_code.h,
+                                           &f_input, pal->fg);
+                } else {
+                    tr_panel_draw_text_box(g, cr, "6-digit code",
+                                           l->direct_totp_code.x + 10.0, l->direct_totp_code.y,
+                                           l->direct_totp_code.w - 18.0, l->direct_totp_code.h,
+                                           &f_hint, pal->fg_muted);
+                }
+
+                /* Verify & Bind */
+                bool vf_hot = hovered.kind == TR_HIT_DIRECT_TOTP_VERIFY;
+                bool vf_prs = pressed.kind == TR_HIT_DIRECT_TOTP_VERIFY;
+                bool vf_enabled = !st->direct_totp_verifying && code_len == 6;
+                const char *vf_label = st->direct_totp_verifying ? "Verifying..." : "Verify & Bind";
+                if (vf_enabled) {
+                    tr_rgba_t base = vf_prs ? pal->accent_press
+                                   : vf_hot ? pal->accent_hover : pal->accent;
+                    tr_panel_draw_primary_btn_chrome(g, cr, l->direct_totp_verify, 8.0, base, pal);
+                    tr_panel_draw_text_box(g, cr, vf_label, l->direct_totp_verify.x,
+                                           l->direct_totp_verify.y, l->direct_totp_verify.w,
+                                           l->direct_totp_verify.h, &f_pbtn, pal->accent_fg);
+                } else {
+                    tr_panel_draw_secondary_btn(g, cr, l->direct_totp_verify, vf_label, true,
+                                               false, false, &f_pbtn, pal);
+                }
+
+                if (st->direct_totp_error[0]) {
+                    double err_w = l->direct_totp_qr.x - 14.0 - (l->share_card.x + (double)TR_CARD_PAD);
+                    if (err_w < 100.0) err_w = 100.0;
+                    tr_panel_draw_text_box(g, cr, st->direct_totp_error,
+                                           l->share_card.x + (double)TR_CARD_PAD,
+                                           totp_top + 138.0, err_w, 16.0,
+                                           &f_sub, pal->warning);
+                }
+            } else {
+                double note_x = l->share_card.x + (double)TR_CARD_PAD;
+                double note_w = l->direct_totp_reset.x - 12.0 - note_x;
+                if (note_w < 80.0) note_w = 80.0;
+                tr_panel_draw_text_box(g, cr,
+                                       "TOTP is bound. Reset if you change devices.",
+                                       note_x, totp_top + 62.0, note_w, 40.0, &f_hint, pal->fg_secondary);
+                bool rs_hot = hovered.kind == TR_HIT_DIRECT_RESET;
+                bool rs_prs = pressed.kind == TR_HIT_DIRECT_RESET;
+                bool rs_confirm = now_ms < st->direct_reset_confirm_until_ms;
+                const char *rs_label = rs_confirm ? "Confirm reset" : "Reset TOTP";
+                tr_panel_fill_stroke_rounded_rect(g, cr, l->direct_totp_reset.x, l->direct_totp_reset.y,
+                                                  l->direct_totp_reset.w, l->direct_totp_reset.h, 8.0,
+                                                  rs_prs ? pal->press : rs_hot ? pal->hover : tr_panel_rgba_with_alpha(pal->fg, 0.05),
+                                                  rs_confirm ? pal->warning : rs_hot ? pal->border_strong : pal->border,
+                                                  rs_confirm ? 1.4 : 1.0);
+                tr_panel_draw_text_box(g, cr, rs_label, l->direct_totp_reset.x,
+                                       l->direct_totp_reset.y, l->direct_totp_reset.w,
+                                       l->direct_totp_reset.h, &f_pbtn,
+                                       rs_confirm ? pal->warning : pal->fg);
             }
         }
     } else if (st->share_tab == TR_TAB_EASYTIER) {
         double badge_x = l->share_card.x + (double)TR_CARD_PAD;
         double badge_y = l->share_card.y + (double)TR_CARD_PAD;
-        tr_rgba_t dot = st->et_running ? pal->emerald : tr_panel_rgba_with_alpha(pal->fg, 0.28);
-        tr_panel_draw_circle_dot(g, cr, badge_x + 6.0, badge_y + 10.0, 4.0, dot);
-        tr_panel_draw_text_box(g, cr, "EasyTier", badge_x + 18.0, badge_y, 200.0, 22.0,
-                               &f_host, pal->fg);
+        tr_rgba_t tile_bg = st->et_installed ? pal->accent_bg : tr_panel_rgba_with_alpha(pal->fg, 0.06);
+        tr_rgba_t tile_fg = st->et_installed ? pal->accent_icon : pal->fg_muted;
+        tr_panel_fill_stroke_rounded_rect(g, cr, badge_x, badge_y, 40.0, 40.0, 10.0,
+                                          tile_bg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+        tr_panel_draw_icon_network(g, cr, badge_x + 20.0, badge_y + 20.0, tile_fg);
+
+        double text_x = badge_x + 52.0;
+        double text_w = (l->share_card.x + l->share_card.w - (double)TR_CARD_PAD) - text_x;
+        tr_panel_draw_text_box(g, cr, "EasyTier", text_x, l->share_card.y + 15.0,
+                               text_w, 22.0, &f_host, pal->fg);
 
         if (!st->et_installed) {
-            tr_panel_draw_text_box(g, cr, "easytier-core wasn't found on this system.",
-                                   badge_x, badge_y + 30.0,
-                                   l->share_card.w - 2.0 * (double)TR_CARD_PAD, 20.0,
-                                   &f_hint, pal->fg_muted);
-            bool dl_hot = hovered.kind == TR_HIT_ET_DOWNLOAD;
-            bool dl_prs = pressed.kind == TR_HIT_ET_DOWNLOAD;
-            tr_panel_draw_secondary_btn(g, cr, l->et_download, "Get EasyTier", false,
-                                       dl_hot, dl_prs, &f_pbtn, pal);
+            const char *hint_txt = "EasyTier isn't installed.";
+            const char *link_txt = "Get EasyTier";
+            double prefix_w = l->et_link_prefix_w > 0.0 ? l->et_link_prefix_w
+                                                         : (l->et_download.x - text_x - 4.0);
+            double link_h = l->et_link_text_h > 0.0 ? l->et_link_text_h : 15.0;
+            tr_panel_draw_text_box(g, cr, hint_txt, text_x, l->share_card.y + 37.0,
+                                   prefix_w + 2.0, 18.0, &f_hint, pal->warning);
+            bool link_hot = (hovered.kind == TR_HIT_ET_DOWNLOAD);
+            bool link_prs = (pressed.kind == TR_HIT_ET_DOWNLOAD);
+            tr_rgba_t link_col = link_prs ? pal->accent_press
+                               : link_hot ? pal->accent_hover
+                                          : pal->accent_icon;
+            tr_panel_draw_text_box(g, cr, link_txt, l->et_download.x, l->et_download.y,
+                                   l->et_download.w, l->et_download.h, &f_hint, link_col);
+            if (link_hot || link_prs) {
+                double ul_y = floor(l->et_download.y + (l->et_download.h + link_h) * 0.5) - 0.5;
+                tr_panel_draw_hline(g, cr, l->et_download.x,
+                                    l->et_download.x + l->et_download.w - 2.0, ul_y, link_col);
+            }
         } else {
             bool tg_hot = hovered.kind == TR_HIT_ET_TOGGLE;
             tr_panel_draw_toggle_switch(g, cr, l->et_toggle, st->et_running, tg_hot, pal);
-
-            tr_panel_draw_text_box(g, cr,
-                                   st->et_config_path[0] ? st->et_config_path : "No config selected",
-                                   badge_x, badge_y + 30.0,
-                                   l->share_card.w - 2.0 * (double)TR_CARD_PAD - 52.0, 20.0,
-                                   &f_hint, st->et_config_path[0] ? pal->fg_secondary : pal->fg_muted);
 
             char status[96];
             if (st->et_running) {
@@ -356,9 +493,19 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             } else {
                 snprintf(status, sizeof(status), "Stopped");
             }
-            tr_panel_draw_text_box(g, cr, status, badge_x, badge_y + 50.0,
+            tr_panel_draw_text_box(g, cr, status, text_x, l->share_card.y + 37.0,
+                                   l->et_toggle.x - text_x - 8.0, 18.0, &f_hint,
+                                   st->et_running ? pal->fg_secondary : pal->fg_secondary);
+
+            tr_panel_draw_hline(g, cr, l->share_card.x + (double)TR_CARD_PAD,
+                                l->share_card.x + l->share_card.w - (double)TR_CARD_PAD,
+                                l->share_card.y + 66.5, pal->divider);
+
+            tr_panel_draw_text_box(g, cr,
+                                   st->et_config_path[0] ? st->et_config_path : "No config selected",
+                                   badge_x, l->share_card.y + 75.0,
                                    l->share_card.w - 2.0 * (double)TR_CARD_PAD, 18.0,
-                                   &f_sub, pal->fg_muted);
+                                   &f_hint, st->et_config_path[0] ? pal->fg_secondary : pal->fg_muted);
 
             bool imp_hot = hovered.kind == TR_HIT_ET_IMPORT;
             bool imp_prs = pressed.kind == TR_HIT_ET_IMPORT;

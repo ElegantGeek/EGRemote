@@ -55,8 +55,10 @@ struct DirectNetworkConfig: Equatable, Sendable {
         let secret = (dict["totpSecret"] as? String) ?? ""
         let migrated = secret.isEmpty ? legacyToken : secret
         self.totpSecret = Totp.isValidSecret(migrated) ? migrated : ""
-        self.totpBound = JSONObject.bool(dict, "totpBound") ?? false
-        self.totpQrShown = JSONObject.bool(dict, "totpQrShown") ?? false
+        let parsedBound = JSONObject.bool(dict, "totpBound") ?? false
+        self.totpBound = self.totpSecret.isEmpty ? false : parsedBound
+        // Pending profiles always expose the pairing QR; bound profiles never do.
+        self.totpQrShown = self.totpSecret.isEmpty ? false : !self.totpBound
     }
 
     static func constantTimeEqual(_ a: String, _ b: String) -> Bool {

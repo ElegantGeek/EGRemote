@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('x64','arm64')][string]$Architecture='x64',
-    [string]$Version='2.1.0',
+    [string]$Version='2.2.0',
     [string]$Cache=(Join-Path $env:LOCALAPPDATA 'EGRemoteBuild'),
     [switch]$Tests,
     [switch]$UnitTests,

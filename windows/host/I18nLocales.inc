@@ -106,7 +106,18 @@ constexpr char kZhHansBlob[] =
     "{n} 小时前\0"
     "{n} 天前\0"
     "要使用远程解锁，请用官方安装程序将 EGRemote 安装到受保护的系统文件夹中。\0"
-    "已为此文件夹关闭远程解锁。如需使用远程解锁，请选择受保护的系统文件夹（如 Program Files）。\0";
+    "已为此文件夹关闭远程解锁。如需使用远程解锁，请选择受保护的系统文件夹（如 Program Files）。\0"
+    "EasyTier\0"
+    "运行中\0"
+    "已停止\0"
+    "退出码 {code}\0"
+    "导入 TOML\0"
+    "启动\0"
+    "停止\0"
+    "获取 EasyTier\0"
+    "尚未选择配置文件。\0"
+    "选择 TOML 配置文件…\0"
+    "尚未安装 EasyTier。\0";
 
 
 constexpr char kZhHantBlob[] =
@@ -217,7 +228,18 @@ constexpr char kZhHantBlob[] =
     "{n} 小時前\0"
     "{n} 天前\0"
     "若要使用遠端解鎖，請用官方安裝程式將 EGRemote 安裝到受保護的系統資料夾。\0"
-    "已為此資料夾關閉遠端解鎖。如需使用遠端解鎖，請選擇受保護的系統資料夾（如 Program Files）。\0";
+    "已為此資料夾關閉遠端解鎖。如需使用遠端解鎖，請選擇受保護的系統資料夾（如 Program Files）。\0"
+    "EasyTier\0"
+    "執行中\0"
+    "已停止\0"
+    "退出碼 {code}\0"
+    "匯入 TOML\0"
+    "啟動\0"
+    "停止\0"
+    "取得 EasyTier\0"
+    "尚未選擇設定檔。\0"
+    "選擇 TOML 設定檔…\0"
+    "尚未安裝 EasyTier。\0";
 
 
 constexpr char kJaBlob[] =
@@ -328,7 +350,18 @@ constexpr char kJaBlob[] =
     "{n}時間前\0"
     "{n}日前\0"
     "リモートロック解除を使うには、公式インストーラーで EGRemote を保護されたシステムフォルダーにインストールしてください。\0"
-    "このフォルダーではリモートロック解除はオフになっています。使用するには、Program Files などの保護されたシステムフォルダーを選んでください。\0";
+    "このフォルダーではリモートロック解除はオフになっています。使用するには、Program Files などの保護されたシステムフォルダーを選んでください。\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";
 
 
 constexpr char kKoBlob[] =
@@ -439,7 +472,18 @@ constexpr char kKoBlob[] =
     "{n}시간 전\0"
     "{n}일 전\0"
     "원격 잠금 해제를 사용하려면 공식 설치 프로그램으로 EGRemote를 보호된 시스템 폴더에 설치하세요.\0"
-    "이 폴더에서는 원격 잠금 해제가 꺼져 있습니다. 사용하려면 Program Files 같은 보호된 시스템 폴더를 선택하세요.\0";
+    "이 폴더에서는 원격 잠금 해제가 꺼져 있습니다. 사용하려면 Program Files 같은 보호된 시스템 폴더를 선택하세요.\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";
 
 
 constexpr char kDeBlob[] =
@@ -550,7 +594,18 @@ constexpr char kDeBlob[] =
     "vor {n} Std.\0"
     "vor {n} T.\0"
     "Installieren Sie EGRemote für die Fernentsperrung mit dem offiziellen Installationsprogramm in einem geschützten Systemordner.\0"
-    "Die Fernentsperrung ist für diesen Ordner deaktiviert. Wählen Sie einen geschützten Systemordner wie „Program Files“, um sie zu nutzen.\0";
+    "Die Fernentsperrung ist für diesen Ordner deaktiviert. Wählen Sie einen geschützten Systemordner wie „Program Files“, um sie zu nutzen.\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";
 
 
 constexpr char kFrBlob[] =
@@ -661,7 +716,18 @@ constexpr char kFrBlob[] =
     "il y a {n} h\0"
     "il y a {n} j\0"
     "Pour utiliser le déverrouillage à distance, installez EGRemote dans un dossier système protégé avec le programme d’installation officiel.\0"
-    "Le déverrouillage à distance est désactivé pour ce dossier. Pour l’utiliser, choisissez un dossier système protégé comme Program Files.\0";
+    "Le déverrouillage à distance est désactivé pour ce dossier. Pour l’utiliser, choisissez un dossier système protégé comme Program Files.\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";
 
 
 constexpr char kEsBlob[] =
@@ -772,7 +838,18 @@ constexpr char kEsBlob[] =
     "hace {n} h\0"
     "hace {n} d\0"
     "Para usar el desbloqueo remoto, instala EGRemote en una carpeta protegida del sistema con el instalador oficial.\0"
-    "El desbloqueo remoto está desactivado para esta carpeta. Para usarlo, elige una carpeta protegida del sistema, como Program Files.\0";
+    "El desbloqueo remoto está desactivado para esta carpeta. Para usarlo, elige una carpeta protegida del sistema, como Program Files.\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";
 
 
 constexpr char kPtBlob[] =
@@ -883,4 +960,15 @@ constexpr char kPtBlob[] =
     "há {n} h\0"
     "há {n} d\0"
     "Para usar o desbloqueio remoto, instale o EGRemote em uma pasta protegida do sistema com o instalador oficial.\0"
-    "O desbloqueio remoto está desativado para esta pasta. Para usá-lo, escolha uma pasta protegida do sistema, como Program Files.\0";
+    "O desbloqueio remoto está desativado para esta pasta. Para usá-lo, escolha uma pasta protegida do sistema, como Program Files.\0"
+    "EasyTier\0"
+    "Running\0"
+    "Stopped\0"
+    "Exited with code {code}\0"
+    "Import TOML\0"
+    "Start\0"
+    "Stop\0"
+    "Get EasyTier\0"
+    "No configuration file selected.\0"
+    "Select a TOML configuration…\0"
+    "EasyTier isn’t installed.\0";

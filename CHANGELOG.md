@@ -5,6 +5,19 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
 
+## v2.2.0 (2027-01-01)
+
+### Cross-platform TOTP pairing flow
+- macOS 面板同步 TOTP 绑定流程：连接二维码固定使用直连 shareUrl，TOTP 独立展示 otpauth 二维码、复制 TOTP 链接、6 位动态码输入与“验证并绑定”；待绑定状态常驻，校验成功（窗口期与防重放）后收起绑定通道，已绑定时提供二次确认的“重置 TOTP”。
+- Linux 主机新增 `POST /api/direct` 的 `verifyTotp` 分支（已绑定 409、重放 400、无效/过期 400、成功后持久化并清空配对状态），响应同步返回配对状态与 `qrUrl`。
+- Linux 面板同步 TOTP 绑定交互：分离连接二维码与 TOTP 配对二维码，新增复制 TOTP 链接、6 位验证码输入/键盘输入、验证绑定、错误提示、已绑定说明与二次确认重置。
+- macOS/Windows/Linux 的 TOTP 绑定二维码与连接二维码彻底解耦，已绑定后不再显示或下发配对 `qrUrl`。
+
+### EasyTier page aligned with Tailscale
+- Windows/macOS/Linux 的 EasyTier 页面统一为与 Tailscale 相同的 40×40 图标块、标题/副标题布局；未安装时显示橙色“尚未安装 EasyTier”并在同一行提供“获取 EasyTier”行内链接，隐藏配置与启停控件。
+- Windows EasyTier 文案纳入本地化范围（含简繁中文翻译，其余语言保持英文回退）。
+- Linux EasyTier 页面补充图标块、分隔线、配置路径与按钮布局，未安装提示与行内链接与 Tailscale 页面一致。
+
 ## v2.1.0 (2027-01-01)
 
 ### Windows TOTP pairing flow

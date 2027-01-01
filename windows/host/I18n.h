@@ -146,6 +146,19 @@ enum class Key {
     ErrRemoteUnlockFolder,
     InstRemoteUnlockFolder,
 
+    // EasyTier panel page
+    EtCardTitle,
+    EtActive,
+    EtInactive,
+    EtExitCodeFmt,
+    EtBrowse,
+    EtStart,
+    EtStop,
+    EtDownloadLink,
+    EtNoConfig,
+    EtConfigPlaceholder,
+    EtNotInstalled,
+
     // English-only technical errors (non-English tables omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,
@@ -160,19 +173,6 @@ enum class Key {
     VddFailedBodyFmt, // "Could not set up virtual display: {error}"
     AiDirectFailed,
     AiTailscaleFailed,
-
-    // EasyTier panel page (English-only tail; other locales fall back to English)
-    EtCardTitle,
-    EtActive,
-    EtInactive,
-    EtExitCodeFmt,
-    EtBrowse,
-    EtStart,
-    EtStop,
-    EtDownloadLink,
-    EtNoConfig,
-    EtConfigPlaceholder,
-    EtNotInstalled,
 
     Count
 };

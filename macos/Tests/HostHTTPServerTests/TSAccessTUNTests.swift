@@ -210,6 +210,7 @@ final class TSAccessTUNTests: XCTestCase {
                 directTotpBound: false,
                 directTotpQrShown: directEnabled,
                 directTotpSecret: (directEnabled ? TestTOTP.secret : ""),
+                directTotpURI: nil,
                 directInterfaces: [],
                 selectedDirectAddress: "",
                 directError: nil,
@@ -221,7 +222,7 @@ final class TSAccessTUNTests: XCTestCase {
                 shareTab: .tailscale,
                 aiCopiedTarget: nil,
                 updaterState: .idle,
-                appVersion: "2.1.0"
+                appVersion: "2.2.0"
             )
         }
 

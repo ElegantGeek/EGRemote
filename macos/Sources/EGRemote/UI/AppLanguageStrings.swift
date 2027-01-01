@@ -19,6 +19,9 @@ extension AppLanguage {
                 }
             }
             for (key, value) in zip(pairKeys, pairStrings[code] ?? []) { table[key] = value }
+            if let totpValues = directTotpStrings[code] {
+                for (key, value) in zip(directTotpKeys, totpValues) { table[key] = value }
+            }
             result[code] = table
         }
         return result
@@ -206,8 +209,8 @@ extension AppLanguage {
         EasyTier
         Running
         Stopped
-        EasyTier is not installed. Install it, then restart EGRemote.
-        Download EasyTier
+        EasyTier isn’t installed.
+        Get EasyTier
         Choose…
         Choose a TOML config file
         Start
@@ -291,8 +294,8 @@ extension AppLanguage {
         EasyTier
         运行中
         已停止
-        未检测到 EasyTier，请先安装后重启 EGRemote。
-        下载 EasyTier
+        尚未安装 EasyTier。
+        获取 EasyTier
         选择…
         请选择 TOML 配置文件
         启动
@@ -376,8 +379,8 @@ extension AppLanguage {
         EasyTier
         執行中
         已停止
-        未偵測到 EasyTier，請先安裝後重新啟動 EGRemote。
-        下載 EasyTier
+        尚未安裝 EasyTier。
+        取得 EasyTier
         選擇…
         請選擇 TOML 設定檔
         啟動
@@ -461,8 +464,8 @@ extension AppLanguage {
         EasyTier
         実行中
         停止中
-        EasyTier が見つかりません。インストール後に EGRemote を再起動してください。
-        EasyTier をダウンロード
+        EasyTier がインストールされていません。
+        EasyTier を入手
         選択…
         TOML 設定ファイルを選択してください
         開始
@@ -546,8 +549,8 @@ extension AppLanguage {
         EasyTier
         실행 중
         중지됨
-        EasyTier가 설치되지 않았습니다. 설치 후 EGRemote를 다시 시작하세요.
-        EasyTier 다운로드
+        EasyTier가 설치되어 있지 않습니다.
+        EasyTier 받기
         선택…
         TOML 설정 파일을 선택하세요
         시작
@@ -631,8 +634,8 @@ extension AppLanguage {
         EasyTier
         Läuft
         Gestoppt
-        EasyTier ist nicht installiert. Installiere es und starte EGRemote neu.
-        EasyTier herunterladen
+        EasyTier ist nicht installiert.
+        EasyTier holen
         Auswählen…
         TOML-Konfigurationsdatei auswählen
         Starten
@@ -716,8 +719,8 @@ extension AppLanguage {
         EasyTier
         En cours d’exécution
         Arrêté
-        EasyTier n’est pas installé. Installez-le, puis redémarrez EGRemote.
-        Télécharger EasyTier
+        EasyTier n’est pas installé.
+        Obtenir EasyTier
         Choisir…
         Choisir un fichier de configuration TOML
         Démarrer
@@ -801,8 +804,8 @@ extension AppLanguage {
         EasyTier
         En ejecución
         Detenido
-        EasyTier no está instalado. Instálalo y reinicia EGRemote.
-        Descargar EasyTier
+        EasyTier no está instalado.
+        Obtener EasyTier
         Elegir…
         Elige un archivo de configuración TOML
         Iniciar
@@ -886,8 +889,8 @@ extension AppLanguage {
         EasyTier
         Em execução
         Parado
-        EasyTier não está instalado. Instale-o e reinicie o EGRemote.
-        Baixar EasyTier
+        EasyTier não está instalado.
+        Obter EasyTier
         Escolher…
         Escolha um arquivo de configuração TOML
         Iniciar

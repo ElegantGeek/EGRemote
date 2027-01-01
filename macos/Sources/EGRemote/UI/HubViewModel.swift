@@ -30,6 +30,7 @@ struct HubState: Equatable {
     let directTotpBound: Bool
     let directTotpQrShown: Bool
     let directTotpSecret: String
+    let directTotpURI: String?
     let directInterfaces: [DirectNetworkInterface]
     let selectedDirectAddress: String
     let directError: String?
@@ -60,8 +61,8 @@ struct HubState: Equatable {
         ).map { DirectNetwork.baseURL(ip: $0, port: directPort) }
     }
 
-    var directQRURL: String? {
-        guard directTotpQrShown, !directTotpBound, !directTotpSecret.isEmpty else { return nil }
+    var directTotpURI: String? {
+        guard directEnabled, !directTotpBound, !directTotpSecret.isEmpty else { return nil }
         return Self.activeDirectIP(
             enabled: directEnabled,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
@@ -260,8 +261,8 @@ final class HubViewModel {
         ).map { DirectNetwork.baseURL(ip: $0, port: directPort) }
     }
 
-    var directQRURL: String? {
-        guard directTotpQrShown, !directTotpBound, !directTotpSecret.isEmpty else { return nil }
+    var directTotpURI: String? {
+        guard directEnabled, !directTotpBound, !directTotpSecret.isEmpty else { return nil }
         return HubState.activeDirectIP(
             enabled: directEnabled,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
@@ -334,6 +335,7 @@ final class HubViewModel {
             directTotpBound: directTotpBound,
             directTotpQrShown: directTotpQrShown,
             directTotpSecret: directTotpSecret,
+            directTotpURI: directTotpURI,
             directInterfaces: directInterfaces,
             selectedDirectAddress: selectedDirectAddress,
             directError: directError,
@@ -601,6 +603,18 @@ final class HubViewModel {
                 NSLog("EGRemote Direct Network: %@", error.localizedDescription)
             }
             self?.refreshLocal()
+        }
+    }
+
+    func verifyDirectTotp(_ code: String, completion: @escaping @MainActor (String?) -> Void) {
+        host.bindDirectTotp(code: code) { [weak self] result in
+            switch result {
+            case .success:
+                self?.refreshLocal()
+                completion(nil)
+            case .failure(let error):
+                completion(error.localizedDescription)
+            }
         }
     }
 

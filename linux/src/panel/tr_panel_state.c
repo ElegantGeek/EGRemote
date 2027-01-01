@@ -49,6 +49,8 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
         st->direct_url[0] = '\0';
         st->direct_qr_valid = false;
         st->direct_qr_url[0] = '\0';
+        st->direct_totp_qr_valid = false;
+        st->direct_totp_qr_url[0] = '\0';
         return;
     }
     if (st->direct_addr_index >= st->direct_addr_count) {
@@ -57,21 +59,34 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     const char *addr = st->direct_addrs[st->direct_addr_index];
     tr_host_format_direct_share_url(addr, st->direct_port, NULL,
                                     st->direct_url, sizeof(st->direct_url));
+
+    /* Connection QR always shows the selected viewer URL. */
+    if (!st->direct_qr_valid || strcmp(st->direct_qr_url, st->direct_url) != 0) {
+        size_t len = strlen(st->direct_url);
+        st->direct_qr_valid = len > 0 && miniqr_encode((const uint8_t *)st->direct_url, len, st->direct_qr_buf);
+        if (st->direct_qr_valid) {
+            snprintf(st->direct_qr_url, sizeof(st->direct_qr_url), "%s", st->direct_url);
+        } else {
+            st->direct_qr_url[0] = '\0';
+        }
+    }
+
+    /* Pending TOTP enrollment QR is independent from the connection QR. */
     const char *qr_target = st->direct_qr_target;
     if (!qr_target[0] || st->direct_totp_bound) {
-        st->direct_qr_valid = false;
-        st->direct_qr_url[0] = '\0';
+        st->direct_totp_qr_valid = false;
+        st->direct_totp_qr_url[0] = '\0';
         return;
     }
-    if (st->direct_qr_valid && strcmp(st->direct_qr_url, qr_target) == 0) {
+    if (st->direct_totp_qr_valid && strcmp(st->direct_totp_qr_url, qr_target) == 0) {
         return;
     }
     size_t len = strlen(qr_target);
-    st->direct_qr_valid = miniqr_encode((const uint8_t *)qr_target, len, st->direct_qr_buf);
-    if (st->direct_qr_valid) {
-        snprintf(st->direct_qr_url, sizeof(st->direct_qr_url), "%s", qr_target);
+    st->direct_totp_qr_valid = miniqr_encode((const uint8_t *)qr_target, len, st->direct_totp_qr_buf);
+    if (st->direct_totp_qr_valid) {
+        snprintf(st->direct_totp_qr_url, sizeof(st->direct_totp_qr_url), "%s", qr_target);
     } else {
-        st->direct_qr_url[0] = '\0';
+        st->direct_totp_qr_url[0] = '\0';
     }
 }
 
@@ -409,6 +424,7 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
         int64_t dp = tr_jv_i64(tr_jv_get(dn, "port"), 7444);
         if (dp > 0 && dp <= 65535) st->direct_port = (uint16_t)dp;
         st->direct_totp_bound = tr_jv_bool(tr_jv_get(dn, "totpBound"), false);
+        st->direct_totp_qr_shown = tr_jv_bool(tr_jv_get(dn, "totpQrShown"), false);
         const char *dqr = tr_jv_str(tr_jv_get(dn, "qrUrl"), NULL);
         snprintf(st->direct_qr_target, sizeof(st->direct_qr_target), "%s", dqr ? dqr : "");
         const char *derr = tr_jv_str(tr_jv_get(dn, "error"), NULL);
@@ -541,8 +557,13 @@ bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_s
     int64_t dp = tr_jv_i64(tr_jv_get(root, "port"), TR_DIRECT_DEFAULT_PORT);
     if (dp > 0 && dp <= 65535) st->direct_port = (uint16_t)dp;
     st->direct_totp_bound = tr_jv_bool(tr_jv_get(root, "totpBound"), false);
+    st->direct_totp_qr_shown = tr_jv_bool(tr_jv_get(root, "totpQrShown"), false);
+    const char *dqr = tr_jv_str(tr_jv_get(root, "qrUrl"), NULL);
+    snprintf(st->direct_qr_target, sizeof(st->direct_qr_target), "%s",
+             (dqr && !st->direct_totp_bound) ? dqr : "");
     st->direct_error[0] = '\0';
     tr_json_free(root);
+    tr_panel_update_direct_url_and_qr(st);
     return true;
 }
 
@@ -682,6 +703,7 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }
         changed |= copy_str_changed(dst->direct_qr_target, sizeof(dst->direct_qr_target), src->direct_qr_target);
         if (dst->direct_totp_bound != src->direct_totp_bound) { dst->direct_totp_bound = src->direct_totp_bound; changed = true; }
+        if (dst->direct_totp_qr_shown != src->direct_totp_qr_shown) { dst->direct_totp_qr_shown = src->direct_totp_qr_shown; changed = true; }
         changed |= copy_str_changed(dst->direct_error, sizeof(dst->direct_error), src->direct_error);
 
         if (dst->et_installed != src->et_installed) { dst->et_installed = src->et_installed; changed = true; }
@@ -738,11 +760,23 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
 
     bool prev_qr = dst->qr_valid;
     bool prev_dqr = dst->direct_qr_valid;
+    bool prev_totp_qr = dst->direct_totp_qr_valid;
     tr_panel_init_state_defaults(dst);
     changed |= tr_panel_sync_peer_incoming_flags(dst);
     update_qr_cache(dst);
     tr_panel_update_direct_url_and_qr(dst);
-    if (dst->qr_valid != prev_qr || dst->direct_qr_valid != prev_dqr) changed = true;
+    if (dst->qr_valid != prev_qr || dst->direct_qr_valid != prev_dqr ||
+        dst->direct_totp_qr_valid != prev_totp_qr) changed = true;
+    if (dst->direct_totp_bound) {
+        if (dst->direct_totp_code[0] || dst->direct_totp_editing || dst->direct_totp_error[0] ||
+            dst->direct_totp_verifying) {
+            dst->direct_totp_code[0] = '\0';
+            dst->direct_totp_editing = false;
+            dst->direct_totp_error[0] = '\0';
+            dst->direct_totp_verifying = false;
+            changed = true;
+        }
+    }
     return changed;
 }
 
@@ -772,6 +806,7 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     snprintf(st->direct_qr_target, sizeof(st->direct_qr_target),
              "otpauth://totp/EGRemote:omarchy-workstation?secret=" "JBSWY3DPEHPK3PXP&issuer=EGRemote&period=30&digits=6");
     st->direct_totp_bound = false;
+    st->direct_totp_qr_shown = true;
     snprintf(st->direct_addrs[0], sizeof(st->direct_addrs[0]), "192.168.1.42");
     st->direct_addr_count = 1;
     st->direct_addr_index = 0;

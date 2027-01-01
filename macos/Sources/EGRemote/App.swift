@@ -137,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         server.onTotpBound = { [host] in host.markTotpBound() }
+        host.verifyDirectTotpHandler = { [server] code in await server.verifyDirectTotp(code: code) }
         host.onDirectEnabledChanged = { [weak self] enabled in
             guard let self else { return }
             self.tailnetRecovery.reconcileAutoRecovery(isConnected: self.isTailnetOnline)

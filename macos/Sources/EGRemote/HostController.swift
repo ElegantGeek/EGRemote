@@ -58,6 +58,7 @@ final class HostController {
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
     var onDirectEnabledChanged: ((Bool) -> Void)?
+    var verifyDirectTotpHandler: (@MainActor (String) async -> DirectTotpBindResult)?
     private var directUpdating = false
     private var directWaiters: [@MainActor () -> Void] = []
     var restoreTask: Task<Void, Never>?
@@ -231,6 +232,38 @@ final class HostController {
         try? SettingsStore.saveDirectNetwork(directConfig)
     }
 
+    func bindDirectTotp(code: String, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
+        guard let verifyDirectTotpHandler else {
+            completion(.failure(PlatformError("Host unavailable.", status: 500)))
+            return
+        }
+        Task { @MainActor [weak self] in
+            let outcome = await verifyDirectTotpHandler(code)
+            guard let self else {
+                completion(.failure(PlatformError("Host unavailable.", status: 500)))
+                return
+            }
+            switch outcome {
+            case .alreadyBound:
+                completion(.failure(PlatformError("TOTP is already bound.", status: 409)))
+            case .replayed:
+                completion(.failure(PlatformError("Verification code already used.", status: 400)))
+            case .invalid:
+                completion(.failure(PlatformError("Invalid or expired verification code.", status: 400)))
+            case .bound:
+                self.directConfig.totpBound = true
+                self.directConfig.totpQrShown = false
+                do {
+                    try SettingsStore.saveDirectNetwork(self.directConfig)
+                    self.directError = nil
+                    completion(.success(()))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+    }
+
     func directStatusPayload() -> [String: Any] {
         let ifaces = DirectNetwork.interfaces()
         let showQR = directConfig.totpQrShown && !directConfig.totpBound && !directConfig.totpSecret.isEmpty
@@ -328,6 +361,13 @@ final class HostController {
                 response = payload
             case ("POST", "/api/direct"):
                 let parsed = try parseDirectPost(req)
+                if let verifyCode = parsed.verifyTotp {
+                    _ = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                        bindDirectTotp(code: verifyCode) { cont.resume(with: $0) }
+                    }
+                    response = directStatusPayload()
+                    break
+                }
                 _ = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<DirectNetworkConfig, Error>) in
                     updateDirect(enabled: parsed.enabled, port: parsed.port, rotateTotp: parsed.rotateTotp) { cont.resume(with: $0) }
                 }
