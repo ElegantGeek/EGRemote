@@ -61,13 +61,6 @@ struct HubState: Equatable {
         ).map { DirectNetwork.baseURL(ip: $0, port: directPort) }
     }
 
-    var directTotpURI: String? {
-        guard directEnabled, !directTotpBound, !directTotpSecret.isEmpty else { return nil }
-        return Self.activeDirectIP(
-            enabled: directEnabled,
-            interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.otpauthURL(secret: directTotpSecret, hostname: $0) }
-    }
 }
 
 @MainActor
