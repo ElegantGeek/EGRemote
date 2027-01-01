@@ -4,7 +4,7 @@
 ## 功能
 - 以上游 TailRemote v2.6.1（提交 322f71e）为基线做薄 fork，恢复 Tailscale/Tailnet、mDNS 广播、三端宿主面板、远程更新与远程语言包下载等上游能力
 - 品牌与包名统一为 EGRemote：应用名、安装包、桌面文件、服务名、bundle id（com.elegantgeek.egremote）、图标与 9 种语言 README/文案；保留原作者 Lewis Orton 署名、AGPL-3.0 许可与上游来源说明
-- Direct（LAN/VPN）认证由静态码替换为 6 位数字 TOTP（RFC 6238 HMAC-SHA1，30 秒周期，±1 步窗口，防重放），三端面板显示 otpauth 二维码并支持重置 TOTP；旧 /T/、/t/ 短链仅跳转不再自动登录
+- Direct（LAN/VPN）认证由静态码替换为 6 位数字 TOTP（RFC 6238 HMAC-SHA1，30 秒周期，±1 步窗口，防重放），三端面板显示 otpauth 二维码并支持重置 TOTP；Windows 面板提供待绑定二维码/复制链接/6 位动态码验证绑定与确认重置；旧 /T/、/t/ 短链仅跳转不再自动登录
 - 三端按 IP 失败限流：30 秒窗口内 5 次失败触发锁定，锁定时长 30s→60s→120s…递增封顶 1 小时，成功登录清零
 - 新增 POST /api/power 与观看端顶栏长按 1.5 秒快捷正常关机；三端实现优雅关机（Windows ExitWindowsEx 非强制、Linux systemctl/loginctl poweroff、macOS osascript shut down）
 - 观看端新增手机触屏全屏按钮（含 iOS webkitEnterFullscreen 回退）与 6 位数字 TOTP 输入，9 份语言包同步
@@ -37,5 +37,5 @@ Linux：ctest --test-dir build-linux --output-on-failure；macOS：swift test（
 1) 在目标机器安装对应平台安装器并启动宿主。2) Tailscale 模式使用 Tailnet HTTPS 地址；Direct 模式在面板查看 LAN/VPN 地址（默认 7444）并用验证器绑定面板的 TOTP 二维码，输入 6 位验证码登录；EasyTier 模式在 EasyTier 一级页面检测/安装官方 easytier-core、导入 TOML 配置并启停。3) 浏览器观看端支持手机触屏全屏按钮与顶栏长按 1.5 秒快捷正常关机，桌面端可远程控制、剪贴板与文件传输。4) 三端只发布安装器，Windows ARM64 为自移植实验目标。
 
 ## 版本与发布
-- 当前版本：2.0.0
+- 当前版本：2.1.0
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/EGRemote/releases

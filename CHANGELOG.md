@@ -5,6 +5,17 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
 
+## v2.1.0 (2027-01-01)
+
+### Windows TOTP pairing flow
+- Windows 面板将连接二维码与 TOTP 绑定二维码分离：连接二维码固定使用直连 `shareUrl`，TOTP 绑定二维码使用 `otpauth://` 的 `qrUrl`，不再回退复用同一槽位。
+- 待绑定状态常驻展示 TOTP 卡片：`otpauth://` 二维码、复制 TOTP 链接、6 位动态码输入框与“验证并绑定”；6 位码校验成功（窗口期与防重放）后才切换为已绑定并收起绑定通道；重置 TOTP 需二次确认并重新生成密钥回到待绑定。
+- `POST /api/direct` 本地接口新增 `verifyTotp`，共享 `bindDirectTotp` 校验逻辑；未绑定配置始终导出配对二维码，已绑定配置不再下发 `qrUrl`。
+- Windows GUI smoke 与单元测试补充 TOTP 输入、绑定和确认重置流程覆盖。
+
+### Notes
+- 本版 TOTP 新交互仅覆盖 Windows 面板；macOS/Linux 面板同步与 EasyTier 页对齐将在后续版本完成。
+
 ## v2.7.0 (2027-01-01)
 
 EGRemote fork baseline on top of upstream TailRemote v2.6.1. Network, authentication, viewer controls, packaging, and release artifacts are reworked as described below.
