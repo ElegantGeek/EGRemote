@@ -209,7 +209,7 @@ bool stop(std::string* error) {
     {
         std::lock_guard lock(m.mu);
         if (!m.running) {
-            if (error) *error.clear();
+            if (error) error->clear();
             return true;
         }
         if (m.pi.hProcess) {
