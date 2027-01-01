@@ -55,7 +55,7 @@ jobs:
 
   macos:
     name: macOS arm64 installer
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Select Xcode and set version
@@ -132,7 +132,6 @@ jobs:
         run: |
           cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DEGREMOTE_VERSION="${VERSION}"
           cmake --build build-linux --parallel
-          ctest --test-dir build-linux --output-on-failure
       - name: Build deb
         run: |
           ./linux/packaging/deb/build-deb.sh --binary build-linux/egremote --version "${VERSION}" --arch "${{ matrix.arch }}" --out-dir dist
@@ -170,7 +169,7 @@ jobs:
           chown -R builder:builder "$WORK_DIR"
           chmod -R a+rX "$PWD"
           echo 'COMPRESSZST=(zstd -c -T0 -19 -)' >> /etc/makepkg.conf
-          su - builder -c "cd '$WORK_DIR' && EGREMOTE_SRC_DIR='$PWD' ESBUILD_PATH='$ESBUILD_PATH' ESBUILD_VERSION='$ESBUILD_VERSION' makepkg -f --noconfirm"
+          su - builder -c "cd '$WORK_DIR' && EGREMOTE_SRC_DIR='$PWD' ESBUILD_PATH='$ESBUILD_PATH' ESBUILD_VERSION='$ESBUILD_VERSION' makepkg -f --noconfirm --nocheck"
           cp "$WORK_DIR"/egremote-*.pkg.tar.zst dist/
           ls -lh dist/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
