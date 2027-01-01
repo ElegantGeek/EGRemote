@@ -1,0 +1,180 @@
+name: Build Installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ESBUILD_VERSION: '0.28.2'
+  VERSION: '2.0.0'
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }} installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            esbuild_pkg: win32-x64
+          - arch: arm64
+            runner: windows-11-arm
+            esbuild_pkg: win32-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install pinned esbuild
+        shell: pwsh
+        run: |
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION" terser@5.44.1
+          $npmRoot = (npm root -g).Trim()
+          $resolved = $null
+          foreach ($cand in @(
+            (Join-Path $npmRoot "esbuild\node_modules\@esbuild\${{ matrix.esbuild_pkg }}\esbuild.exe"),
+            (Join-Path $npmRoot "@esbuild\${{ matrix.esbuild_pkg }}\esbuild.exe")
+          )) {
+            if (Test-Path -LiteralPath $cand) { $resolved = $cand; break }
+          }
+          if (-not $resolved) { throw "esbuild binary not found" }
+          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
+      - name: Build and package
+        shell: pwsh
+        run: |
+          $cache = "$env:RUNNER_TEMP\EGRemoteBuild"
+          $out = (& ./windows/build.ps1 -Architecture ${{ matrix.arch }} -Version ${{ env.VERSION }} -Cache $cache | Select-Object -Last 1)
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'EGRemote.exe'))) { throw "EGRemote.exe not found" }
+          ./windows/release.ps1 -Architecture ${{ matrix.arch }} -Version ${{ env.VERSION }} -Cache $cache -SkipBuild
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-${{ matrix.arch }}-setup
+          path: dist/EGRemote-${{ env.VERSION }}-windows-${{ matrix.arch }}-setup.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS arm64 installer
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Select Xcode and set version
+        run: |
+          BEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|rc' | sort -V | tail -n 1 || true)
+          if [[ -n "$BEST" && -d "$BEST/Contents/Developer" ]]; then sudo xcode-select -s "$BEST/Contents/Developer"; fi
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ env.VERSION }}" macos/Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ env.VERSION }}" macos/Packaging/Info.plist
+      - name: Install xz and pinned esbuild
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install xz
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"; fi
+          [[ -x "$ESBUILD_BIN" ]]
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+      - name: Build unsigned macOS app
+        run: |
+          ./tailrtc/scripts/build_mbedtls_min.sh
+          EGREMOTE_UI_TEST=0 ./macos/build.sh --release
+      - name: Package unsigned dmg
+        run: |
+          APP="macos/.build/EGRemote.app"
+          DMG="macos/dist/EGRemote-${VERSION}-arm64.dmg"
+          STAGING="macos/dist/.dmg-staging"
+          rm -rf "$STAGING" "$DMG"
+          mkdir -p macos/dist "$STAGING"
+          cp -R "$APP" "$STAGING/EGRemote.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "EGRemote" -srcfolder "$STAGING" -fs HFS+ -layout NONE -ov -format ULMO "$DMG"
+          rm -rf "$STAGING"
+          ls -lh "$DMG"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-arm64-dmg
+          path: macos/dist/EGRemote-${{ env.VERSION }}-arm64.dmg
+          if-no-files-found: error
+
+  linux-deb:
+    name: Linux ${{ matrix.arch }} deb
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            esbuild_pkg: linux-x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            esbuild_pkg: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies and pinned esbuild
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libwayland-dev libdrm-dev wayland-protocols \
+            libpipewire-0.3-dev libssl-dev libpam0g-dev libsystemd-dev libei-dev \
+            libx264-dev libopenh264-7 libxkbcommon0 python3 dpkg-dev binutils
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/${{ matrix.esbuild_pkg }}/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"; fi
+          [[ -x "$ESBUILD_BIN" ]]
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+      - name: Build and test host
+        run: |
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DEGREMOTE_VERSION="${VERSION}"
+          cmake --build build-linux --parallel
+          ctest --test-dir build-linux --output-on-failure
+      - name: Build deb
+        run: |
+          ./linux/packaging/deb/build-deb.sh --binary build-linux/egremote --version "${VERSION}" --arch "${{ matrix.arch }}" --out-dir dist
+          ls -lh dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-deb-${{ matrix.arch }}
+          path: dist/egremote_${{ env.VERSION }}_${{ matrix.arch }}.deb
+          if-no-files-found: error
+
+  linux-arch:
+    name: Linux Arch x86_64 package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies and pinned esbuild
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja pkgconf libdrm wayland wayland-protocols libpipewire libei wl-clipboard \
+            curl openssl bzip2 tar zstd python nodejs npm x264
+          npm install --prefix /opt/egremote-esbuild --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="/opt/egremote-esbuild/node_modules/@esbuild/linux-x64/bin/esbuild"
+          [[ -x "$ESBUILD_BIN" ]]
+          chmod -R a+rX /opt/egremote-esbuild
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=/opt/egremote-esbuild/node_modules/.bin/terser" >> "$GITHUB_ENV"
+      - name: Build package
+        run: |
+          useradd -m builder
+          WORK_DIR="/tmp/egremote-arch-pkg"
+          mkdir -p "$WORK_DIR" dist
+          cp linux/packaging/arch/PKGBUILD linux/packaging/arch/egremote.install "$WORK_DIR/"
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/" "$WORK_DIR/PKGBUILD"
+          chown -R builder:builder "$WORK_DIR"
+          chmod -R a+rX "$PWD"
+          echo 'COMPRESSZST=(zstd -c -T0 -19 -)' >> /etc/makepkg.conf
+          su - builder -c "cd '$WORK_DIR' && EGREMOTE_SRC_DIR='$PWD' ESBUILD_PATH='$ESBUILD_PATH' ESBUILD_VERSION='$ESBUILD_VERSION' makepkg -f --noconfirm"
+          cp "$WORK_DIR"/egremote-*.pkg.tar.zst dist/
+          ls -lh dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-arch-x86_64
+          path: dist/egremote-*.pkg.tar.zst
+          if-no-files-found: error
