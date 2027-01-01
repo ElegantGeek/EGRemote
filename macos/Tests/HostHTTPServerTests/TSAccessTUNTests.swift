@@ -222,7 +222,7 @@ final class TSAccessTUNTests: XCTestCase {
                 shareTab: .tailscale,
                 aiCopiedTarget: nil,
                 updaterState: .idle,
-                appVersion: "2.2.0"
+                appVersion: "2.3.0"
             )
         }
 

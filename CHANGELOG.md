@@ -5,6 +5,14 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
 
+## v2.3.0 (2027-01-01)
+
+### Highlights
+- Viewer toolbar layout: the shutdown button now sits directly right of the pin button, and the fullscreen button sits directly left of the display button.
+- Shutdown confirmation: tapping the shutdown button opens a confirmation dialog instead of requiring a 1.5 second long press; confirming shuts down the remote host immediately. Cancel, Escape, and outside clicks dismiss the dialog, and the toolbar stays visible while it is open.
+- Localization: all 9 viewer language packs include the shutdown confirmation strings and updated accessibility labels, with a bumped i18n version hash.
+- Version metadata: Windows/macOS/Linux version fields, installer defaults, README/RELEASE and the installer workflow are bumped to 2.3.0.
+
 ## v2.2.0 (2027-01-01)
 
 ### Cross-platform TOTP pairing flow

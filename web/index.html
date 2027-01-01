@@ -187,6 +187,23 @@
             <path d="M8 8.75v4.5" />
           </svg>
         </button>
+        <button id="powerButton" aria-haspopup="dialog" aria-expanded="false" aria-label="Shut down the remote computer" data-i18n-aria="toolbar.powerAria" title="Shut down" data-i18n-title="toolbar.powerTitle">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2.25v5.5" />
+            <path d="M10.5 4.05A5 5 0 1 1 5.5 4.05" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.power">Shut down</span>
+        </button>
+        <span class="divider" aria-hidden="true"></span>
+        <button id="full" aria-pressed="false" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
+          <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
+          </svg>
+          <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
+        </button>
         <button id="displayButton" aria-haspopup="dialog" aria-expanded="false">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5" />
@@ -241,24 +258,6 @@
             <circle class="ring-fill" cx="8" cy="8" r="6" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" pathLength="100" />
           </svg>
         </button>
-        <span class="divider" aria-hidden="true"></span>
-        <button id="full" aria-pressed="false" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
-          <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
-          </svg>
-          <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
-          </svg>
-          <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
-        </button>
-        <span class="divider" aria-hidden="true"></span>
-        <button id="powerButton" aria-label="Hold to shut down the remote computer" data-i18n-aria="toolbar.powerAria" title="Hold 1.5 seconds to shut down" data-i18n-title="toolbar.powerTitle">
-          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 2.25v5.5" />
-            <path d="M10.5 4.05A5 5 0 1 1 5.5 4.05" />
-          </svg>
-          <span class="btnLabel" data-i18n="toolbar.power">Shut down</span>
-        </button>
       </nav>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>
       <textarea
@@ -290,6 +289,24 @@
             <button type="button" data-virtual hidden data-i18n="mode.useVirtual">Use a virtual display</button>
           </fieldset>
         </template>
+      </dialog>
+      <dialog id="powerConfirm" class="powerConfirm" aria-labelledby="powerConfirmTitle" aria-describedby="powerConfirmDesc">
+        <div class="powerConfirmBody">
+          <span class="powerConfirmIcon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 2.25v5.5" />
+              <path d="M10.5 4.05A5 5 0 1 1 5.5 4.05" />
+            </svg>
+          </span>
+          <div>
+            <div id="powerConfirmTitle" class="powerConfirmTitle" data-i18n="power.confirmTitle">Shut down the remote computer?</div>
+            <p id="powerConfirmDesc" class="powerConfirmDesc" data-i18n="power.confirmBody">This will shut down the remote computer immediately.</p>
+          </div>
+        </div>
+        <div class="powerConfirmActions">
+          <button type="button" id="powerCancelButton" data-i18n="power.cancel">Cancel</button>
+          <button type="button" id="powerConfirmButton" data-i18n="power.confirm">Shut down</button>
+        </div>
       </dialog>
     </main>
   </body>

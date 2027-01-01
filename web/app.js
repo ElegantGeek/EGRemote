@@ -76,6 +76,7 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
+  const powerConfirm = $('powerConfirm');
   let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
   let hideTimer;
   let viewerHz = 60;
@@ -376,7 +377,7 @@ function startViewer() {
     scheduleHide(delay);
   }
   function canCollapse() {
-    return hasPlayedFirstFrame && !toolbarPinned && !panel.open && $('connection').hidden &&
+    return hasPlayedFirstFrame && !toolbarPinned && !panel.open && !powerConfirm.open && $('connection').hidden &&
       !$('viewer').classList.contains('bar-dragging');
   }
   function collapse() {
@@ -391,7 +392,7 @@ function startViewer() {
     const baseMs = typeof delay === 'number' ? delay : 2400;
     const waitMs = Math.max(baseMs, initialHideUntil - performance.now());
     hideTimer = setTimeout(() => {
-      if (toolbarPinned || toolbar.matches(':focus-within') || panel.open) return;
+      if (toolbarPinned || toolbar.matches(':focus-within') || panel.open || powerConfirm.open) return;
       collapse();
     }, waitMs);
   }
@@ -675,122 +676,81 @@ function startViewer() {
       button.disabled = false;
     }
   };
-  // Power button: hold 1.5s to request a normal system shutdown.
-  const POWER_HOLD_MS = 1500;
+  // Power button: tap to open a confirmation dialog, then shut down immediately.
   const powerButton = $('powerButton');
-  let powerHoldTimer = 0;
-  let powerHoldFrame = 0;
-  let powerHoldStartedAt = 0;
-  let powerHoldPointer = null;
-  let powerHoldOrigin = null;
-  let powerHoldActive = false;
+  const powerConfirmButton = $('powerConfirmButton');
+  const powerCancelButton = $('powerCancelButton');
   let powerBusy = false;
   let powerResetTimer = 0;
   const resetPowerVisual = () => {
-    powerButton.classList.remove('holding', 'armed');
-    powerButton.style.removeProperty('--hold');
+    clearTimeout(powerResetTimer);
+    powerResetTimer = 0;
+    powerButton.classList.remove('armed');
     powerButton.disabled = false;
     powerButton.removeAttribute('aria-busy');
     powerBusy = false;
   };
-  const cancelPowerHold = () => {
-    if (!powerHoldActive) return;
-    powerHoldActive = false;
-    powerHoldPointer = null;
-    powerHoldOrigin = null;
-    clearTimeout(powerHoldTimer);
-    powerHoldTimer = 0;
-    cancelAnimationFrame(powerHoldFrame);
-    powerHoldFrame = 0;
-    powerButton.classList.remove('holding');
-    powerButton.style.removeProperty('--hold');
+  const closePowerConfirm = (restoreFocus = true) => {
+    if (powerConfirm.open) powerConfirm.close();
+    powerButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) powerButton.focus({ preventScroll: true });
     scheduleHide();
   };
-  const resetPowerButton = () => {
+  const openPowerConfirm = () => {
+    if (powerBusy || powerConfirm.open) return;
+    resetPowerVisual();
+    if (panel.open) panel.close();
+    clearTimeout(hideTimer);
+    powerConfirm.show();
+    powerButton.setAttribute('aria-expanded', 'true');
+    powerCancelButton.focus({ preventScroll: true });
+  };
+  const requestPowerShutdown = async () => {
+    if (powerBusy) return;
+    if (powerConfirm.open) powerConfirm.close();
+    powerButton.setAttribute('aria-expanded', 'false');
     clearTimeout(powerResetTimer);
     powerResetTimer = 0;
-    cancelPowerHold();
-    resetPowerVisual();
-  };
-  const finishPowerRequest = async () => {
-    powerHoldActive = false;
-    clearTimeout(powerHoldTimer);
-    powerHoldTimer = 0;
-    cancelAnimationFrame(powerHoldFrame);
-    powerHoldFrame = 0;
-    powerButton.classList.remove('holding');
-    powerButton.style.removeProperty('--hold');
+    powerBusy = true;
     powerButton.classList.add('armed');
     powerButton.setAttribute('aria-busy', 'true');
-    powerBusy = true;
     try {
       await api('/api/power', 'POST', { action: 'shutdown' });
       session?.setSuppressAutoReconnect?.(true);
       transfer?.showToast?.(t('power.requested'), 5000);
-      powerResetTimer = setTimeout(resetPowerButton, 1500);
+      powerResetTimer = setTimeout(resetPowerVisual, 1500);
     } catch (error) {
-      resetPowerButton();
+      resetPowerVisual();
       transfer?.showToast?.(t('power.failed', { error: error?.message || String(error) }), 6000);
     }
   };
-  const startPowerHold = () => {
-    if (powerBusy || powerHoldActive) return;
-    clearTimeout(powerResetTimer);
-    powerResetTimer = 0;
-    resetPowerVisual();
-    powerHoldActive = true;
-    powerHoldStartedAt = performance.now();
-    powerButton.classList.add('holding');
-    clearTimeout(hideTimer);
-    powerHoldTimer = setTimeout(() => {
-      powerHoldTimer = 0;
-      if (!powerHoldActive) return;
-      cancelAnimationFrame(powerHoldFrame);
-      powerHoldFrame = 0;
-      powerHoldPointer = null;
-      powerHoldOrigin = null;
-      finishPowerRequest();
-    }, POWER_HOLD_MS);
-    const tick = (now) => {
-      if (!powerHoldActive) return;
-      const progress = Math.min(1, Math.max(0, (now - powerHoldStartedAt) / POWER_HOLD_MS));
-      powerButton.style.setProperty('--hold', progress.toFixed(3));
-      if (progress < 1) powerHoldFrame = requestAnimationFrame(tick);
-    };
-    powerHoldFrame = requestAnimationFrame(tick);
+  powerButton.onclick = () => {
+    if (powerBusy) return;
+    if (powerConfirm.open) closePowerConfirm();
+    else openPowerConfirm();
   };
-  powerButton.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (!e.isPrimary) return;
-    e.preventDefault();
-    powerHoldPointer = e.pointerId;
-    powerHoldOrigin = { x: e.clientX, y: e.clientY };
-    startPowerHold();
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!powerHoldActive || e.pointerId !== powerHoldPointer || !powerHoldOrigin) return;
-    if (Math.hypot(e.clientX - powerHoldOrigin.x, e.clientY - powerHoldOrigin.y) > 24) cancelPowerHold();
-  });
-  const endPowerPointer = (e) => {
-    if (e && powerHoldPointer !== null && e.pointerId !== undefined && e.pointerId !== powerHoldPointer) return;
-    cancelPowerHold();
+  powerConfirmButton.onclick = () => {
+    requestPowerShutdown();
   };
-  window.addEventListener('pointerup', endPowerPointer);
-  window.addEventListener('pointercancel', endPowerPointer);
-  powerButton.addEventListener('contextmenu', (e) => e.preventDefault());
-  powerButton.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
+  powerCancelButton.onclick = () => closePowerConfirm();
+  powerConfirm.addEventListener('cancel', (e) => {
     e.preventDefault();
-    if (!e.repeat) startPowerHold();
+    closePowerConfirm();
   });
-  powerButton.addEventListener('keyup', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !powerConfirm.open) return;
     e.preventDefault();
-    cancelPowerHold();
+    e.stopPropagation();
+    closePowerConfirm();
+  }, true);
+  powerConfirm.addEventListener('close', () => {
+    powerButton.setAttribute('aria-expanded', 'false');
+    scheduleHide();
   });
-  powerButton.addEventListener('blur', () => cancelPowerHold());
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancelPowerHold();
+  document.addEventListener('pointerdown', (e) => {
+    if (!powerConfirm.open) return;
+    if (powerConfirm.contains(e.target) || powerButton.contains(e.target)) return;
+    closePowerConfirm();
   });
 
   toolbar.onpointerenter = () => clearTimeout(hideTimer);

@@ -5,7 +5,7 @@ from typing import Any
 from .web_harness import LOOPBACK_OFFER_JS
 
 
-def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
+def run_bar_checks(cdp: Any, sid: str, wait_until: Any, power_requests: list[dict[str, Any]] | None = None) -> None:
     def evaluate(js):
         return cdp.evaluate(js, sid)
 
@@ -124,10 +124,58 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
                                     "&& document.getElementById('screen').videoWidth > 0"),
                    "Viewer did not start loopback playback")
 
+    def check_power_controls():
+        layout = evaluate("""(() => {
+          const order = [...document.querySelectorAll('#toolbar > button')].map(b => b.id);
+          const xs = {
+            pin: pinBarButton.getBoundingClientRect().left,
+            power: powerButton.getBoundingClientRect().left,
+            display: displayButton.getBoundingClientRect().left,
+            full: full.getBoundingClientRect().left,
+            fullVisible: !full.hidden && full.getClientRects().length > 0,
+          };
+          return {
+            first: order.slice(0, 4),
+            powerPrev: powerButton.previousElementSibling?.id,
+            fullNext: full.nextElementSibling?.id,
+            xs,
+          };
+        })()""")
+        if (layout["first"] != ["pinBarButton", "powerButton", "full", "displayButton"]
+                or layout["powerPrev"] != "pinBarButton" or layout["fullNext"] != "displayButton"):
+            raise RuntimeError(f"Unexpected toolbar order: {layout!r}")
+        xs = layout["xs"]
+        if not (xs["pin"] < xs["power"] < xs["display"]
+                and (not xs["fullVisible"] or xs["power"] < xs["full"] < xs["display"])):
+            raise RuntimeError(f"Unexpected toolbar geometry: {layout!r}")
+        requests = power_requests if power_requests is not None else []
+        evaluate("powerButton.click()")
+        opened = evaluate("""({
+          open: powerConfirm.open,
+          expanded: powerButton.getAttribute('aria-expanded'),
+          focus: document.activeElement?.id,
+        })""")
+        if opened != {"open": True, "expanded": "true", "focus": "powerCancelButton"}:
+            raise RuntimeError(f"Shutdown confirmation did not open correctly: {opened!r}")
+        evaluate("powerCancelButton.click()")
+        wait_until(lambda: evaluate("!powerConfirm.open && powerButton.getAttribute('aria-expanded') === 'false'"),
+                   "Shutdown confirmation did not close on cancel")
+        if requests:
+            raise RuntimeError(f"Cancel unexpectedly requested shutdown: {requests!r}")
+        evaluate("powerButton.click()")
+        evaluate("powerConfirmButton.click()")
+        wait_until(lambda: bool(requests), "Shutdown confirmation did not POST /api/power", timeout=5)
+        if requests != [{"action": "shutdown"}]:
+            raise RuntimeError(f"Unexpected shutdown request body: {requests!r}")
+        if not evaluate("!powerConfirm.open && powerButton.classList.contains('armed')"):
+            raise RuntimeError("Shutdown button did not enter armed state after confirmation")
+        wait_until(lambda: evaluate("!powerButton.classList.contains('armed')"), "Shutdown button did not reset", timeout=4)
+
     script = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": LOOPBACK_OFFER_JS}, sid)
     viewport(1440)
     reload_viewer()
     check(0)
+    check_power_controls()
     check_vertical_release()
     check_drag_start()
     gesture("pinBarButton", -80)

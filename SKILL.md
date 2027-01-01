@@ -40,7 +40,7 @@ EGRemote is an open-source (AGPL-3.0, `https://github.com/ElegantGeek/EGRemote`)
 ## 5. Handoff
 - **Open the desktop window** (`open -a EGRemote` / `EGRemote.exe` / `egremote`) so the user sees the QR code, status, and built-in approval / console buttons.
 - Share the URL/QR and explain viewer requirements: viewers need **no EGRemote app** (just a browser on the same LAN/VPN, or signed into the same Tailscale/EasyTier network).
-- Briefly note: launch-at-login is automatic; viewer stream modes are **`Maxxing`** and **`Data Saver`**; optional **Remote Unlock** in the app window enables Lock Screen / UAC control (macOS, Windows, and Linux GNOME). The mobile viewer has a fullscreen button; long-pressing the viewer top bar for 1.5 seconds triggers a normal host shutdown.
+- Briefly note: launch-at-login is automatic; viewer stream modes are **`Maxxing`** and **`Data Saver`**; optional **Remote Unlock** in the app window enables Lock Screen / UAC control (macOS, Windows, and Linux GNOME). The mobile viewer has a fullscreen button; tapping the power button in the viewer top bar opens a confirmation dialog, and confirming performs a normal host shutdown.
 - **Windows Remote Unlock over Tailscale**: Always check and offer to enable Tailscale **Unattended Mode** (`tailscale set --unattended` or Preferences -> Run unattended) together with Remote Unlock so Tailscale stays online before Windows login after a reboot.
 
 ## 6. Troubleshooting (Diagnostics / Lag / Relay / Direct)

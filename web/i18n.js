@@ -1,4 +1,4 @@
-export const I18N_VERSION = '9c2f4a71b0d3';
+export const I18N_VERSION = '2dbe64471fea';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -102,10 +102,14 @@ const EN_DICT = {
   "toolbar.showControls": "Show controls",
   "toolbar.remoteInput": "Remote text input",
   "toolbar.power": "Shut down",
-  "toolbar.powerAria": "Hold to shut down the remote computer",
-  "toolbar.powerTitle": "Hold 1.5 seconds to shut down",
+  "toolbar.powerAria": "Shut down the remote computer",
+  "toolbar.powerTitle": "Shut down",
   "power.requested": "Shutdown requested",
   "power.failed": "Couldn’t shut down: {error}",
+  "power.confirmTitle": "Shut down the remote computer?",
+  "power.confirmBody": "This will shut down the remote computer immediately.",
+  "power.confirm": "Shut down",
+  "power.cancel": "Cancel",
   "panel.displays": "Displays",
   "panel.scale": "Scale",
   "panel.fit": "Fit",

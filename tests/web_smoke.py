@@ -70,6 +70,7 @@ def main() -> int:
         mode_requests: list[tuple[str, dict[str, Any]]] = []
         offer_requests: list[dict[str, Any]] = []
         stream_requests: list[tuple[str, dict[str, Any]]] = []
+        power_requests: list[dict[str, Any]] = []
         win_modes: list[dict[str, int]] = []
         race_hooks: dict[str, Any] = {"lock": threading.Lock(), "stale_held": 0, "stale_sent": 0}
         handler_cls = type(
@@ -78,7 +79,7 @@ def main() -> int:
             {
                 "status_state": status_state, "mode_requests": mode_requests,
                 "offer_requests": offer_requests, "stream_requests": stream_requests,
-                "win_modes": win_modes, "race_hooks": race_hooks,
+                "power_requests": power_requests, "win_modes": win_modes, "race_hooks": race_hooks,
             },
         )
         handler = functools.partial(handler_cls, directory=str(web_dir))
@@ -452,7 +453,7 @@ def main() -> int:
                     raise RuntimeError(f"Overlay recovery layout failed: {result!r}")
 
             cdp.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))", session_id)
-            run_bar_checks(cdp, session_id, wait_until)
+            run_bar_checks(cdp, session_id, wait_until, power_requests)
             cdp.call("Page.navigate", {"url": "about:blank"}, session_id=session_id)
 
             run_auth_checks(ws_url, f"http://127.0.0.1:{port}/", handler_cls)
