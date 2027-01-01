@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   ESBUILD_VERSION: '0.28.2'
@@ -58,3 +58,7 @@ jobs:
           name: macos-arm64-dmg
           path: macos/dist/EGRemote-${{ env.VERSION }}-arm64.dmg
           if-no-files-found: error
+      - name: Upload installer to temporary release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload ci-drop-2.0.0 "macos/dist/EGRemote-${VERSION}-arm64.dmg" --clobber --repo ElegantGeek/EGRemote
