@@ -2,11 +2,11 @@
 
 #include "panel/tray/tr_panel_tray.h"
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 #include <systemd/sd-bus.h>
 
-#define TR_PANEL_BUS_NAME   "com.tailremote.Panel"
-#define TR_PANEL_BUS_PATH   "/com/tailremote/Panel"
+#define TR_PANEL_BUS_NAME   "com.egremote.Panel"
+#define TR_PANEL_BUS_PATH   "/com/egremote/Panel"
 #define TR_SNI_PATH         "/StatusNotifierItem"
 #define TR_SNI_IFACE        "org.kde.StatusNotifierItem"
 #define TR_WATCHER_DEST     "org.kde.StatusNotifierWatcher"

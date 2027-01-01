@@ -45,7 +45,7 @@ static void update_qr_cache(tr_panel_state_t *st) {
 void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     if (st->direct_port == 0) st->direct_port = 7444;
 
-    if (!st->direct_enabled || !st->direct_token[0] || st->direct_addr_count == 0) {
+    if (!st->direct_enabled || st->direct_addr_count == 0) {
         st->direct_url[0] = '\0';
         st->direct_qr_valid = false;
         st->direct_qr_url[0] = '\0';
@@ -55,10 +55,14 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
         st->direct_addr_index = 0;
     }
     const char *addr = st->direct_addrs[st->direct_addr_index];
-    tr_host_format_direct_share_url(addr, st->direct_port, st->direct_token,
+    tr_host_format_direct_share_url(addr, st->direct_port, NULL,
                                     st->direct_url, sizeof(st->direct_url));
-    const char *qr_target = st->direct_url;
-
+    const char *qr_target = st->direct_qr_target;
+    if (!qr_target[0] || st->direct_totp_bound) {
+        st->direct_qr_valid = false;
+        st->direct_qr_url[0] = '\0';
+        return;
+    }
     if (st->direct_qr_valid && strcmp(st->direct_qr_url, qr_target) == 0) {
         return;
     }
@@ -71,7 +75,7 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     }
 }
 
-static const char *const k_systemd_service_name = "tailremote-host.service";
+static const char *const k_systemd_service_name = "egremote-host.service";
 
 typedef enum {
     AUTOSTART_SD_UNAVAILABLE = 0,
@@ -126,12 +130,12 @@ static bool autostart_sd_run(const char *action, const char *unit) {
 static bool autostart_desktop_path(char *out, size_t cap) {
     const char *xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && xdg[0]) {
-        int n = snprintf(out, cap, "%s/autostart/tailremote.desktop", xdg);
+        int n = snprintf(out, cap, "%s/autostart/egremote.desktop", xdg);
         return n > 0 && (size_t)n < cap;
     }
     const char *home = getenv("HOME");
     if (!home || !home[0]) return false;
-    int n = snprintf(out, cap, "%s/.config/autostart/tailremote.desktop", home);
+    int n = snprintf(out, cap, "%s/.config/autostart/egremote.desktop", home);
     return n > 0 && (size_t)n < cap;
 }
 
@@ -213,15 +217,15 @@ bool tr_panel_autostart_set_enabled(bool enable) {
         *slash = '\0';
         mkdir_parents(dir);
     }
-    const char *exec_bin = (access("/usr/bin/tailremote", X_OK) == 0)
-                               ? "/usr/bin/tailremote"
-                               : "tailremote";
+    const char *exec_bin = (access("/usr/bin/egremote", X_OK) == 0)
+                               ? "/usr/bin/egremote"
+                               : "egremote";
     FILE *fp = fopen(path, "w");
     if (!fp) return false;
     fprintf(fp,
             "[Desktop Entry]\n"
             "Type=Application\n"
-            "Name=TailRemote\n"
+            "Name=EGRemote\n"
             "Exec=%s up\n"
             "X-GNOME-Autostart-enabled=true\n",
             exec_bin);
@@ -404,8 +408,9 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
         int64_t dp = tr_jv_i64(tr_jv_get(dn, "port"), 7444);
         if (dp > 0 && dp <= 65535) st->direct_port = (uint16_t)dp;
-        const char *dtok = tr_jv_str(tr_jv_get(dn, "token"), NULL);
-        if (dtok) snprintf(st->direct_token, sizeof(st->direct_token), "%s", dtok);
+        st->direct_totp_bound = tr_jv_bool(tr_jv_get(dn, "totpBound"), false);
+        const char *dqr = tr_jv_str(tr_jv_get(dn, "qrUrl"), NULL);
+        snprintf(st->direct_qr_target, sizeof(st->direct_qr_target), "%s", dqr ? dqr : "");
         const char *derr = tr_jv_str(tr_jv_get(dn, "error"), NULL);
         snprintf(st->direct_error, sizeof(st->direct_error), "%s", derr ? derr : "");
     }
@@ -444,6 +449,68 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
     return true;
 }
 
+static void fetch_easytier_status(uint16_t port, tr_panel_state_t *st) {
+    char buf[4096];
+    const char *body = NULL;
+    size_t blen = 0;
+    int status = 0;
+    if (!tr_panel_local_http_request(port, "GET", "/api/easytier", NULL, 300,
+                                     buf, sizeof(buf), &body, &blen, &status) ||
+        status != 200 || blen == 0) {
+        return;
+    }
+    tr_jv_t *root = tr_json_parse(body, blen);
+    if (!root || !tr_jv_is_obj(root)) {
+        tr_json_free(root);
+        return;
+    }
+    st->et_installed = tr_jv_bool(tr_jv_get(root, "installed"), false);
+    st->et_running = tr_jv_bool(tr_jv_get(root, "running"), false);
+    st->et_has_exit_code = tr_jv_bool(tr_jv_get(root, "hasExitCode"), false);
+    st->et_exit_code = (int)tr_jv_i64(tr_jv_get(root, "exitCode"), -1);
+    const char *cfg = tr_jv_str(tr_jv_get(root, "configPath"), NULL);
+    snprintf(st->et_config_path, sizeof(st->et_config_path), "%s", cfg ? cfg : "");
+    const char *err = tr_jv_str(tr_jv_get(root, "error"), NULL);
+    snprintf(st->et_error, sizeof(st->et_error), "%s", err ? err : "");
+    tr_json_free(root);
+}
+
+bool tr_panel_post_local_easytier(uint16_t port, const char *path, const char *json_body,
+                                  tr_panel_state_t *st, char *err_out, size_t err_cap) {
+    if (err_out && err_cap > 0) err_out[0] = '\0';
+    if (port == 0 || !path) return false;
+
+    char buf[4096];
+    const char *body = NULL;
+    size_t blen = 0;
+    int status = 0;
+    if (!tr_panel_local_http_request(port, "POST", path, json_body, 1500,
+                                     buf, sizeof(buf), &body, &blen, &status)) {
+        return false;
+    }
+    tr_jv_t *root = (body && blen > 0) ? tr_json_parse(body, blen) : NULL;
+    if (status != 200) {
+        if (err_out && err_cap > 0 && tr_jv_is_obj(root)) {
+            const char *e = tr_jv_str(tr_jv_get(root, "error"), NULL);
+            if (e && e[0]) snprintf(err_out, err_cap, "%s", e);
+        }
+        tr_json_free(root);
+        return false;
+    }
+    if (root && tr_jv_is_obj(root)) {
+        st->et_installed = tr_jv_bool(tr_jv_get(root, "installed"), st->et_installed);
+        st->et_running = tr_jv_bool(tr_jv_get(root, "running"), false);
+        st->et_has_exit_code = tr_jv_bool(tr_jv_get(root, "hasExitCode"), false);
+        st->et_exit_code = (int)tr_jv_i64(tr_jv_get(root, "exitCode"), -1);
+        const char *cfg = tr_jv_str(tr_jv_get(root, "configPath"), NULL);
+        if (cfg && cfg[0]) snprintf(st->et_config_path, sizeof(st->et_config_path), "%s", cfg);
+        const char *err = tr_jv_str(tr_jv_get(root, "error"), NULL);
+        snprintf(st->et_error, sizeof(st->et_error), "%s", err ? err : "");
+    }
+    tr_json_free(root);
+    return true;
+}
+
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
                                 char *err_out, size_t err_cap) {
     if (err_out && err_cap > 0) err_out[0] = '\0';
@@ -473,8 +540,7 @@ bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_s
     st->direct_enabled = tr_jv_bool(tr_jv_get(root, "enabled"), false);
     int64_t dp = tr_jv_i64(tr_jv_get(root, "port"), TR_DIRECT_DEFAULT_PORT);
     if (dp > 0 && dp <= 65535) st->direct_port = (uint16_t)dp;
-    const char *dtok = tr_jv_str(tr_jv_get(root, "token"), NULL);
-    if (dtok) snprintf(st->direct_token, sizeof(st->direct_token), "%s", dtok);
+    st->direct_totp_bound = tr_jv_bool(tr_jv_get(root, "totpBound"), false);
     st->direct_error[0] = '\0';
     tr_json_free(root);
     return true;
@@ -512,7 +578,7 @@ static void populate_mock_peers(tr_panel_state_t *st) {
 void tr_panel_init_state_defaults(tr_panel_state_t *st) {
     if (!st) return;
     if (!st->version[0]) {
-        snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+        snprintf(st->version, sizeof(st->version), "%s", EGREMOTE_VERSION);
     }
     if (st->direct_port == 0) {
         st->direct_port = 7444;
@@ -530,7 +596,7 @@ void tr_panel_init_state_defaults(tr_panel_state_t *st) {
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode,
                                  bool check_update) {
     if (!st->version[0]) {
-        snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+        snprintf(st->version, sizeof(st->version), "%s", EGREMOTE_VERSION);
     }
     if (st->direct_port == 0) {
         st->direct_port = 7444;
@@ -541,10 +607,17 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     }
 
     st->host_running = false;
+    st->et_installed = false;
+    st->et_running = false;
+    st->et_has_exit_code = false;
+    st->et_exit_code = -1;
+    st->et_config_path[0] = '\0';
+    st->et_error[0] = '\0';
     uint16_t p1 = host_port ? host_port : 7442;
     if (!fetch_local_status_port(p1, st, check_update) && p1 != TR_TS_DEFAULT_HTTPS_PORT) {
         (void)fetch_local_status_port(TR_TS_DEFAULT_HTTPS_PORT, st, check_update);
     }
+    if (st->host_running) fetch_easytier_status(st->host_port, st);
 
     /* Refresh displays directly if host HTTP wasn't reachable */
     if (!st->host_running) {
@@ -607,8 +680,16 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->active_sessions != src->active_sessions) { dst->active_sessions = src->active_sessions; changed = true; }
         if (dst->direct_enabled != src->direct_enabled) { dst->direct_enabled = src->direct_enabled; changed = true; }
         if (dst->direct_port != src->direct_port) { dst->direct_port = src->direct_port; changed = true; }
-        changed |= copy_str_changed(dst->direct_token, sizeof(dst->direct_token), src->direct_token);
+        changed |= copy_str_changed(dst->direct_qr_target, sizeof(dst->direct_qr_target), src->direct_qr_target);
+        if (dst->direct_totp_bound != src->direct_totp_bound) { dst->direct_totp_bound = src->direct_totp_bound; changed = true; }
         changed |= copy_str_changed(dst->direct_error, sizeof(dst->direct_error), src->direct_error);
+
+        if (dst->et_installed != src->et_installed) { dst->et_installed = src->et_installed; changed = true; }
+        if (dst->et_running != src->et_running) { dst->et_running = src->et_running; changed = true; }
+        if (dst->et_has_exit_code != src->et_has_exit_code) { dst->et_has_exit_code = src->et_has_exit_code; changed = true; }
+        if (dst->et_exit_code != src->et_exit_code) { dst->et_exit_code = src->et_exit_code; changed = true; }
+        changed |= copy_str_changed(dst->et_config_path, sizeof(dst->et_config_path), src->et_config_path);
+        changed |= copy_str_changed(dst->et_error, sizeof(dst->et_error), src->et_error);
 
         if (dst->incoming_ip_count != src->incoming_ip_count) {
             dst->incoming_ip_count = src->incoming_ip_count;
@@ -669,26 +750,28 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     memset(st, 0, sizeof(*st));
     snprintf(st->hostname, sizeof(st->hostname), "omarchy-workstation");
     snprintf(st->url, sizeof(st->url), "https://omarchy-workstation.tail9a2f.ts.net:7443");
-    snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+    snprintf(st->version, sizeof(st->version), "%s", EGREMOTE_VERSION);
     st->host_running = true;
     st->active_sessions = 0;
     st->display_count = 1;
     st->launch_at_login = true;
 
-    const char *preview_upd = getenv("TAILREMOTE_PREVIEW_UPDATE");
+    const char *preview_upd = getenv("EGREMOTE_PREVIEW_UPDATE");
     if (preview_upd && preview_upd[0]) {
         st->update_available = true;
         snprintf(st->update_latest, sizeof(st->update_latest), "%s", preview_upd);
         snprintf(st->update_notes, sizeof(st->update_notes),
                  "Native Wayland fractional scaling, PipeWire portal capture, and panel visual polish.");
         snprintf(st->update_release_url, sizeof(st->update_release_url),
-                 "https://github.com/LewisOrton/tailremote/releases/tag/v%s", preview_upd);
+                 "https://github.com/ElegantGeek/EGRemote/releases/tag/v%s", preview_upd);
     }
 
     st->share_tab = TR_TAB_TAILSCALE;
     st->direct_enabled = false;
     st->direct_port = 7444;
-    snprintf(st->direct_token, sizeof(st->direct_token), "a8f3c92e1b4d7065");
+    snprintf(st->direct_qr_target, sizeof(st->direct_qr_target),
+             "otpauth://totp/EGRemote:omarchy-workstation?secret=" "JBSWY3DPEHPK3PXP&issuer=EGRemote&period=30&digits=6");
+    st->direct_totp_bound = false;
     snprintf(st->direct_addrs[0], sizeof(st->direct_addrs[0]), "192.168.1.42");
     st->direct_addr_count = 1;
     st->direct_addr_index = 0;
@@ -728,7 +811,7 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
 
 void tr_panel_apply_preview_update_sheet(tr_panel_state_t *st, bool force_open) {
     if (!st) return;
-    const char *env = getenv("TAILREMOTE_PREVIEW_UPDATE_SHEET");
+    const char *env = getenv("EGREMOTE_PREVIEW_UPDATE_SHEET");
     if (!force_open && (!env || !env[0] || env[0] == '0')) return;
     if (!st->update_available) {
         st->update_available = true;

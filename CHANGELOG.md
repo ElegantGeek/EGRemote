@@ -1,7 +1,29 @@
 # Changelog
 
-All notable changes to TailRemote are documented in this file.
+All notable changes to EGRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
+
+EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
+
+## v2.7.0 (2027-01-01)
+
+EGRemote fork baseline on top of upstream TailRemote v2.6.1. Network, authentication, viewer controls, packaging, and release artifacts are reworked as described below.
+
+### Highlights
+- **TOTP Direct authentication**: Replaced the static Direct Network token / access code with TOTP: 6-digit numeric code, 30-second time step, ±1 step window. Per IP, at most 5 failed attempts within 30 seconds, then escalating lockout (30 s, 60 s, 120 s, …) capped at 1 hour. A successful code is one-time and invalidated (anti-replay); the session ends on disconnect. The panel shows an `otpauth://` pairing QR; resetting TOTP invalidates the secret and requires rebinding.
+- **Normal shutdown from the authenticated session**: Added `POST /api/power` accepting JSON `{"action":"shutdown"}` to perform a normal host shutdown.
+- **Viewer controls**: Mobile viewer gains a fullscreen button; long-pressing the viewer top bar for 1.5 seconds triggers a normal host shutdown.
+- **EasyTier integration**: Each host panel has a first-level EasyTier page alongside Tailscale. EGRemote does not bundle `easytier-core`; a missing install links to the official releases, a TOML config can be imported, and the process is started/stopped with `easytier-core -c <toml>`; the page shows running status and exit code.
+- **Direct listener default port**: Direct mode listens on port `7444` (Tailscale Serve remains `7443`).
+- **Installer-only release artifacts**: No portable `.zip`, `.tar.xz`, or `.tar.gz` host archives are published.
+
+### Release artifacts (this version)
+- **macOS**: `EGRemote-<version>-arm64.dmg` (Apple Silicon, arm64 only).
+- **Windows**: `EGRemote-<version>-windows-x64-setup.exe` (x64) and `EGRemote-<version>-windows-arm64-setup.exe` (arm64). The arm64 target is an EGRemote self-ported build/packaging addition; upstream TailRemote has no Windows arm64, and arm64 has not been validated on real Windows ARM64 hardware (experimental).
+- **Linux**: `egremote_<version>_amd64.deb`, `egremote_<version>_arm64.deb`; Arch `egremote-<version>-x86_64.pkg.tar.zst` (official Arch build is x86_64 only).
+
+### Notes
+- Fork attribution, original author copyright, upstream repository reference, and third-party license notices are retained in `LICENSE`, `THIRD_PARTY_LICENSES.md`, and source headers.
 
 ## v2.6.1 (2026-12-31)
 
@@ -94,14 +116,14 @@ Merry Christmas! Here is v2.5.0, my Christmas gift release 🎄
 
 ## v2.3.2 (2026-12-19)
 
-> Windows hotfix release (macOS remains on v2.3.1, Linux remains on v2.3.0). Native apps for iOS, Android & Steam: [tailremote.com/apps](https://tailremote.com/apps/).
+> Windows hotfix release (macOS remains on v2.3.1, Linux remains on v2.3.0).
 
 ### Fixes
 - **Windows remote cursor visibility (#199)**: Kept the remote cursor visible when Windows reports touch-suppressed cursor state, runs without a physical mouse attached, or runs in Remote Unlock SYSTEM service mode.
 
 ## v2.3.1 (2026-12-19)
 
-> macOS hotfix release (Windows and Linux remain on v2.3.0). Native apps for iOS, Android & Steam: [tailremote.com/apps](https://tailremote.com/apps/).
+> macOS hotfix release (Windows and Linux remain on v2.3.0).
 
 ### Fixes
 - **macOS Tailscale Serve 403 regression (#188)**: Accepted Mac App Store Tailscale code signatures alongside Developer ID builds in loopback proxy verification, and handled restricted kernel socket table lookups on macOS 27 so both Mac App Store and standalone Tailscale Serve connections work reliably.

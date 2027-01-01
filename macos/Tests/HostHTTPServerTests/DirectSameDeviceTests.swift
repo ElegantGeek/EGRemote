@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class DirectSameDeviceTests: XCTestCase {
     private var root: URL!
@@ -66,12 +66,26 @@ final class DirectSameDeviceTests: XCTestCase {
         return try XCTUnwrap(obj as? [String: Any])
     }
 
+    private func loginCookie(hostHeader: String, on port: UInt16) throws -> String {
+        let code = TestTOTP.currentCode()
+        let body = Data("{\"method\":\"code\",\"code\":\"\(code)\"}".utf8)
+        let resp = try request(
+            "/api/auth",
+            method: "POST",
+            hostHeader: hostHeader,
+            headers: ["Origin": "http://\(hostHeader)"],
+            body: body,
+            on: port
+        )
+        XCTAssertEqual(resp.status, 200)
+        return try resp.sessionCookie()
+    }
+
     @MainActor
     func testHostControllerStatusAndOfferSameDeviceRules() async throws {
         let host = HostController()
-        let token = "A3K9M7"
         let grant = DirectAuthorization()
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        host.directConfig = TestTOTP.config(port: 7444)
         host.access = TSAccess(url: URL(string: "https://mac.ts.net:7443")!, addresses: ["100.64.0.10"], peers: [])
 
         // Direct requests from loopback/local forwarders or LAN IPs must not be treated as sameDevice.
@@ -100,7 +114,7 @@ final class DirectSameDeviceTests: XCTestCase {
             XCTAssertEqual(host.media.sessionCount, 0)
         }
 
-        // Direct token authentication (401) remains enforced.
+        // Direct TOTP authentication (401) remains enforced.
         let badTokenResp = await host.handle(HostRequest(
             method: "POST", path: "/api/offer", body: Data("{}".utf8),
             local: false, direct: true,
@@ -157,17 +171,16 @@ final class DirectSameDeviceTests: XCTestCase {
     }
 
     func testTCPDirectServerAllowsLocalForwarderWhileEnforcingAuthAndLocalSelf() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-same-device-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EGRemote-same-device-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<!doctype html><html><head></head><body><script></script></body></html>".utf8)
             .write(to: webRoot.appendingPathComponent("index.html"))
 
         let directPort = try unusedPort()
-        let token = "A3K9M7"
         let host = await MainActor.run { () -> HostController in
             let controller = HostController()
-            controller.directConfig = DirectNetworkConfig(enabled: true, port: directPort, token: token)
+            controller.directConfig = TestTOTP.config(port: directPort)
             return controller
         }
 
@@ -183,15 +196,14 @@ final class DirectSameDeviceTests: XCTestCase {
         try await srv.waitUntilListening()
         let boundPort = await srv.listeningPort
         let localPort = try XCTUnwrap(boundPort)
-        try await srv.configureDirect(DirectNetworkConfig(enabled: true, port: directPort, token: token))
+        try await srv.configureDirect(TestTOTP.config(port: directPort))
 
         // Exercise directPort over loopback TCP with both direct and forwarded Host/Origin authorities.
         for forwardedHost in ["127.0.0.1:\(directPort)", "127.0.0.1:19999"] {
             let unauth = try request("/api/status", hostHeader: forwardedHost, on: directPort)
             XCTAssertEqual(unauth.status, 401)
 
-            let bootstrap = try request("/T/\(token)", hostHeader: forwardedHost, on: directPort)
-            let authHeaders = ["Cookie": try bootstrap.sessionCookie()]
+            let authHeaders = ["Cookie": try loginCookie(hostHeader: forwardedHost, on: directPort)]
             let page = try request("/", hostHeader: forwardedHost, headers: authHeaders, on: directPort)
             XCTAssertEqual(page.status, 200)
             let html = String(decoding: page.body, as: UTF8.self)
@@ -254,9 +266,8 @@ final class DirectSameDeviceTests: XCTestCase {
     @MainActor
     func testSameDeviceCoexistenceAndCrossDeviceTakeover() async throws {
         let host = HostController()
-        let token = "A3K9M7"
         let grant = DirectAuthorization()
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        host.directConfig = TestTOTP.config(port: 7444)
         defer { host.media.endDirectViewers() }
 
         guard let displayID = host.displays.list().first?["id"] as? String else {

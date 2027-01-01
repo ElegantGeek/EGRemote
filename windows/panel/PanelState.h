@@ -65,8 +65,14 @@ inline std::wstring peerFeedbackKey(const Peer &p) {
 }
 extern int scrollY;
 extern bool busy, settingsBusy, serviceBusy;
+extern bool etBusy;
 extern int width, height;
 extern std::optional<QrCode> qr;
+
+// 0 = Tailscale, 1 = Direct, 2 = EasyTier (segment control order)
+inline int shareTabIndex() {
+    return shareTab == ShareTab::Direct ? 1 : shareTab == ShareTab::EasyTier ? 2 : 0;
+}
 
 // Convenience aliases matching Panel.cpp
 inline HWND &window = mainWindow;

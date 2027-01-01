@@ -1,6 +1,6 @@
 #include "../tr_capture_pipewire.h"
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef EGREMOTE_HAS_PIPEWIRE
 #include "../tr_capture_pipewire_internal.h"
 #include "tr_capture_refresh.h"
 #include <time.h>

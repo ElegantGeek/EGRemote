@@ -50,18 +50,18 @@ bool tr_settings_config_dir(char *out, size_t cap) {
     if (!out || cap == 0) return false;
     const char *xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && xdg[0]) {
-        int n = snprintf(out, cap, "%s/tailremote", xdg);
+        int n = snprintf(out, cap, "%s/egremote", xdg);
         return n > 0 && (size_t)n < cap;
     }
     const char *home = getenv("HOME");
     if (!home || !home[0]) return false;
-    int n = snprintf(out, cap, "%s/.config/tailremote", home);
+    int n = snprintf(out, cap, "%s/.config/egremote", home);
     return n > 0 && (size_t)n < cap;
 }
 
 bool tr_settings_path(char *out, size_t cap) {
     if (!out || cap == 0) return false;
-    const char *override = getenv("TAILREMOTE_SETTINGS_PATH");
+    const char *override = getenv("EGREMOTE_SETTINGS_PATH");
     if (override && override[0]) {
         int n = snprintf(out, cap, "%s", override);
         return n > 0 && (size_t)n < cap;
@@ -274,10 +274,13 @@ static void parse_direct_from_doc(const tr_jv_t *root, tr_direct_settings_t *out
     if (tr_settings_parse_direct_port_jv(tr_jv_get(dn, "port"), 0, &p)) {
         out->port = p;
     }
-    const char *tok = tr_jv_str(tr_jv_get(dn, "token"), NULL);
+    const char *tok = tr_jv_str(tr_jv_get(dn, "totpSecret"), NULL);
+    if (!tok || !tok[0]) tok = tr_jv_str(tr_jv_get(dn, "token"), NULL);
     if (tok && tok[0]) {
         snprintf(out->token, sizeof(out->token), "%s", tok);
     }
+    out->totp_qr_shown = tr_jv_bool(tr_jv_get(dn, "totpQrShown"), false);
+    out->totp_bound = tr_jv_bool(tr_jv_get(dn, "totpBound"), false);
 }
 
 static bool parse_share_tab_from_doc(const tr_jv_t *root) {
@@ -406,7 +409,9 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {
     tr_jb_kv_obj_begin(&jb, "directNetwork");
     tr_jb_kv_bool(&jb, "enabled", cfg->enabled);
     tr_jb_kv_uint(&jb, "port", cfg->port ? cfg->port : TR_DIRECT_DEFAULT_PORT);
-    tr_jb_kv_str(&jb, "token", cfg->token);
+    tr_jb_kv_str(&jb, "totpSecret", cfg->token);
+    tr_jb_kv_bool(&jb, "totpQrShown", cfg->totp_qr_shown);
+    tr_jb_kv_bool(&jb, "totpBound", cfg->totp_bound);
     tr_jb_obj_end(&jb);
     tr_jb_kv_str(&jb, "shareTab", share_tab_direct ? "direct" : "tailscale");
     tr_jb_obj_end(&jb);
@@ -540,6 +545,40 @@ bool tr_settings_save_share_tab_is_direct(bool is_direct) {
     tr_jb_obj_end(&jb);
     tr_json_free(root);
     bool ok = write_jb_atomic_locked(path, &jb);
+    tr_settings_lock_release(lock_fd);
+    return ok;
+}
+
+bool tr_settings_load_easytier_config_path(char *out, size_t cap) {
+    if (!out || cap == 0) return false;
+    out[0] = '\0';
+    tr_jv_t *root = read_settings_doc();
+    const tr_jv_t *et = tr_jv_get(root, "easyTier");
+    const char *p = tr_jv_str(tr_jv_get(et, "configPath"), NULL);
+    if (p && p[0] && strchr(p, '/')) snprintf(out, cap, "%s", p);
+    tr_json_free(root);
+    return out[0] != '\0';
+}
+
+bool tr_settings_save_easytier_config_path(const char *path) {
+    if (path && path[0] && !strchr(path, '/')) return false; /* require an absolute path */
+    char pathp[PATH_MAX];
+    if (!tr_settings_path(pathp, sizeof(pathp))) return false;
+    int lock_fd = tr_settings_lock_acquire(pathp);
+    if (lock_fd < 0) return false;
+    tr_jv_t *root = read_settings_doc();
+    const tr_jv_t *et = tr_jv_get(root, "easyTier");
+    tr_jb_t jb;
+    tr_jb_init(&jb, 512);
+    tr_jb_obj_begin(&jb);
+    copy_other_root_keys(&jb, root, "easyTier", NULL);
+    tr_jb_kv_obj_begin(&jb, "easyTier");
+    copy_other_root_keys(&jb, et, "configPath", NULL);
+    if (path && path[0]) tr_jb_kv_str(&jb, "configPath", path);
+    tr_jb_obj_end(&jb);
+    tr_jb_obj_end(&jb);
+    tr_json_free(root);
+    bool ok = write_jb_atomic_locked(pathp, &jb);
     tr_settings_lock_release(lock_fd);
     return ok;
 }

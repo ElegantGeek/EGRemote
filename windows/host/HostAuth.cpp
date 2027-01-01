@@ -172,9 +172,11 @@ void expireAuthFailures(HostState& state) {
     const auto now = Clock::now();
     std::lock_guard lock(state.mutex);
     for (auto it = state.authFailures.byPeer.begin(); it != state.authFailures.byPeer.end();) {
-        std::erase_if(it->second, [&](const auto& t) { return now - t >= std::chrono::seconds(60); });
-        if (it->second.empty()) it = state.authFailures.byPeer.erase(it);
-        else ++it;
+        std::erase_if(it->second.failures, [&](const auto& t) { return now - t >= std::chrono::seconds(30); });
+        if (it->second.failures.empty() && now >= it->second.lockedUntil && it->second.lockLevel == 0)
+            it = state.authFailures.byPeer.erase(it);
+        else
+            ++it;
     }
 }
 } // namespace tv::host_detail

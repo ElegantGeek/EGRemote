@@ -197,7 +197,7 @@ def run_l3_tray_lifecycle(
         os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus_addr
         env = base_env.copy()
         env["DBUS_SESSION_BUS_ADDRESS"] = bus_addr
-        env["TAILREMOTE_PANEL_TRACE_MAPPED"] = "1"
+        env["EGREMOTE_PANEL_TRACE_MAPPED"] = "1"
         has_hypr = bool(env.get("HYPRLAND_INSTANCE_SIGNATURE"))
         if has_hypr:
             if not shutil.which("hyprctl") or hypr_exists_fn(-1, env) is None:
@@ -226,7 +226,7 @@ def run_l3_tray_lifecycle(
                 time.sleep(0.02)
             if watcher.reg_count < 1:
                 raise RuntimeError("L3 panel did not register StatusNotifierItem")
-            if '"Hide"' not in _busctl(env, "call", "com.tailremote.Panel", "/Menu", "com.canonical.dbusmenu", "GetProperty", "is", "1", "label"):
+            if '"Hide"' not in _busctl(env, "call", "com.egremote.Panel", "/Menu", "com.canonical.dbusmenu", "GetProperty", "is", "1", "label"):
                 raise RuntimeError("L3 expected Hide label when visible")
 
             # 2. Close to tray: require real WM xdg_toplevel::close on Hyprland (no Activate fallback)
@@ -236,21 +236,21 @@ def run_l3_tray_lifecycle(
                     raise RuntimeError("L3 Hyprland WM closewindow failed; refusing Activate fallback")
                 closed_via_wm = True
             else:
-                _busctl(env, "call", "com.tailremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+                _busctl(env, "call", "com.egremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
             _wait_for_trace_count(out_f, b"[panel] hidden\n", 1, panel_proc, min(time.monotonic() + 4.0, deadline), "close hide")
             if has_hypr:
                 _wait_window_state(False, panel_proc.pid, env, hypr_exists_fn, min(time.monotonic() + 3.0, deadline), "close hide")
-            if '"Show"' not in _busctl(env, "call", "com.tailremote.Panel", "/Menu", "com.canonical.dbusmenu", "GetProperty", "is", "1", "label"):
+            if '"Show"' not in _busctl(env, "call", "com.egremote.Panel", "/Menu", "com.canonical.dbusmenu", "GetProperty", "is", "1", "label"):
                 raise RuntimeError("L3 expected Show label when hidden")
 
             # 3. Activate remaps window
-            _busctl(env, "call", "com.tailremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+            _busctl(env, "call", "com.egremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
             _wait_for_trace_count(out_f, b"[panel] mapped\n", 2, panel_proc, min(time.monotonic() + 4.0, deadline), "Activate remap")
             if has_hypr:
                 _wait_window_state(True, panel_proc.pid, env, hypr_exists_fn, min(time.monotonic() + 3.0, deadline), "Activate remap")
 
             # 4. Hide + StatusNotifierHost-* loss -> auto-remaps real window
-            _busctl(env, "call", "com.tailremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+            _busctl(env, "call", "com.egremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
             _wait_for_trace_count(out_f, b"[panel] hidden\n", 2, panel_proc, min(time.monotonic() + 4.0, deadline), "hide before host loss")
             if has_hypr:
                 _wait_window_state(False, panel_proc.pid, env, hypr_exists_fn, min(time.monotonic() + 3.0, deadline), "hide before host loss")
@@ -263,7 +263,7 @@ def run_l3_tray_lifecycle(
             # 5. Restore host + hide + StatusNotifierWatcher loss -> auto-remaps real window
             host_bus = _open_host(sd, b"org.kde.StatusNotifierHost-2")
             time.sleep(0.15)
-            _busctl(env, "call", "com.tailremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+            _busctl(env, "call", "com.egremote.Panel", "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
             _wait_for_trace_count(out_f, b"[panel] hidden\n", 3, panel_proc, min(time.monotonic() + 4.0, deadline), "hide before watcher loss")
             if has_hypr:
                 _wait_window_state(False, panel_proc.pid, env, hypr_exists_fn, min(time.monotonic() + 3.0, deadline), "hide before watcher loss")
@@ -273,7 +273,7 @@ def run_l3_tray_lifecycle(
                 _wait_window_state(True, panel_proc.pid, env, hypr_exists_fn, min(time.monotonic() + 3.0, deadline), "watcher-loss auto-remap")
 
             # 6. DBusMenu Quit exits cleanly
-            _busctl(env, "call", "com.tailremote.Panel", "/Menu", "com.canonical.dbusmenu", "Event", "isvu", "2", "clicked", "s", "", "0")
+            _busctl(env, "call", "com.egremote.Panel", "/Menu", "com.canonical.dbusmenu", "Event", "isvu", "2", "clicked", "s", "", "0")
             panel_proc.wait(timeout=min(4.0, max(0.5, deadline - time.monotonic())))
             if panel_proc.returncode != 0:
                 err_f.seek(0)

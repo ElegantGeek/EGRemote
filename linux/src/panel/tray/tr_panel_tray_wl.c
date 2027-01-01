@@ -1,6 +1,6 @@
 #include "panel/tr_panel_internal.h"
 #include "panel/tray/tr_panel_tray.h"
-#ifdef TAILREMOTE_HAS_XDG_ACTIVATION
+#ifdef EGREMOTE_HAS_XDG_ACTIVATION
 #include "xdg-activation-v1-client-protocol.h"
 #endif
 
@@ -11,7 +11,7 @@
 
 void tr_panel_activation_bind(tr_wl_panel_t *p, struct wl_registry *reg,
                               uint32_t name, const char *iface, uint32_t version) {
-#ifdef TAILREMOTE_HAS_XDG_ACTIVATION
+#ifdef EGREMOTE_HAS_XDG_ACTIVATION
     if (!p || !iface || p->activation_mgr) return;
     if (strcmp(iface, xdg_activation_v1_interface.name) == 0) {
         (void)version;
@@ -24,7 +24,7 @@ void tr_panel_activation_bind(tr_wl_panel_t *p, struct wl_registry *reg,
 }
 
 void tr_panel_activation_disconnect(tr_wl_panel_t *p) {
-#ifdef TAILREMOTE_HAS_XDG_ACTIVATION
+#ifdef EGREMOTE_HAS_XDG_ACTIVATION
     if (!p) return;
     if (p->activation_mgr) {
         xdg_activation_v1_destroy(p->activation_mgr);
@@ -47,7 +47,7 @@ void tr_panel_apply_activation_token(tr_wl_panel_t *p) {
     } else if (!p->tray || !tr_panel_tray_take_activation_token(p->tray, token, sizeof(token))) {
         return;
     }
-#ifdef TAILREMOTE_HAS_XDG_ACTIVATION
+#ifdef EGREMOTE_HAS_XDG_ACTIVATION
     if (p->activation_mgr && token[0]) {
         xdg_activation_v1_activate(p->activation_mgr, token, p->surface);
         if (p->display) wl_display_flush(p->display);
@@ -169,7 +169,7 @@ void tr_panel_tray_init_panel(tr_wl_panel_t *p, bool *out_activated_existing) {
     if (out_activated_existing) *out_activated_existing = false;
     if (!p) return;
     tr_panel_tray_consume_env_activation_token(p->startup_activation_token, sizeof(p->startup_activation_token));
-    const char *no_tray_env = getenv("TAILREMOTE_PANEL_NO_TRAY");
+    const char *no_tray_env = getenv("EGREMOTE_PANEL_NO_TRAY");
     if (p->cfg.no_tray || p->cfg.fuzz_steps > 0 || (no_tray_env && no_tray_env[0] != '\0')) {
         return;
     }

@@ -1,5 +1,5 @@
-#ifndef TAILREMOTE_LZMA_BCJ_H
-#define TAILREMOTE_LZMA_BCJ_H
+#ifndef EGREMOTE_LZMA_BCJ_H
+#define EGREMOTE_LZMA_BCJ_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -9,12 +9,17 @@ extern "C" {
 #endif
 
 /*
- * TailRemote embedded payload container ("TRL1"):
+ * EGRemote embedded payload container ("TRL1"):
  *   [0..3]   Magic "TRL1"
  *   [4]      LZMA1 properties byte (lc + lp * 9 + pb * 45)
  *   [5..8]   dictSize (uint32 LE)
  *   [9..16]  uncompressedSize (uint64 LE)
  *   [17..]   Raw LZMA1 stream (encoded with x86 BCJ pre-filter + LZMA1)
+ *
+ * "TRLA" is the ARM64 plain-LZMA1 variant (magic bytes `T R L A`): identical
+ * 17-byte header, but the payload is stored without the x86/x64 BCJ pre-filter
+ * (the x86 CALL/JMP relocation filter does not apply to ARM64 binaries). The
+ * decoder skips the BCJ inverse pass for this magic.
  */
 /*
  * TRL2: common 17-byte prefix, then LE uint32 fields:

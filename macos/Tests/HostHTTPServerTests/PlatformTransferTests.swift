@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 @MainActor
 final class PlatformTransferTests: XCTestCase {
@@ -114,7 +114,7 @@ final class PlatformTransferTests: XCTestCase {
 
     func testPollEmitsMultiFileClipboardBatchAndSkipsDirsAndEmptyFiles() throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tailremote-multi-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("egremote-multi-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -207,7 +207,7 @@ final class PlatformTransferTests: XCTestCase {
         XCTAssertNil(PlatformTransfer.parseSafeRelativePath("dir/\u{202E}", percentDecode: false))
 
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tailremote-bidi-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("egremote-bidi-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 

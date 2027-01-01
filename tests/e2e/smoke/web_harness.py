@@ -527,7 +527,7 @@ def run_swap_ctrl_cmd_check(
     ]
     cdp.evaluate(
         """(() => {
-          localStorage.removeItem('tailremote.swapCtrlCmd');
+          localStorage.removeItem('egremote.swapCtrlCmd');
           window.__swapOrigCreateDC = RTCPeerConnection.prototype.createDataChannel;
           window.__swapKeyFrames = [];
           window.__swapInputOpen = false;
@@ -604,13 +604,13 @@ def run_swap_ctrl_cmd_check(
               const initialOff = off.getAttribute('aria-pressed');
               on.click();
               const onPressed = on.getAttribute('aria-pressed');
-              const storedOn = localStorage.getItem('tailremote.swapCtrlCmd');
+              const storedOn = localStorage.getItem('egremote.swapCtrlCmd');
               document.getElementById('panel').close();
               const swapped = firePair();
               const again = findSwapButtons();
               again.off.click();
               const offPressed = again.off.getAttribute('aria-pressed');
-              const storedOff = localStorage.getItem('tailremote.swapCtrlCmd');
+              const storedOff = localStorage.getItem('egremote.swapCtrlCmd');
               document.getElementById('panel').close();
               return { before, swapped, initialOff, onPressed, storedOn, offPressed, storedOff };
             })()""",
@@ -646,7 +646,7 @@ def run_swap_ctrl_cmd_check(
                 RTCPeerConnection.prototype.createDataChannel = window.__swapOrigCreateDC;
                 delete window.__swapOrigCreateDC;
               }
-              localStorage.removeItem('tailremote.swapCtrlCmd');
+              localStorage.removeItem('egremote.swapCtrlCmd');
             })()""",
             session_id,
         )

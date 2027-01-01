@@ -1,89 +1,78 @@
-"""Verify ZIP and native setup extraction against the same staged release bytes."""
+"""Verify the native setup installer's embedded payload against a reference payload.
+
+The shipped product is the setup installer only; there is no portable ZIP. The
+reference argument is the TRL payload artifact produced by
+``package_payload.py payload`` for the same staged bundle (TRL2 on x64, TRLA on
+arm64). The installer must embed a byte-identical copy of that payload resource.
+"""
 import ctypes
 from ctypes import wintypes
 import hashlib
-import os
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
-import time
-import zipfile
+
+RT_RCDATA = 10
+PAYLOAD_RESOURCE = 201
 
 
-def child_pid(parent):
-    class ProcessEntry(ctypes.Structure):
-        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD),
-                    ('pid', wintypes.DWORD), ('heap', ctypes.c_size_t),
-                    ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
-                    ('parent', wintypes.DWORD), ('priority', wintypes.LONG),
-                    ('flags', wintypes.DWORD), ('exe', wintypes.WCHAR * 260)]
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    kernel.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
-    kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    snap = kernel.CreateToolhelp32Snapshot(2, 0)
-    entry = ProcessEntry()
-    entry.size = ctypes.sizeof(entry)
-    found = None
+def read_embedded_payload(setup):
+    def make_int_resource(value):
+        return ctypes.cast(ctypes.c_void_p(value), wintypes.LPCWSTR)
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.LoadLibraryExW.restype = wintypes.HMODULE
+    kernel32.LoadLibraryExW.argtypes = [wintypes.LPCWSTR, wintypes.HANDLE, wintypes.DWORD]
+    kernel32.FindResourceW.restype = wintypes.HRSRC
+    kernel32.FindResourceW.argtypes = [wintypes.HMODULE, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    kernel32.SizeofResource.restype = wintypes.DWORD
+    kernel32.SizeofResource.argtypes = [wintypes.HMODULE, wintypes.HRSRC]
+    kernel32.LoadResource.restype = wintypes.HGLOBAL
+    kernel32.LoadResource.argtypes = [wintypes.HMODULE, wintypes.HRSRC]
+    kernel32.LockResource.restype = ctypes.c_void_p
+    kernel32.LockResource.argtypes = [wintypes.HGLOBAL]
+    kernel32.FreeLibrary.argtypes = [wintypes.HMODULE]
+
+    LOAD_LIBRARY_AS_DATAFILE = 0x02
+    handle = kernel32.LoadLibraryExW(str(setup), None, LOAD_LIBRARY_AS_DATAFILE)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error(), f'LoadLibraryExW failed for {setup}')
     try:
-        more = kernel.Process32FirstW(snap, ctypes.byref(entry))
-        while more:
-            if entry.parent == parent:
-                found = entry.pid
-                break
-            more = kernel.Process32NextW(snap, ctypes.byref(entry))
+        res = kernel32.FindResourceW(handle, make_int_resource(PAYLOAD_RESOURCE),
+                                     make_int_resource(RT_RCDATA))
+        if not res:
+            raise ctypes.WinError(ctypes.get_last_error(), 'payload resource not found in setup.exe')
+        size = kernel32.SizeofResource(handle, res)
+        if not size:
+            raise RuntimeError('embedded payload resource is empty')
+        glob = kernel32.LoadResource(handle, res)
+        if not glob:
+            raise ctypes.WinError(ctypes.get_last_error(), 'LoadResource failed')
+        lock = kernel32.LockResource(glob)
+        if not lock:
+            raise ctypes.WinError(ctypes.get_last_error(), 'LockResource failed')
+        return ctypes.string_at(lock, size)
     finally:
-        kernel.CloseHandle(snap)
-    return found
+        kernel32.FreeLibrary(handle)
 
 
-def verify(setup, portable):
-    with zipfile.ZipFile(portable) as archive:
-        expected = {zi.filename: hashlib.sha256(archive.read(zi)).hexdigest()
-                    for zi in archive.infolist() if not zi.is_dir()}
-        assert all(zi.compress_type == 8 for zi in archive.infolist())
-    with tempfile.TemporaryDirectory(prefix='trl2-verify-') as folder:
-        root = Path(folder)
-        zipout = root / 'zip'
-        zipout.mkdir()
-        subprocess.run(['tar.exe', '-xf', str(portable), '-C', str(zipout)], check=True)
-        for name, digest in expected.items():
-            assert hashlib.sha256((zipout / name).read_bytes()).hexdigest() == digest, name
-        stagebase = root / 'temp'
-        stagebase.mkdir()
-        env = dict(os.environ, TEMP=str(stagebase), TMP=str(stagebase))
-        process = subprocess.Popen([str(setup)], env=env)
-        child = None
-        try:
-            deadline = time.monotonic() + 40
-            while time.monotonic() < deadline:
-                child = child_pid(process.pid)
-                if child:
-                    break
-                if process.poll() is not None:
-                    raise RuntimeError(f'Setup exited before launching its payload: {process.returncode}')
-                time.sleep(0.1)
-            assert child, 'Bootstrap did not launch extracted TailRemote.exe'
-            stages = list(stagebase.glob('TailRemote-setup-*'))
-            assert len(stages) == 1, stages
-            stage = stages[0]
-            actual = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                      for p in stage.rglob('*') if p.is_file()}
-            assert actual == expected, 'Setup extracted file hashes differ from ZIP'
-            print(f'PASS: native setup extraction and tar.exe ZIP extraction: {len(actual)} SHA-256 matches')
-            print(f'setup.exe: {setup.stat().st_size} bytes; zip: {portable.stat().st_size} bytes')
-        finally:
-            if child:
-                subprocess.run(['taskkill', '/PID', str(child), '/T', '/F'], check=False,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+def verify(setup, reference=None):
+    embedded = read_embedded_payload(setup)
+    magic = embedded[:4]
+    if magic not in (b'TRL1', b'TRL2', b'TRLA'):
+        raise RuntimeError(f'Embedded payload in {setup} has unrecognized magic {magic!r}')
+    if reference is not None:
+        expected = Path(reference).read_bytes()
+        embedded_digest = hashlib.sha256(embedded).hexdigest()
+        expected_digest = hashlib.sha256(expected).hexdigest()
+        assert embedded_digest == expected_digest, (
+            f'Setup embedded payload hash {embedded_digest} differs from reference {expected_digest}')
+        print(f'PASS: setup.exe embedded {magic.decode()} payload matches reference: {len(embedded)} bytes')
+        print(f'setup.exe: {setup.stat().st_size} bytes; reference payload: {Path(reference).stat().st_size} bytes')
+    else:
+        print(f'PASS: setup.exe embeds a valid {magic.decode()} payload: {len(embedded)} bytes')
+        print(f'setup.exe: {setup.stat().st_size} bytes')
 
 
 if __name__ == '__main__':
-    verify(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    args = [Path(a).resolve() for a in sys.argv[1:]]
+    verify(*args)

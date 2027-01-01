@@ -560,17 +560,19 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   const authCells = [...authForm.querySelectorAll('.authCode input')];
   let authPending = false;
   let authComposing = false;
+  let authErrorKind = null;
   let gate;
   const authReady = () => authForm.classList.toggle('pending', authPending);
   const canSubmitAuth = () => !authPending && authCells.every(cell => cell.value);
   const editAuth = () => {
     authForm.classList.remove('invalid');
     $('authError').hidden = true;
+    authErrorKind = null;
     for (const cell of authCells) cell.removeAttribute('aria-invalid');
   };
   const fillAuth = (text, index) => {
     editAuth();
-    const code = text.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const code = text.trim().replace(/\D/g, '');
     if (code.length > 6) {
       resetCode(true);
       return;
@@ -589,6 +591,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     cell.addEventListener('compositionend', () => { authComposing = false; fillAuth(cell.value, index); });
     cell.oninput = event => {
       if (!authComposing && !event.isComposing) fillAuth(event.data || cell.value, index);
+      if (cell.value && index < 5) authCells[index + 1].focus();
     };
     cell.onpaste = event => {
       event.preventDefault();
@@ -620,11 +623,20 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     authCells[0].focus();
   };
   const showDenied = () => {
+    authErrorKind = 'denied';
     $('authError').textContent = t('conn.denied');
     $('authError').hidden = false;
   };
+  const showBadToken = () => {
+    authErrorKind = 'badToken';
+    $('authError').textContent = t('conn.badToken');
+    $('authError').hidden = false;
+  };
   onLanguageChange(() => {
-    if (!$('authError').hidden) showDenied();
+    if (!$('authError').hidden) {
+      if (authErrorKind === 'denied') showDenied();
+      else if (authErrorKind === 'badToken') showBadToken();
+    }
     if (!authForm.hidden) $('connectionTitle').textContent = t('conn.authPlaceholder');
     if (!$('unlockForm').hidden) $('connectionTitle').textContent = t('unlock.title');
   });
@@ -707,6 +719,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       if (signal.aborted) return;
       resetCode(true);
       if (error.status === 403) showDenied();
+      else showBadToken();
     } finally {
       authPending = false;
       authReady();

@@ -301,8 +301,8 @@ static void verify_sni_and_menu(sd_bus *cli, const char *dest, test_app_t *app, 
     char *title = call_get_str_prop(cli, dest, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Title");
     char *status = call_get_str_prop(cli, dest, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Status");
     char *icon = call_get_str_prop(cli, dest, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "IconName");
-    CHECK(strcmp(cat, "ApplicationStatus") == 0 && strcmp(id, "tailremote") == 0);
-    CHECK(strcmp(title, "TailRemote") == 0 && strcmp(status, "Active") == 0 && strcmp(icon, "") == 0);
+    CHECK(strcmp(cat, "ApplicationStatus") == 0 && strcmp(id, "egremote") == 0);
+    CHECK(strcmp(title, "EGRemote") == 0 && strcmp(status, "Active") == 0 && strcmp(icon, "") == 0);
     free(cat); free(id); free(title); free(status); free(icon);
 
     sd_bus_message *reply = NULL;
@@ -436,7 +436,7 @@ static void verify_sni_and_menu(sd_bus *cli, const char *dest, test_app_t *app, 
 
 static int failing_show_dispatch(sd_bus_message *m, void *userdata, sd_bus_error *err) {
     (void)userdata; (void)err;
-    if (sd_bus_message_is_method_call(m, "com.tailremote.Panel", "Show")) {
+    if (sd_bus_message_is_method_call(m, "com.egremote.Panel", "Show")) {
         return sd_bus_reply_method_errorf(m, SD_BUS_ERROR_FAILED, "Busy");
     }
     return 0;
@@ -448,7 +448,7 @@ static void test_slow_existing_instance_no_duplicate(void) {
     atomic_init(&fake_owner.stop, false);
     CHECK(sd_bus_open_user(&fake_owner.bus) >= 0);
     CHECK(sd_bus_add_filter(fake_owner.bus, NULL, failing_show_dispatch, &fake_owner) >= 0);
-    CHECK(sd_bus_request_name(fake_owner.bus, "com.tailremote.Panel", 0) >= 0);
+    CHECK(sd_bus_request_name(fake_owner.bus, "com.egremote.Panel", 0) >= 0);
     CHECK(pthread_create(&fake_owner.thread, NULL, watcher_thread, &fake_owner) == 0);
 
     bool activated_existing = false;
@@ -621,18 +621,18 @@ int main(void) {
     sd_bus_flush_close_unref(host_bus);
     watcher_stop(&watcher);
 
-    /* 5. Installed hicolor icon resolves IconName="tailremote" */
+    /* 5. Installed hicolor icon resolves IconName="egremote" */
     char p[256];
     snprintf(p, sizeof(p), "%s/icons", empty_xdg); CHECK(mkdir(p, 0700) == 0);
     snprintf(p, sizeof(p), "%s/icons/hicolor", empty_xdg); CHECK(mkdir(p, 0700) == 0);
     snprintf(p, sizeof(p), "%s/icons/hicolor/scalable", empty_xdg); CHECK(mkdir(p, 0700) == 0);
     snprintf(p, sizeof(p), "%s/icons/hicolor/scalable/apps", empty_xdg); CHECK(mkdir(p, 0700) == 0);
-    snprintf(p, sizeof(p), "%s/icons/hicolor/scalable/apps/tailremote.svg", empty_xdg);
+    snprintf(p, sizeof(p), "%s/icons/hicolor/scalable/apps/egremote.svg", empty_xdg);
     FILE *f = fopen(p, "w"); CHECK(f != NULL); fputs("<svg/>", f); fclose(f);
 
     char resolved[64] = {0};
     tr_panel_tray_resolve_icon_name(resolved, sizeof(resolved));
-    CHECK(strcmp(resolved, "tailremote") == 0);
+    CHECK(strcmp(resolved, "egremote") == 0);
 
     unlink(p);
     snprintf(p, sizeof(p), "%s/icons/hicolor/scalable/apps", empty_xdg); rmdir(p);

@@ -81,7 +81,7 @@ SemVer parseSemVer(std::string s) {
 
 bool httpGetToString(const std::wstring& url, std::string& body, std::string& error,
                      int connectTimeoutMs = 10000, int recvTimeoutMs = 15000) {
-    return tv::http::getString(url, body, error, L"TailRemote-Updater/1.0",
+    return tv::http::getString(url, body, error, L"EGRemote-Updater/1.0",
                                L"Accept: application/json\r\nCache-Control: no-cache\r\n",
                                2 * 1024 * 1024, connectTimeoutMs, recvTimeoutMs);
 }
@@ -98,7 +98,13 @@ std::wstring regReadString(HKEY root, const wchar_t* subkey, const wchar_t* valu
 }
 
 std::string archKeyBase() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return "windows-arm64";
+#elif defined(_M_X64) || defined(__x86_64__)
     return "windows-x64";
+#else
+    return "windows-x86";
+#endif
 }
 
 } // namespace
@@ -142,9 +148,9 @@ bool isInstalledBuild() {
     if (dir.empty()) return false;
     if (fs::exists(fs::join(dir, L"Uninstall.exe"))) return true;
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-        auto loc = regReadString(root, L"Software\\TailRemote", L"InstallLocation");
+        auto loc = regReadString(root, L"Software\\EGRemote", L"InstallLocation");
         if (!loc.empty() && detail::pathsEquivalent(loc, dir)) return true;
-        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote", L"InstallLocation");
+        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EGRemote", L"InstallLocation");
         if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
     }
     return false;
@@ -185,17 +191,10 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
 
     const std::string baseKey = archKeyBase();
     const std::string setupKey = baseKey + "-setup";
-    const bool installed = isInstalledBuild();
 
     JsonVal plat;
     bool chosenSetup = false;
-    if (installed && platforms[setupKey].isObject()) {
-        plat = platforms[setupKey];
-        chosenSetup = true;
-    } else if (platforms[baseKey].isObject()) {
-        plat = platforms[baseKey];
-        chosenSetup = false;
-    } else if (platforms[setupKey].isObject()) {
+    if (platforms[setupKey].isObject()) {
         plat = platforms[setupKey];
         chosenSetup = true;
     } else {

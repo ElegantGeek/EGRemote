@@ -16,7 +16,7 @@ namespace tv {
 bool tailVisionEnabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return GetEnvironmentVariableW(L"TAILREMOTE_TAILVISION", value, 2) != 1 || value[0] != L'0';
+        return GetEnvironmentVariableW(L"EGREMOTE_TAILVISION", value, 2) != 1 || value[0] != L'0';
     }();
     return enabled;
 }

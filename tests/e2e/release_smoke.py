@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Cross-platform pre-release E2E smoke gate for TailRemote.
+"""Cross-platform pre-release E2E smoke gate for EGRemote.
 
-Verifies release-blocking invariants against a running TailRemote host
+Verifies release-blocking invariants against a running EGRemote host
 using Headless Chrome over CDP (zero third-party Python dependencies):
 
   1. Page & Assets  - no console, page or HTTP errors with browser storage blocked
@@ -18,7 +18,7 @@ using Headless Chrome over CDP (zero third-party Python dependencies):
                       keeps the stage cursor visible (embedded or CSS != none)
   4b. Video Cadence - 2.0s 1px 0x01 mouse oscillation while sampling rVFC
                       presentationTime deltas (presented >= 15, max_gap <= 500ms)
-  5. CLI 0-JSON     - `tailremote status` exits 0 with human-readable output
+  5. CLI 0-JSON     - `egremote status` exits 0 with human-readable output
                       (local host or `--cli <path>`)
   6. Virtual /mode  - Phone-aspect virtual display `/mode` request succeeds
                       without dropping the session (capability-guarded)
@@ -75,19 +75,19 @@ else:
 
 def _read_local_key() -> str | None:
     candidates: list[Path] = []
-    override = os.environ.get("TAILREMOTE_SETTINGS_PATH")
+    override = os.environ.get("EGREMOTE_SETTINGS_PATH")
     if override:
         candidates.append(Path(override).parent / "local.key")
     system = platform.system()
     if system == "Darwin":
-        candidates.append(Path.home() / "Library/Application Support/TailRemote/local.key")
+        candidates.append(Path.home() / "Library/Application Support/EGRemote/local.key")
     elif system == "Windows":
         prog_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
-        candidates.append(Path(prog_data) / "TailRemote" / "local.key")
+        candidates.append(Path(prog_data) / "EGRemote" / "local.key")
     else:
         xdg = os.environ.get("XDG_CONFIG_HOME")
         base = Path(xdg) if xdg else (Path.home() / ".config")
-        candidates.append(base / "tailremote" / "local.key")
+        candidates.append(base / "egremote" / "local.key")
     for path in candidates:
         try:
             if path.is_symlink() or not path.is_file():
@@ -106,7 +106,7 @@ def _http_json(url: str, *, method: str = "GET", body: dict[str, Any] | None = N
     if is_loopback_url(url):
         local_key = _read_local_key()
         if local_key:
-            headers["X-TailRemote-Local"] = local_key
+            headers["X-EGRemote-Local"] = local_key
     if origin:
         headers["Origin"] = origin
     if body is not None:
@@ -120,7 +120,7 @@ def _http_json(url: str, *, method: str = "GET", body: dict[str, Any] | None = N
 def resolve_viewer_target(url: str, check_direct: bool) -> tuple[str, str | None, Callable[[], None]]:
     """Resolve the viewer URL and return a callback to restore local Direct Network settings."""
     noop: Callable[[], None] = lambda: None
-    if check_direct and (code := os.environ.get("TAILREMOTE_DIRECT_CODE")):
+    if check_direct and (code := os.environ.get("EGREMOTE_DIRECT_CODE")):
         return url, code, noop
     if not is_loopback_url(url):
         return url, None, noop
@@ -298,7 +298,7 @@ RELEASE_CHROME_FLAGS = [
 
 def run_smoke(args: argparse.Namespace) -> list[CheckResult]:
     chrome_path = find_chrome(args.chrome)
-    profile_dir = Path(tempfile.mkdtemp(prefix="tailremote-smoke-"))
+    profile_dir = Path(tempfile.mkdtemp(prefix="egremote-smoke-"))
     temp_wav = profile_dir / "tone_440hz.wav"
     chrome_proc: subprocess.Popen[bytes] | None = None
     cdp: CDPClient | None = None
@@ -310,7 +310,7 @@ def run_smoke(args: argparse.Namespace) -> list[CheckResult]:
         if args.direct:
             parsed = urllib.parse.urlsplit(target_url)
             if not code or parsed.scheme != "http" or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-                raise RuntimeError("--direct needs a local management URL or HTTP root URL with TAILREMOTE_DIRECT_CODE")
+                raise RuntimeError("--direct needs a local management URL or HTTP root URL with EGREMOTE_DIRECT_CODE")
             target_url = target_url.rstrip("/")
         chrome_proc, ws_url = launch_chrome(
             chrome_path,
@@ -662,7 +662,7 @@ def run_smoke(args: argparse.Namespace) -> list[CheckResult]:
 
 
 def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
-    """Verify `tailremote status` outputs human-readable text (never raw JSON)."""
+    """Verify `egremote status` outputs human-readable text (never raw JSON)."""
     if is_loopback_url(args.url) and urllib.parse.urlsplit(args.url).port != 17581:
         return CheckResult("5. CLI 0-JSON", True, "isolated host port", skipped=True, status_label="SKIP")
     if not args.cli and not is_loopback_url(args.url):
@@ -674,9 +674,9 @@ def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
             status_label="SKIP",
         )
 
-    cli_path = args.cli or shutil.which("tailremote")
+    cli_path = args.cli or shutil.which("egremote")
     if not cli_path:
-        return CheckResult("5. CLI 0-JSON", False, "tailremote binary not found on PATH (pass --cli)")
+        return CheckResult("5. CLI 0-JSON", False, "egremote binary not found on PATH (pass --cli)")
 
     try:
         proc = subprocess.run(
@@ -712,7 +712,7 @@ def run_cli_smoke(args: argparse.Namespace) -> CheckResult:
 
 def print_summary(url: str, results: list[CheckResult], elapsed_s: float, expected_checks: int) -> None:
     print()
-    print(f"TailRemote Pre-Release E2E Smoke Gate ({url}) [{elapsed_s:.2f}s]")
+    print(f"EGRemote Pre-Release E2E Smoke Gate ({url}) [{elapsed_s:.2f}s]")
     print("-" * 92)
     print(f"{'CHECK':<22} {'STATUS':<8} DETAILS")
     print("-" * 92)
@@ -731,14 +731,14 @@ def print_summary(url: str, results: list[CheckResult], elapsed_s: float, expect
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="TailRemote pre-release E2E smoke gate")
+    parser = argparse.ArgumentParser(description="EGRemote pre-release E2E smoke gate")
     parser.add_argument("--url", required=True, help="Viewer URL (e.g. http://127.0.0.1:17581 or https://<host>.ts.net:7443)")
-    parser.add_argument("--direct", action="store_true", help="Check Direct TLS and HTTP login via local management URL or Direct URL with TAILREMOTE_DIRECT_CODE")
+    parser.add_argument("--direct", action="store_true", help="Check Direct TLS and HTTP login via local management URL or Direct URL with EGREMOTE_DIRECT_CODE")
     parser.add_argument("--skip-virtual-display", action="store_true", help="Skip virtual display creation and mode changes")
     parser.add_argument("--skip-audio-tone", action="store_true", help="Skip playing the 440Hz tone (e.g. remote host without audio playback)")
     parser.add_argument("--clipboard", action="store_true", help="Run optional Check 7 (/api/clipboard roundtrip and preservation; mutates host clipboard)")
     parser.add_argument("--tone-cmd", default=None, help="Custom shell command to play a 440Hz tone on the host (e.g. over SSH)")
-    parser.add_argument("--cli", default=None, help="Explicit path to tailremote CLI binary for Check 5")
+    parser.add_argument("--cli", default=None, help="Explicit path to egremote CLI binary for Check 5")
     parser.add_argument("--chrome", default=None, help="Explicit path to Chrome/Chromium executable")
     parser.add_argument("--timeout", type=float, default=20.0, help="Connection/page timeout in seconds (default: 20)")
     parser.add_argument("--headed", action="store_true", help="Run Chrome with a visible window for debugging")

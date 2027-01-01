@@ -203,7 +203,7 @@ export function initOverlay({
   let terminalUpdate = false;
   let initialVersion;
   let expectedVersion;
-  const UPDATED_VERSION_KEY = 'tailremote-updated-version';
+  const UPDATED_VERSION_KEY = 'egremote-updated-version';
   let completedUpdateVersion = readStorage('sessionStorage', UPDATED_VERSION_KEY);
   removeStorage('sessionStorage', UPDATED_VERSION_KEY);
   let updatePollTimer;
@@ -567,11 +567,11 @@ export function initOverlay({
     if (diag.hostError) statusParts.push(`hostError=${diag.hostError}`);
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
-    if (diag.connected) return `TailRemote stream quality (https://tailremote.com/SKILL.md)\nPlatform: ${platform}\nVersion: ${version}\nStatus: ${status}`;
+    if (diag.connected) return `EGRemote stream quality (https://github.com/ElegantGeek/EGRemote/SKILL.md)\nPlatform: ${platform}\nVersion: ${version}\nStatus: ${status}`;
     if (isZh) {
-      return `参考 https://tailremote.com/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
+      return `参考 https://github.com/ElegantGeek/EGRemote/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
     }
-    return `Troubleshoot this issue using https://tailremote.com/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
+    return `Troubleshoot this issue using https://github.com/ElegantGeek/EGRemote/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
   }
 
   const clearPlaybackResume = () => {

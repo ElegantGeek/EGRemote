@@ -17,6 +17,8 @@
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "tr_tailscale.h"
+#include "tr_power.h"
+#include "easytier/tr_easytier.h"
 #include "mdns/tr_mdns.h"
 #include "transfer/tr_transfer.h"
 #include "tailrtc.h"
@@ -29,6 +31,15 @@
 #define TR_MAX_DISPLAYS              16
 #define TR_MAX_AUTH_TRACK            64
 
+/* Direct Network authentication throttling: per-IP 30 s sliding window of failures,
+ * escalating lock: 30 s, 60 s, 120 s, ... capped at 1 hour. A successful login
+ * clears the IP's failure record and lock state. */
+#define TR_AUTH_FAIL_WINDOW_MS       30000u
+#define TR_AUTH_FAIL_LIMIT           5
+#define TR_AUTH_MAX_FAILS            8
+#define TR_AUTH_BASE_LOCK_MS         30000u
+#define TR_AUTH_MAX_LOCK_MS          3600000u
+
 typedef struct {
     bool active;
     uint64_t id;
@@ -40,8 +51,10 @@ typedef struct {
 
 typedef struct {
     char ip[64];
-    int fails;
-    uint64_t window_start_ms;
+    uint64_t fails_ms[TR_AUTH_MAX_FAILS];
+    int fail_count;
+    int lock_level;
+    uint64_t locked_until_ms;
 } auth_fail_entry_t;
 
 typedef struct tr_session {
@@ -143,7 +156,10 @@ struct tr_host {
     bool prompt_available;
     bool prompt_locked;
     bool session_inactive;
-    char direct_token[65];
+    char direct_token[65]; /* TOTP Base32 secret */
+    bool direct_totp_qr_shown;
+    bool direct_totp_bound;
+    uint64_t last_totp_step;
     char local_key[65];
     bool local_key_written;
     char url[320];
@@ -231,6 +247,9 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
                            const tailhttp_req_t *req, bool is_direct_req);
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
+void tr_host_handle_power(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+void tr_host_handle_easytier(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
+                             bool is_direct_req, bool local);
 
 /* tr_host_peers.c */
 void tr_host_peers_cancel(tr_host_t *host);

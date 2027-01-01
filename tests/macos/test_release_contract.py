@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEASE_SH = REPO_ROOT / "macos" / "release.sh"
 RELEASE_YML = REPO_ROOT / ".github" / "workflows" / "release.yml"
 TEAM_ID = "ABCDE12345"
-DEV_ID = f"Developer ID Application: TailRemote Test ({TEAM_ID})"
+DEV_ID = f"Developer ID Application: EGRemote Test ({TEAM_ID})"
 
 
 def _write_exe(path: Path, content: str) -> None:
@@ -46,7 +46,7 @@ def _extract_step_run(yml: str, step_name: str) -> str:
 
 class MacOSReleaseContractTest(unittest.TestCase):
     def _run_release(self, env_overrides: dict[str, str | None], stub_env: dict[str, str] | None = None):
-        with tempfile.TemporaryDirectory(prefix="tailremote-release-test-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="egremote-release-test-") as tmp:
             root = Path(tmp)
             macos_dir = root / "macos"
             pkg_dir = macos_dir / "Packaging"
@@ -60,9 +60,8 @@ class MacOSReleaseContractTest(unittest.TestCase):
             shutil.copy2(REPO_ROOT / "macos" / "Packaging" / "Info.plist", pkg_dir / "Info.plist")
 
             log_file = root / "calls.log"
-            for helper in ("repack-dmg.py", "repack-zip.py"):
+            for helper in ("repack-dmg.py",):
                 (macos_dir / helper).write_text("pass\n", encoding="utf-8")
-            _write_exe(stub_bin / "unzip", "#!/bin/bash\nexit 0\n")
             _write_exe(
                 scripts_dir / "build_mbedtls_min.sh",
                 f"""
@@ -76,9 +75,9 @@ class MacOSReleaseContractTest(unittest.TestCase):
                 #!/bin/bash
                 set -euo pipefail
                 echo "build.sh SIGN_IDENTITY=${{SIGN_IDENTITY:-}} HARDENED_RUNTIME=${{HARDENED_RUNTIME:-}}" >> "{log_file}"
-                app="$PWD/.build/TailRemote.app"
+                app="$PWD/.build/EGRemote.app"
                 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Web"
-                printf 'binary' > "$app/Contents/MacOS/TailRemote"
+                printf 'binary' > "$app/Contents/MacOS/EGRemote"
                 printf '<html></html>' > "$app/Contents/Resources/Web/index.html"
                 """,
             )
@@ -95,21 +94,6 @@ class MacOSReleaseContractTest(unittest.TestCase):
                 """
                 #!/bin/bash
                 printf 'dmg' > "${@: -1}"
-                """,
-            )
-            _write_exe(
-                stub_bin / "ditto",
-                """
-                #!/bin/bash
-                printf 'zip' > "${@: -1}"
-                """,
-            )
-            _write_exe(
-                stub_bin / "xz",
-                """
-                #!/bin/bash
-                cat >/dev/null
-                printf 'xz'
                 """,
             )
             _write_exe(
@@ -186,7 +170,7 @@ class MacOSReleaseContractTest(unittest.TestCase):
             env = {
                 "PATH": f"{stub_bin}:/usr/bin:/bin:/usr/sbin:/sbin",
                 "ARCH": "arm64",
-                "NOTARY_PROFILE": "tailremote-ci",
+                "NOTARY_PROFILE": "egremote-ci",
                 "APPLE_TEAM_ID": TEAM_ID,
                 "STUB_IDENTITIES": f'  1) 0123456789ABCDEF "{DEV_ID}"\n     1 valid identities found',
                 "STUB_CODESIGN_META": default_meta,
@@ -220,8 +204,8 @@ class MacOSReleaseContractTest(unittest.TestCase):
         self.assertIn("spctl -a -t exec -vvv", calls)
         self.assertIn("spctl -a -t open --context context:primary-signature -vvv", calls)
         self.assertTrue(any(f.endswith(".dmg") for f in dist_files))
-        self.assertTrue(any(f.endswith(".zip") for f in dist_files))
-        self.assertTrue(any(f.endswith(".tar.xz") for f in dist_files))
+        self.assertFalse(any(f.endswith(".zip") for f in dist_files))
+        self.assertFalse(any(f.endswith(".tar.xz") for f in dist_files))
 
     def test_fails_before_build_on_missing_or_invalid_credentials(self):
         cases = [

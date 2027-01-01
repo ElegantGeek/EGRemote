@@ -175,7 +175,7 @@ def _check_startup_jitter_and_playing_upgrade(
 
             ui_state = cdp.evaluate(
                 """(() => {
-                  const saved = JSON.parse(localStorage.getItem('tailremote.display.hz-120-play') || '{}');
+                  const saved = JSON.parse(localStorage.getItem('egremote.display.hz-120-play') || '{}');
                   const btn = document.querySelector('#qualityButton .btnLabel');
                   return { fps: saved.fps, badge: btn?.textContent?.trim() };
                 })()""",
@@ -255,8 +255,8 @@ def _check_data_saver_and_visibility_reprobes(
     #    triggers one bounded re-probe that upgrades 60 -> 120 fps live without reconnecting.
     src3 = (
         "localStorage.clear();\n"
-        "localStorage.setItem('tailremote.lastDisplay', 'hz-120-ds');\n"
-        "localStorage.setItem('tailremote.display.hz-120-ds', JSON.stringify({ dataSaver: true }));\n"
+        "localStorage.setItem('egremote.lastDisplay', 'hz-120-ds');\n"
+        "localStorage.setItem('egremote.display.hz-120-ds', JSON.stringify({ dataSaver: true }));\n"
         "window.__rafCfg = { dt: 16.67, seq: [] };\n"
         + _RAF_HARNESS_JS
         + _VISIBILITY_STUB_JS
@@ -338,7 +338,7 @@ def _check_data_saver_and_visibility_reprobes(
                 raise RuntimeError(f"Expected serialized [60, 120] /stream updates with zero duplicates, got {sent_fps!r}")
             if len(offer_requests) != offers_before + 1:
                 raise RuntimeError("Disabling Data Saver and upgrading to 120 fps unexpectedly reconnected")
-            saved_fps = cdp.evaluate("JSON.parse(localStorage.getItem('tailremote.display.hz-120-ds') || '{}').fps", session)
+            saved_fps = cdp.evaluate("JSON.parse(localStorage.getItem('egremote.display.hz-120-ds') || '{}').fps", session)
             if saved_fps != 120:
                 raise RuntimeError(f"Expected persisted fps=120 after disabling Data Saver, got {saved_fps!r}")
             assert_no_browser_errors(diag, "data-saver-disable-upgrade")
@@ -499,7 +499,7 @@ def _check_display_switch_and_native_chrome(
                 session,
             )
             _wait_until(
-                lambda: cdp.evaluate("JSON.parse(localStorage.getItem('tailremote.display.disp-120') || '{}').fps === 120", session),
+                lambda: cdp.evaluate("JSON.parse(localStorage.getItem('egremote.display.disp-120') || '{}').fps === 120", session),
                 "Refresh probe did not finish while /display was in flight",
             )
             if len(stream_requests) != streams_before:
@@ -555,7 +555,7 @@ def _check_display_switch_and_native_chrome(
                   return {
                     mcCache: Boolean(localStorage.getItem('tr.mc.v1')),
                     can120: Boolean(info?.supported && info?.smooth),
-                    savedFps: JSON.parse(localStorage.getItem('tailremote.display.hz-native') || '{}').fps,
+                    savedFps: JSON.parse(localStorage.getItem('egremote.display.hz-native') || '{}').fps,
                     vis: document.visibilityState,
                   };
                 })()""",
@@ -588,7 +588,7 @@ def _check_display_switch_and_native_chrome(
                   return {
                     vis: document.visibilityState,
                     playing: Boolean(v && !v.paused && v.readyState >= 2),
-                    savedFps: JSON.parse(localStorage.getItem('tailremote.display.hz-native') || '{}').fps,
+                    savedFps: JSON.parse(localStorage.getItem('egremote.display.hz-native') || '{}').fps,
                   };
                 })()""",
                 session,
@@ -605,7 +605,7 @@ def _check_display_switch_and_native_chrome(
                 raise RuntimeError("Copy for AI visible with Advanced closed")
             cdp.evaluate("document.querySelector('#panel summary').click()", session)
             cdp.evaluate("[...document.querySelectorAll('#panel details button')].find(b => b.textContent === 'Copy for AI').click()", session, user_gesture=True)
-            _wait_until(lambda: cdp.evaluate("navigator.clipboard.readText()", session).startswith("TailRemote stream quality"),
+            _wait_until(lambda: cdp.evaluate("navigator.clipboard.readText()", session).startswith("EGRemote stream quality"),
                         "Connected diagnostics did not reach the clipboard")
             copied = cdp.evaluate("navigator.clipboard.readText()", session)
             for field in ["displayId=hz-native", "decodedSize=320x180", "dpr=", "effectiveScale=", "viewerCodec=video/H264",

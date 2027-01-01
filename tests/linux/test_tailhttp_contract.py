@@ -22,7 +22,7 @@ import time
 import unittest
 
 
-HOST_BIN = Path('/tmp/tailremote-build/tailhttp_test_host')
+HOST_BIN = Path('/tmp/egremote-build/tailhttp_test_host')
 if '--host' in sys.argv:
     idx = sys.argv.index('--host')
     HOST_BIN = Path(sys.argv[idx + 1])
@@ -654,13 +654,13 @@ class TailHTTPContractTest(unittest.TestCase):
 class DirectTransportTest(unittest.TestCase):
     @contextlib.contextmanager
     def standalone(self, root):
-        env = dict(os.environ, HOME=str(root), TAILREMOTE_SETTINGS_PATH=str(root / 'settings.json'))
+        env = dict(os.environ, HOME=str(root), EGREMOTE_SETTINGS_PATH=str(root / 'settings.json'))
         for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE'):
             env.pop(name, None)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        args = [HOST_BIN.with_name('tailremote'), 'up', '--direct', '--port', str(port),
+        args = [HOST_BIN.with_name('egremote'), 'up', '--direct', '--port', str(port),
                 '--token', 'A3K9M7', '--no-serve', '--web-dir', str(root / 'web')]
         with subprocess.Popen(args, env=env, stdout=subprocess.PIPE) as host:
             try:

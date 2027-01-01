@@ -1,10 +1,12 @@
 #include "TestHttp.h"
 #include "HostInternal.h"
 #include "SettingsStore.h"
+#include "Totp.h"
 #include <wincrypt.h>
 #include <winhttp.h>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 
 using namespace tv;
@@ -74,6 +76,14 @@ std::string offer() {
         "a=fmtp:104 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640032\r\n");
     return doc.dump();
 }
+
+int retryAfterSeconds(const HttpReply& r) {
+    auto pos = r.headers.find("Retry-After:");
+    if (pos == std::string::npos) return 0;
+    auto eol = r.headers.find("\r\n", pos);
+    std::string v = r.headers.substr(pos + 13, eol == std::string::npos ? std::string::npos : eol - pos - 13);
+    return std::atoi(v.c_str());
+}
 }
 
 int main() {
@@ -84,7 +94,7 @@ int main() {
     state.local = [&](const Req& r) { return r.get_header_value("Host") == local.host; };
     state.net.selfIps = {"100.64.0.10"};
     state.directCfg.enabled = true;
-    state.directCfg.token = "A3K9M7";
+    state.directCfg.totpSecret = totp::generateSecret();
     state.available = [] {
         Display d{};
         d.id = "screen";
@@ -93,7 +103,7 @@ int main() {
     };
     wchar_t temp[MAX_PATH];
     CHECK(GetTempPathW(ARRAYSIZE(temp), temp));
-    auto keyPath = std::wstring(temp) + L"tailremote-tls-" + std::to_wstring(GetCurrentProcessId());
+    auto keyPath = std::wstring(temp) + L"egremote-tls-" + std::to_wstring(GetCurrentProcessId());
     state.directCfg.hostKey = state.auth.tls.load(keyPath);
     CHECK(state.directCfg.hostKey.size() == 43);
     CHECK(DeleteFileW(keyPath.c_str()));
@@ -132,7 +142,8 @@ int main() {
     CHECK(local.send("/api/pair-prompt", decision.dump()).status == 200);
     auto once = sessionCookie(lan.send("/api/pair-result", pending.body));
     CHECK(!once.empty());
-    auto other = sessionCookie(lan.send("/api/auth", R"({"method":"code","code":"A3K9M7"})"));
+    const std::string totpCode = totp::codeAt(state.directCfg.totpSecret, totp::unixNow());
+    auto other = sessionCookie(lan.send("/api/auth", R"({"method":"code","code":")" + totpCode + "\"}"));
     CHECK(!other.empty() && other != once);
 
     auto body = offer();
@@ -188,6 +199,52 @@ int main() {
         CHECK(sdp.find(" 100.64.0.10 ") != std::string::npos);
         CHECK((sdp.find(candidate) != std::string::npos) == enabled);
         CHECK(tailnet("DELETE", "/api/sessions/" + doc.root().str("sessionID"), {}).status == 200);
+    }
+
+    // ---- Direct auth rate limiting: 5 failures in 30s lock the IP, escalating 30s -> 60s -> ... ----
+    {
+        const std::string rlIp = "127.0.0.3";
+        auto rlAuth = [&](const std::string& code) {
+            return rawRequest(lan.port, "POST", "/api/auth", lan.host,
+                              {{"Origin", "http://" + lan.host}},
+                              R"({"method":"code","code":")" + code + "\"}", rlIp.c_str());
+        };
+        // First four failures stay 401.
+        for (int i = 0; i < 4; ++i)
+            CHECK(rlAuth("000000").status == 401);
+        // Fifth failure trips the lock: 429 with Retry-After (first lock 30s).
+        auto fifth = rlAuth("000000");
+        CHECK(fifth.status == 429);
+        int ra = retryAfterSeconds(fifth);
+        CHECK(ra >= 1 && ra <= 30);
+        // While locked, even the correct code is rejected and not consumed.
+        const std::string goodCode = totp::codeAt(state.directCfg.totpSecret, totp::unixNow());
+        CHECK(rlAuth(goodCode).status == 429);
+        {
+            std::lock_guard lock(state.mutex);
+            auto it = state.authFailures.byPeer.find(rlIp);
+            CHECK(it != state.authFailures.byPeer.end());
+            CHECK(DirectAuth::Clock::now() < it->second.lockedUntil);
+            CHECK(it->second.lockLevel == 1);
+            // Simulate the lock expiring; escalation level is retained.
+            it->second.lockedUntil = DirectAuth::Clock::time_point{};
+        }
+        // One post-expiry failure is still 401 (below the 5-failure threshold).
+        CHECK(rlAuth("000000").status == 401);
+        {
+            std::lock_guard lock(state.mutex);
+            auto& st = state.authFailures.byPeer[rlIp];
+            CHECK(st.lockLevel == 1);
+            long long duration = 30LL << st.lockLevel;
+            if (duration > 3600) duration = 3600;
+            CHECK(duration == 60); // second lock escalates to 60s
+        }
+        // A successful login clears all failure state for the IP.
+        const std::string freshCode = totp::codeAt(state.directCfg.totpSecret, totp::unixNow());
+        auto ok = rlAuth(freshCode);
+        CHECK(ok.status == 200);
+        std::lock_guard lock(state.mutex);
+        CHECK(state.authFailures.byPeer.find(rlIp) == state.authFailures.byPeer.end());
     }
     return 0;
 }

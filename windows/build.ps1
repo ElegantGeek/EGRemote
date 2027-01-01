@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('x64')][string]$Architecture='x64',
+    [ValidateSet('x64','arm64')][string]$Architecture='x64',
     [string]$Version='2.0.0',
-    [string]$Cache=(Join-Path $env:LOCALAPPDATA 'TailRemoteBuild'),
+    [string]$Cache=(Join-Path $env:LOCALAPPDATA 'EGRemoteBuild'),
     [switch]$Tests,
     [switch]$UnitTests,
     [switch]$HttpTests
@@ -15,13 +15,14 @@ $Cache=(Resolve-Path $Cache).Path
 & "$root/tailrtc/scripts/build_mbedtls_min.ps1" -Architecture $Architecture | Out-Host
 
 $build="$Cache/build-$Architecture"
-$platform='x64'
+# CMake Visual Studio generator architecture: x64 -> x64, arm64 -> ARM64.
+$platform = if ($Architecture -eq 'arm64') { 'ARM64' } else { 'x64' }
 $buildUnitTests=if($Tests -or $UnitTests){'ON'}else{'OFF'}
 $buildHttpTests=if($HttpTests){'ON'}else{'OFF'}
 & cmake -S "$root/windows" -B $build -A $platform `
-    "-DTAILREMOTE_BUILD_TESTS=$buildUnitTests" `
-    "-DTAILREMOTE_HTTP_TESTS=$buildHttpTests" `
-    "-DTAILREMOTE_VERSION=$Version" | Out-Host
+    "-DEGREMOTE_BUILD_TESTS=$buildUnitTests" `
+    "-DEGREMOTE_HTTP_TESTS=$buildHttpTests" `
+    "-DEGREMOTE_VERSION=$Version" | Out-Host
 if($LASTEXITCODE -ne 0){throw 'CMake configure failed'}
 & cmake --build $build --config Release --parallel | Out-Host
 if($LASTEXITCODE -ne 0){throw 'Windows build failed'}

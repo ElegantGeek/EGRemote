@@ -21,8 +21,18 @@ namespace {
 
 bool httpDownloadToFile(const std::wstring& url, const std::wstring& dest, std::string& error,
                         const std::function<void(uint64_t, uint64_t)>& onProgress = nullptr) {
-    return tv::http::downloadFile(url, dest, error, L"TailRemote-Updater/1.0",
+    return tv::http::downloadFile(url, dest, error, L"EGRemote-Updater/1.0",
                                   512ULL * 1024ULL * 1024ULL, 10000, 15000, onProgress);
+}
+
+std::string archSuffix() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return "arm64";
+#elif defined(_M_X64) || defined(__x86_64__)
+    return "x64";
+#else
+    return "x86";
+#endif
 }
 
 std::wstring trimWide(std::wstring_view s) {
@@ -52,13 +62,13 @@ std::wstring certNameString(PCCERT_CONTEXT cert, DWORD type, void* typePara) {
     return trimWide(out);
 }
 
-bool verifyPortablePayloadDirectory(const std::wstring& rootDir,
+bool verifyPayloadDirectory(const std::wstring& rootDir,
                                     bool requireSignature,
                                     const SignerIdentity& installedSelf) {
     if (rootDir.empty() || fs::isPathOrAncestorReparsePoint(rootDir) || fs::hasReparsePointInTree(rootDir)) {
         return false;
     }
-    const auto hostExe = fs::join(rootDir, L"TailRemote.exe");
+    const auto hostExe = fs::join(rootDir, L"EGRemote.exe");
     if (!fs::isRegularFile(hostExe) || fs::isReparsePoint(hostExe)) return false;
 
     bool allValid = true;
@@ -79,51 +89,7 @@ bool verifyPortablePayloadDirectory(const std::wstring& rootDir,
 }
 
 std::wstring createUpdateStagingDir() {
-    return fs::createProtectedStagingDir(L"TailRemoteUpdate", false);
-}
-
-bool extractZipWithTar(const std::wstring& zipPath, const std::wstring& destDir, std::string& error) {
-    fs::removeAll(destDir);
-    fs::createDirectories(destDir);
-
-    wchar_t sysDir[MAX_PATH]{};
-    GetSystemDirectoryW(sysDir, ARRAYSIZE(sysDir));
-    auto tarExe = fs::join(sysDir, L"tar.exe");
-    std::wstring cmd = L"\"" + tarExe + L"\" -xf \"" + zipPath + L"\" -C \"" + destDir + L"\"";
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(tarExe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        error = "Could not launch tar.exe to extract update";
-        return false;
-    }
-    DWORD wait = WaitForSingleObject(pi.hProcess, 60000);
-    DWORD exitCode = 1;
-    GetExitCodeProcess(pi.hProcess, &exitCode);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    if (wait != WAIT_OBJECT_0 || exitCode != 0) {
-        error = "Failed to extract update archive";
-        return false;
-    }
-    return true;
-}
-
-std::wstring locateExtractedRoot(const std::wstring& stageDir) {
-    if (fs::exists(fs::join(stageDir, L"TailRemote.exe"))) return stageDir;
-    auto nested = fs::join(stageDir, L"TailRemote");
-    if (fs::exists(fs::join(nested, L"TailRemote.exe"))) return nested;
-    std::wstring found;
-    fs::forEachDirEntry(stageDir, [&](const fs::DirEntry& entry) {
-        if (entry.isDirectory() && fs::exists(fs::join(entry.path, L"TailRemote.exe"))) {
-            found = entry.path;
-            return false;
-        }
-        return true;
-    });
-    return found;
+    return fs::createProtectedStagingDir(L"EGRemoteUpdate", false);
 }
 
 void waitForPid(DWORD pid, DWORD timeoutMs) {
@@ -146,8 +112,8 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
             if (Process32FirstW(snap, &pe)) {
                 do {
                     if (pe.th32ProcessID == selfPid) continue;
-                    if (_wcsicmp(pe.szExeFile, L"TailRemote.exe") != 0 &&
-                        _wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") != 0)
+                    if (_wcsicmp(pe.szExeFile, L"EGRemote.exe") != 0 &&
+                        _wcsicmp(pe.szExeFile, L"EGRemote.Panel.exe") != 0)
                         continue;
                     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
                     if (!proc) continue;
@@ -167,10 +133,10 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
     }
 }
 
-bool stopTailRemoteServiceIfRunning() {
+bool stopEGRemoteServiceIfRunning() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
     bool wasRunning = false;
     if (svc) {
         SERVICE_STATUS_PROCESS ssp{};
@@ -193,10 +159,10 @@ bool stopTailRemoteServiceIfRunning() {
     return wasRunning;
 }
 
-void startTailRemoteService() {
+void startEGRemoteService() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_START | SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_START | SERVICE_QUERY_STATUS);
     if (svc) {
         const BOOL started = StartServiceW(svc, 0, nullptr);
         const DWORD err = started ? ERROR_SUCCESS : GetLastError();
@@ -472,9 +438,11 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
         res.error = "Could not prepare update folder";
         return res;
     }
-    const std::wstring filename = info.isSetup
-        ? (L"TailRemote-" + i18n::toWide(info.version) + L"-setup.exe")
-        : (L"TailRemote-" + i18n::toWide(info.version) + L"-portable.zip");
+    // The only shipped Windows artifact is the silent setup installer:
+    // EGRemote-<version>-windows-<arch>-setup.exe (no portable ZIP).
+    const std::wstring filename =
+        L"EGRemote-" + i18n::toWide(info.version) + L"-windows-" +
+        i18n::toWide(archSuffix()) + L"-setup.exe";
     const auto downloadPath = fs::join(updateDir, filename);
 
     if (onStage) onStage(ApplyStage::Downloading);
@@ -559,59 +527,10 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
         return res;
     }
 
-    // Portable zip update flow
-    const auto stageDir = fs::join(updateDir, L"stage-" + std::to_wstring(GetCurrentProcessId()));
-    std::string extractErr;
-    if (!extractZipWithTar(downloadPath, stageDir, extractErr)) {
-        fs::removeAll(updateDir);
-        res.error = extractErr;
-        return res;
-    }
-    if (fs::hasReparsePointInTree(stageDir)) {
-        fs::removeAll(updateDir);
-        res.error = "Extracted update archive contains unsupported links";
-        return res;
-    }
-    const auto sourceRoot = locateExtractedRoot(stageDir);
-    if (sourceRoot.empty()) {
-        fs::removeAll(updateDir);
-        res.error = "Extracted archive does not contain TailRemote.exe";
-        return res;
-    }
-    if (!verifyPortablePayloadDirectory(sourceRoot, requireSignature, installedSelf)) {
-        fs::removeAll(updateDir);
-        res.error = "Authenticode signature verification failed";
-        return res;
-    }
-
-    if (onStage) onStage(ApplyStage::Installing);
-    const auto targetDir = detail::selfExecutableDir();
-    const auto hostExe = fs::join(targetDir, L"TailRemote.exe");
-    const auto helperExe = fs::join(updateDir, L"TailRemote-updater.exe");
-    if (!fs::copyFileNoReparse(hostExe, helperExe)) {
-        fs::removeAll(updateDir);
-        res.error = "Could not prepare update helper";
-        return res;
-    }
-
-    std::wstring cmd = L"\"" + helperExe + L"\" --apply-update \"" +
-                       sourceRoot + L"\" \"" + targetDir + L"\" " +
-                       (relaunchPanel ? L"1 " : L"0 ") + std::to_wstring(panelPid);
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(helperExe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                        DETACHED_PROCESS | CREATE_NO_WINDOW, nullptr, updateDir.c_str(), &si, &pi)) {
-        fs::removeAll(updateDir);
-        res.error = "Could not launch update helper";
-        return res;
-    }
-    CloseHandle(pi.hThread);
-    if (!waitForInstallerProcess(pi.hProcess, res.error)) {
-        fs::removeAll(updateDir);
-        return res;
-    }
-    res.ok = true;
+    // Only the silent setup installer is shipped for Windows; there is no
+    // portable ZIP self-update path. A non-setup manifest entry is rejected.
+    fs::removeAll(updateDir);
+    res.error = "Only installer-based updates are supported on this build.";
     return res;
 }
 
@@ -631,22 +550,22 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     const std::wstring selfPath = detail::selfExecutablePath();
     const bool requireSignature = isAuthenticodeSigned(selfPath);
     const SignerIdentity installedSelf = requireSignature ? queryAuthenticodeSigner(selfPath) : SignerIdentity{};
-    if (!verifyPortablePayloadDirectory(sourceDir, requireSignature, installedSelf)) {
+    if (!verifyPayloadDirectory(sourceDir, requireSignature, installedSelf)) {
         return 1;
     }
 
-    // Ask running TailRemoteHost tray window to close gracefully
-    if (HWND hostWnd = FindWindowW(L"TailRemoteHost", nullptr)) {
+    // Ask running EGRemoteHost tray window to close gracefully
+    if (HWND hostWnd = FindWindowW(L"EGRemoteHost", nullptr)) {
         PostMessageW(hostWnd, WM_CLOSE, 0, 0);
     }
-    if (HWND panelWnd = FindWindowW(L"TailRemote.NativePanel", nullptr)) {
+    if (HWND panelWnd = FindWindowW(L"EGRemote.NativePanel", nullptr)) {
         PostMessageW(panelWnd, WM_CLOSE, 0, 0);
     }
 
     waitForPid(panelPid, 10000);
     waitForTargetDirProcesses(targetDir, 15000);
 
-    bool serviceWasRunning = stopTailRemoteServiceIfRunning();
+    bool serviceWasRunning = stopEGRemoteServiceIfRunning();
     const bool hardenForService =
         fs::isCurrentProcessElevated() && fs::isTrustedServiceDirectory(targetDir);
     bool ok = true;
@@ -656,12 +575,12 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     if (ok) {
         ok = copyDirectoryWithRetry(sourceDir, targetDir, hardenForService);
     }
-    if (ok) ensureFirewallRules(fs::join(targetDir, L"TailRemote.exe"));
+    if (ok) ensureFirewallRules(fs::join(targetDir, L"EGRemote.exe"));
 
     if (serviceWasRunning) {
-        startTailRemoteService();
+        startEGRemoteService();
     }
-    relaunchAppForCurrentSession(fs::join(targetDir, L"TailRemote.exe"), targetDir, relaunchPanel);
+    relaunchAppForCurrentSession(fs::join(targetDir, L"EGRemote.exe"), targetDir, relaunchPanel);
 
     // Best-effort cleanup of staging directory
     auto parent = fs::parentPath(sourceDir);

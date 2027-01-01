@@ -1,4 +1,5 @@
 #include "host/tr_host_internal.h"
+#include "host/direct/tr_totp.h"
 #include "host/tr_tailscale_proxy_peer.h"
 #include "tr_json.h"
 #include "tr_settings.h"
@@ -12,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
+
+/* Deterministic, valid Base32 TOTP secret (decodes to >=10 bytes) for the test hosts. */
+static const char *TEST_TOTP_SECRET = ("JBSWY3DPEHPK3PXP");
 
 void tr_transfer_clipboard_begin(tr_transfer_t *t) { (void)t; }
 void tr_transfer_clipboard_suppress(tr_transfer_t *t) { (void)t; }
@@ -38,8 +43,7 @@ uint64_t tr_host_now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
 }
 int tr_host_generate_direct_token(char *out, size_t cap) {
-    snprintf(out, cap, "A3K9M7");
-    return 0;
+    return tr_totp_generate_secret(out, cap);
 }
 bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
     return candidate && expected && strcmp(candidate, expected) == 0;
@@ -111,6 +115,7 @@ void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_
 typedef struct {
     int status;
     int discovery_complete;
+    int retry_after;
     char body[4096];
     char cookie[65];
 } http_reply_t;
@@ -151,6 +156,9 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
                              strstr(buf, "X-Discovery-Complete: 0\r\n") ? 0 : -1;
     const char *set = strstr(buf, "Set-Cookie: tr_sess=");
     if (set) assert(sscanf(set, "Set-Cookie: tr_sess=%64[0-9a-f]", rep.cookie) == 1);
+    rep.retry_after = 0;
+    const char *ra = strstr(buf, "Retry-After: ");
+    if (ra) rep.retry_after = atoi(ra + 13);
     char *sp = strchr(buf, ' ');
     if (sp) rep.status = atoi(sp + 1);
     char *sep = strstr(buf, "\r\n\r\n");
@@ -158,6 +166,11 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
         snprintf(rep.body, sizeof(rep.body), "%s", sep + 4);
     }
     return rep;
+}
+
+static void totp_now_code(const char *secret, char out[7]) {
+    uint64_t step = (uint64_t)time(NULL) / TR_TOTP_PERIOD;
+    assert(tr_totp_generate_code(secret, step, TR_TOTP_DIGITS, out, 7) == 0);
 }
 
 static void assert_peer_row_json(const char *body) {
@@ -231,7 +244,7 @@ int main(void) {
     assert(dir != NULL);
     char settings_path[512];
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", dir);
-    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    assert(setenv("EGREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     tr_wol_cached_peer_t cached[2];
     memset(cached, 0, sizeof(cached));
@@ -270,7 +283,8 @@ int main(void) {
     snprintf(host->hostname, sizeof(host->hostname), "Omarchy-Test");
     snprintf(host->local_key, sizeof(host->local_key),
              "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
-    snprintf(host->direct_token, sizeof(host->direct_token), "A3K9M7");
+    assert(tr_totp_valid_secret(TEST_TOTP_SECRET));
+    snprintf(host->direct_token, sizeof(host->direct_token), "%s", TEST_TOTP_SECRET);
     host->ts.running = true;
     snprintf(host->ts.url, sizeof(host->ts.url), "https://linux.ts.net:7443");
     host->ts.peers = calloc(601, sizeof(*host->ts.peers));
@@ -329,7 +343,7 @@ int main(void) {
     snprintf(req, sizeof(req),
              "GET /api/peers HTTP/1.1\r\n"
              "Host: 127.0.0.1:%u\r\n"
-             "X-TailRemote-Local: %s\r\n"
+             "X-EGRemote-Local: %s\r\n"
              "Connection: close\r\n\r\n",
              (unsigned)main_port, host->local_key);
     snprintf(host->ts.peers[254].last_seen, sizeof(host->ts.peers[254].last_seen), "first");
@@ -359,7 +373,7 @@ int main(void) {
     assert(atomic_load(&probe_count) == 1);
     char manual[1024];
     snprintf(manual, sizeof(manual), "GET /api/peers?refresh=1 HTTP/1.1\r\n"
-        "Host: 127.0.0.1:%u\r\nX-TailRemote-Local: %s\r\nConnection: close\r\n\r\n",
+        "Host: 127.0.0.1:%u\r\nX-EGRemote-Local: %s\r\nConnection: close\r\n\r\n",
         (unsigned)main_port, host->local_key);
     warm_start = precise_ms();
     assert(send_http(main_port, manual).status == 200);
@@ -376,21 +390,39 @@ int main(void) {
     printf("peer cache: cold=%.3f ms warm=%.3f ms, 8 cold callers=1 sweep, manual/stale refresh=1 sweep each\n",
            cold_ms, warm_ms);
 
+    /* Share links only 302 to "/"; they never issue a session cookie. */
     snprintf(req, sizeof(req), "GET /t/%s HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nConnection: close\r\n\r\n",
              host->direct_token, (unsigned)direct_port);
+    http_reply_t link = send_http(direct_port, req);
+    assert(link.status == 302);
+    assert(link.cookie[0] == '\0');
+
+    /* TOTP: exchange a fresh time-step code for a session cookie. */
+    char code[7];
+    char auth_body[160];
+    totp_now_code(host->direct_token, code);
+    snprintf(auth_body, sizeof(auth_body), "{\"method\":\"code\",\"code\":\"%s\"}", code);
+    snprintf(req, sizeof(req),
+             "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+             "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+             (unsigned)direct_port, (unsigned)direct_port, strlen(auth_body), auth_body);
     http_reply_t auth = send_http(direct_port, req);
-    assert(auth.status == 302 && strlen(auth.cookie) == 64);
+    assert(auth.status == 200 && strlen(auth.cookie) == 64);
+
+    /* Replaying the same code within the same time step is rejected. */
+    http_reply_t replay = send_http(direct_port, req);
+    assert(replay.status == 401);
 
     /* 1b. /api/status and /api/device return matching persistent deviceId */
     {
         char dev_req[512], st_req[512];
         snprintf(dev_req, sizeof(dev_req),
                  "GET /api/device HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n"
-                 "X-TailRemote-Local: %s\r\nConnection: close\r\n\r\n",
+                 "X-EGRemote-Local: %s\r\nConnection: close\r\n\r\n",
                  (unsigned)main_port, host->local_key);
         snprintf(st_req, sizeof(st_req),
                  "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n"
-                 "X-TailRemote-Local: %s\r\nConnection: close\r\n\r\n",
+                 "X-EGRemote-Local: %s\r\nConnection: close\r\n\r\n",
                  (unsigned)main_port, host->local_key);
         http_reply_t dev_rep = send_http(main_port, dev_req);
         http_reply_t st_rep = send_http(main_port, st_req);
@@ -527,7 +559,7 @@ int main(void) {
         dh->cfg.direct_mode = true;
         snprintf(dh->hostname, sizeof(dh->hostname), "Direct-Test");
         snprintf(dh->local_key, sizeof(dh->local_key), "%s", host->local_key);
-        snprintf(dh->direct_token, sizeof(dh->direct_token), "B4M8P2");
+        snprintf(dh->direct_token, sizeof(dh->direct_token), "%s", TEST_TOTP_SECRET);
         dh->update.available = true;
         snprintf(dh->update.latest, sizeof(dh->update.latest), "9.9.9");
         assert(tr_host_start_http(dh) == 0);
@@ -551,7 +583,8 @@ int main(void) {
         const tr_jv_t *dir_obj = tr_jv_get(st, "direct");
         assert(tr_jv_bool(tr_jv_get(dir_obj, "enabled"), false));
         assert((uint16_t)tr_jv_num(tr_jv_get(dir_obj, "port"), 0) == dp);
-        assert(strcmp(tr_jv_str(tr_jv_get(dir_obj, "token"), ""), "B4M8P2") == 0);
+        assert(tr_jv_bool(tr_jv_get(dir_obj, "totpBound"), false) == false);
+        assert(tr_jv_get(dir_obj, "token") == NULL);
         tr_json_free(st);
 
         /* Negative checks on GET /api/status without Direct cookie */
@@ -607,8 +640,17 @@ int main(void) {
 
         snprintf(req, sizeof(req), "GET /T/%s HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nConnection: close\r\n\r\n",
                  dh->direct_token, (unsigned)dp);
+        http_reply_t link2 = send_http(dp, req);
+        assert(link2.status == 302 && link2.cookie[0] == '\0');
+
+        totp_now_code(dh->direct_token, code);
+        snprintf(auth_body, sizeof(auth_body), "{\"method\":\"code\",\"code\":\"%s\"}", code);
+        snprintf(req, sizeof(req),
+                 "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+                 "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                 (unsigned)dp, (unsigned)dp, strlen(auth_body), auth_body);
         auth = send_http(dp, req);
-        assert(auth.status == 302 && strlen(auth.cookie) == 64);
+        assert(auth.status == 200 && strlen(auth.cookie) == 64);
         snprintf(req, sizeof(req),
                  "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nCookie: tr_sess=%s\r\nConnection: close\r\n\r\n",
                  (unsigned)dp, auth.cookie);
@@ -619,6 +661,35 @@ int main(void) {
         assert(!tr_jv_bool(tr_jv_get(st, "localSettings"), true));
         assert(tr_jv_get(st, "direct") == NULL);
         tr_json_free(st);
+
+        /* Throttle: four bad codes are 401; the fifth locks the IP for ~30 s. */
+        for (int i = 0; i < 4; ++i) {
+            snprintf(auth_body, sizeof(auth_body), "{\"method\":\"code\",\"code\":\"999999\"}");
+            snprintf(req, sizeof(req),
+                     "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+                     "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                     (unsigned)dp, (unsigned)dp, strlen(auth_body), auth_body);
+            assert(send_http(dp, req).status == 401);
+        }
+        snprintf(auth_body, sizeof(auth_body), "{\"method\":\"code\",\"code\":\"999999\"}");
+        snprintf(req, sizeof(req),
+                 "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+                 "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                 (unsigned)dp, (unsigned)dp, strlen(auth_body), auth_body);
+        http_reply_t locked = send_http(dp, req);
+        assert(locked.status == 429);
+        assert(locked.retry_after >= 29 && locked.retry_after <= 30);
+
+        /* While locked, even a valid TOTP code is rejected with 429 and not consumed. */
+        totp_now_code(dh->direct_token, code);
+        snprintf(auth_body, sizeof(auth_body), "{\"method\":\"code\",\"code\":\"%s\"}", code);
+        snprintf(req, sizeof(req),
+                 "POST /api/auth HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n"
+                 "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                 (unsigned)dp, (unsigned)dp, strlen(auth_body), auth_body);
+        http_reply_t still = send_http(dp, req);
+        assert(still.status == 429);
+        assert(still.retry_after >= 29 && still.retry_after <= 30);
 
         tailhttp_stop(dh->http);
         tailhttp_destroy(dh->http);
@@ -685,7 +756,7 @@ int main(void) {
     }
     (void)unlink(settings_path);
     (void)rmdir(dir);
-    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    unsetenv("EGREMOTE_SETTINGS_PATH");
 
     printf("test_peers_auth: PASS\n");
     return 0;

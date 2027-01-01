@@ -26,8 +26,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef TAILREMOTE_VERSION
-#define TAILREMOTE_VERSION "2.0.0"
+#ifndef EGREMOTE_VERSION
+#define EGREMOTE_VERSION "2.0.0"
 #endif
 
 static volatile sig_atomic_t g_stop = 0;
@@ -50,8 +50,8 @@ static void resolve_default_web_dir(char *out, size_t cap) {
     const char *candidates[] = {
         "web",
         "../web",
-        "/usr/share/tailremote/web",
-        "/usr/local/share/tailremote/web",
+        "/usr/share/egremote/web",
+        "/usr/local/share/egremote/web",
     };
     for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
         if (dir_has_index(candidates[i])) {
@@ -64,27 +64,27 @@ static void resolve_default_web_dir(char *out, size_t cap) {
 
 static void print_help(void) {
     printf(
-        "TailRemote %s (Linux / Omarchy native host)\n\n"
+        "EGRemote %s (Linux / Omarchy native host)\n\n"
         "Usage:\n"
-        "  tailremote                         Open the native Wayland Hub UI (or 'up' when headless)\n"
-        "  tailremote start                   Start tailremote-host.service and wait until ready\n"
-        "  tailremote stop                    Stop the running TailRemote host\n"
-        "  tailremote status                  Show host status, URL, displays, and diagnostics\n"
-        "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
-        "  tailremote direct off              Disable Direct Network listener\n"
-        "  tailremote direct rotate-token     Generate a new Direct Network access token\n"
-        "  tailremote direct port <N>         Set Direct Network listener port\n"
-        "  tailremote direct status           Show Direct Network status and share URLs\n"
-        "  tailremote direct credentials      List trusted devices and credential IDs\n"
-        "  tailremote direct revoke <ID>      Revoke a device credential\n"
-        "  tailremote direct token            Print the Direct Network access token\n"
-        "  tailremote update [--check]        Check for updates and install if available\n"
-        "  tailremote wake <peer|mac> [--broadcast <ip>]\n"
+        "  egremote                         Open the native Wayland Hub UI (or 'up' when headless)\n"
+        "  egremote start                   Start egremote-host.service and wait until ready\n"
+        "  egremote stop                    Stop the running EGRemote host\n"
+        "  egremote status                  Show host status, URL, displays, and diagnostics\n"
+        "  egremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+        "  egremote direct off              Disable Direct Network listener\n"
+        "  egremote direct rotate-token     Generate a new Direct Network access token\n"
+        "  egremote direct port <N>         Set Direct Network listener port\n"
+        "  egremote direct status           Show Direct Network status and share URLs\n"
+        "  egremote direct credentials      List trusted devices and credential IDs\n"
+        "  egremote direct revoke <ID>      Revoke a device credential\n"
+        "  egremote direct token            Print the Direct Network access token\n"
+        "  egremote update [--check]        Check for updates and install if available\n"
+        "  egremote wake <peer|mac> [--broadcast <ip>]\n"
         "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
-        "  tailremote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
-        "  tailremote up [options]            Run the TailRemote host server in the foreground\n"
-        "  tailremote --version, -v           Print version\n"
-        "  tailremote --help, -h              Show this help\n\n"
+        "  egremote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
+        "  egremote up [options]            Run the EGRemote host server in the foreground\n"
+        "  egremote --version, -v           Print version\n"
+        "  egremote --help, -h              Show this help\n\n"
         "Options for 'panel':\n"
         "  --port <N>                         Local host HTTP port to query (default: 7442)\n"
         "  --theme <colors.toml>              Override Omarchy theme palette file\n"
@@ -100,8 +100,8 @@ static void print_help(void) {
         "  --token <TOKEN>                    Custom token for --direct mode\n"
         "  --no-serve                         Do not run 'tailscale serve --bg'\n"
         "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
-        TAILREMOTE_VERSION);
+        "Troubleshooting & agent guide: https://github.com/ElegantGeek/EGRemote/SKILL.md\n",
+        EGREMOTE_VERSION);
 }
 
 typedef enum {
@@ -234,7 +234,7 @@ static bool has_executable_in_path(const char *name) {
 }
 
 static const char *probe_pipewire_state(void) {
-#ifndef TAILREMOTE_HAS_PIPEWIRE
+#ifndef EGREMOTE_HAS_PIPEWIRE
     return "disabled";
 #else
     const char *remote = getenv("PIPEWIRE_REMOTE");
@@ -308,7 +308,7 @@ static void print_local_diagnostics(void) {
     const char *portal_state = tr_diag_probe_portal();
     printf("Subsystems: pipewire=%s, portal=%s, wl-clipboard=%s\n",
            pw_state, portal_state, has_wl_clip ? "ok" : "missing");
-    printf("Logs:       journalctl --user -u tailremote-host.service -n 50 --no-pager\n");
+    printf("Logs:       journalctl --user -u egremote-host.service -n 50 --no-pager\n");
 }
 
 static void append_meta(char *buf, size_t cap, size_t *len, const char *part) {
@@ -349,11 +349,11 @@ static int cmd_status(int argc, char **argv) {
     status_query_err_t qerr = STATUS_Q_OK;
     tr_jv_t *root = query_local_status(port, &qerr);
 
-    printf("TailRemote %s (%s)\n", TAILREMOTE_VERSION, detect_platform_tag(root));
+    printf("EGRemote %s (%s)\n", EGREMOTE_VERSION, detect_platform_tag(root));
 
     if (!root) {
         if (qerr == STATUS_Q_NOT_RUNNING) {
-            printf("Status:     Not running (start with: systemctl --user start tailremote-host.service)\n");
+            printf("Status:     Not running (start with: systemctl --user start egremote-host.service)\n");
         } else if (qerr == STATUS_Q_TIMEOUT) {
             printf("Status:     Unresponsive (timed out querying 127.0.0.1:%u/api/status)\n", (unsigned)port);
         } else {
@@ -591,7 +591,7 @@ static int cmd_up(int argc, char **argv) {
 
     tr_host_t *host = tr_host_create(&cfg);
     if (!host) {
-        fprintf(stderr, "Failed to initialize TailRemote host\n");
+        fprintf(stderr, "Failed to initialize EGRemote host\n");
         return 1;
     }
     if (tr_host_start(host) != 0) {
@@ -600,13 +600,13 @@ static int cmd_up(int argc, char **argv) {
         return 1;
     }
 
-    printf("TailRemote %s running\n", TAILREMOTE_VERSION);
+    printf("EGRemote %s running\n", EGREMOTE_VERSION);
     printf("  Local HTTP: http://%s:%u\n",
            cfg.direct_mode ? "0.0.0.0" : "127.0.0.1",
            (unsigned)tr_host_http_port(host));
     printf("  Viewer URL: %s\n", tr_host_url(host));
     if (cfg.direct_mode) {
-        printf("  Auth Token: %s\n", tr_host_direct_token(host));
+        printf("  Auth:       6-digit TOTP (pair from the host panel)\n");
     }
     printf("Press Ctrl+C to stop.\n");
     fflush(stdout);
@@ -616,7 +616,7 @@ static int cmd_up(int argc, char **argv) {
         nanosleep(&ts, NULL);
     }
 
-    printf("\nShutting down TailRemote...\n");
+    printf("\nShutting down EGRemote...\n");
     tr_host_destroy(host);
     return 0;
 }
@@ -703,7 +703,7 @@ int main(int argc, char **argv) {
         return cmd_up(0, NULL);
     }
     if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        printf("tailremote %s (%s)\n", TAILREMOTE_VERSION, detect_platform_tag(NULL));
+        printf("egremote %s (%s)\n", EGREMOTE_VERSION, detect_platform_tag(NULL));
         return 0;
     }
     if (strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {

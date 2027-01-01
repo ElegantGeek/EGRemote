@@ -19,7 +19,7 @@ void tr_panel_tray_consume_env_activation_token(char *out, size_t cap) {
     unsetenv("DESKTOP_STARTUP_ID");
 }
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 
 static const int kIconSizes[3] = { 22, 32, 48 };
 
@@ -101,7 +101,7 @@ static void store_activation_token(tr_panel_tray_t *t, const char *token) {
 }
 
 /* ============================================================================
- * Single-instance com.tailremote.Panel interface
+ * Single-instance com.egremote.Panel interface
  * ============================================================================ */
 
 static int panel_method_show(sd_bus_message *m, void *userdata, sd_bus_error *err) {
@@ -174,8 +174,8 @@ static int sni_prop_str(sd_bus *bus, const char *path, const char *iface,
     (void)bus; (void)path; (void)iface; (void)err;
     tr_panel_tray_t *t = (tr_panel_tray_t *)userdata;
     if (strcmp(prop, "Category") == 0) return sd_bus_message_append(reply, "s", "ApplicationStatus");
-    if (strcmp(prop, "Id") == 0) return sd_bus_message_append(reply, "s", "tailremote");
-    if (strcmp(prop, "Title") == 0) return sd_bus_message_append(reply, "s", "TailRemote");
+    if (strcmp(prop, "Id") == 0) return sd_bus_message_append(reply, "s", "egremote");
+    if (strcmp(prop, "Title") == 0) return sd_bus_message_append(reply, "s", "EGRemote");
     if (strcmp(prop, "Status") == 0) return sd_bus_message_append(reply, "s", "Active");
     if (strcmp(prop, "IconName") == 0) return sd_bus_message_append(reply, "s", t->icon_name);
     return sd_bus_message_append(reply, "s", "");
@@ -233,7 +233,7 @@ static int sni_prop_tooltip(sd_bus *bus, const char *path, const char *iface,
     if (r < 0) return r;
     r = sd_bus_message_close_container(reply);
     if (r < 0) return r;
-    r = sd_bus_message_append(reply, "ss", "TailRemote", "");
+    r = sd_bus_message_append(reply, "ss", "EGRemote", "");
     if (r < 0) return r;
     return sd_bus_message_close_container(reply);
 }

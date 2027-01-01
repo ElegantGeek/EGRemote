@@ -21,7 +21,7 @@ extern bool tr_nvenc_supports_hevc(void);
 extern bool tr_nvenc_supports_codec(tr_codec_t codec);
 extern bool tr_nvenc_probe(bool *has_h264, bool *has_hevc);
 
-#ifdef TAILREMOTE_HAS_VAAPI
+#ifdef EGREMOTE_HAS_VAAPI
 /* VA-API backend entrypoints */
 extern void *tr_vaapi_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *userdata);
 extern int tr_vaapi_encode(void *ctx, const tr_frame_t *frame, bool force_idr);
@@ -60,7 +60,7 @@ static const tr_encoder_ops_t k_nvenc_ops = {
     .supports_hevc = tr_nvenc_supports_hevc,
 };
 
-#ifdef TAILREMOTE_HAS_VAAPI
+#ifdef EGREMOTE_HAS_VAAPI
 static const tr_encoder_ops_t k_vaapi_ops = {
     .create        = tr_vaapi_create,
     .encode        = tr_vaapi_encode,
@@ -82,7 +82,7 @@ static const tr_encoder_ops_t k_sw_ops = {
 
 static const tr_encoder_ops_t *const k_backends[] = {
     &k_nvenc_ops,
-#ifdef TAILREMOTE_HAS_VAAPI
+#ifdef EGREMOTE_HAS_VAAPI
     &k_vaapi_ops,
 #endif
     &k_sw_ops,
@@ -253,7 +253,7 @@ bool tr_encoder_supports_dmabuf(tr_codec_t codec, bool hdr) {
     if (tr_nvenc_supports_codec(codec)) {
         return false;
     }
-#ifdef TAILREMOTE_HAS_VAAPI
+#ifdef EGREMOTE_HAS_VAAPI
     return tr_vaapi_supports_dmabuf(codec, hdr);
 #else
     return false;
@@ -274,7 +274,7 @@ void tr_encoder_probe(tr_encoder_probe_t *out) {
         out->backend = "nvenc";
         return;
     }
-#ifdef TAILREMOTE_HAS_VAAPI
+#ifdef EGREMOTE_HAS_VAAPI
     if (tr_vaapi_probe(&out->h264, &out->hevc, out->vendor, sizeof(out->vendor))) {
         if (atomic_load(&g_hevc_runtime_disabled)) {
             out->hevc = false;

@@ -14,7 +14,7 @@ typedef struct tr_portal_clip_owner {
     uint32_t mime_count;
 } tr_portal_clip_owner_t;
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 #include <systemd/sd-bus.h>
 
 typedef struct tr_portal_clip_early {

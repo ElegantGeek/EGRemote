@@ -7,15 +7,15 @@
 #include <string.h>
 #include <unistd.h>
 
-static bool icon_dir_has_tailremote(const char *base_dir) {
+static bool icon_dir_has_egremote(const char *base_dir) {
     if (!base_dir || !base_dir[0]) return false;
     static const char *const kRelPaths[] = {
-        "icons/hicolor/scalable/apps/tailremote.svg",
-        "icons/hicolor/48x48/apps/tailremote.png",
-        "icons/hicolor/32x32/apps/tailremote.png",
-        "icons/hicolor/24x24/apps/tailremote.png",
-        "icons/hicolor/22x22/apps/tailremote.png",
-        "icons/hicolor/16x16/apps/tailremote.png",
+        "icons/hicolor/scalable/apps/egremote.svg",
+        "icons/hicolor/48x48/apps/egremote.png",
+        "icons/hicolor/32x32/apps/egremote.png",
+        "icons/hicolor/24x24/apps/egremote.png",
+        "icons/hicolor/22x22/apps/egremote.png",
+        "icons/hicolor/16x16/apps/egremote.png",
     };
     char full[PATH_MAX];
     for (size_t i = 0; i < sizeof(kRelPaths) / sizeof(kRelPaths[0]); ++i) {
@@ -33,8 +33,8 @@ void tr_panel_tray_resolve_icon_name(char *out, size_t cap) {
 
     const char *xdg_home = getenv("XDG_DATA_HOME");
     if (xdg_home && xdg_home[0]) {
-        if (icon_dir_has_tailremote(xdg_home)) {
-            snprintf(out, cap, "tailremote");
+        if (icon_dir_has_egremote(xdg_home)) {
+            snprintf(out, cap, "egremote");
             return;
         }
     } else {
@@ -42,8 +42,8 @@ void tr_panel_tray_resolve_icon_name(char *out, size_t cap) {
         if (home && home[0]) {
             char local_share[PATH_MAX];
             int n = snprintf(local_share, sizeof(local_share), "%s/.local/share", home);
-            if (n > 0 && (size_t)n < sizeof(local_share) && icon_dir_has_tailremote(local_share)) {
-                snprintf(out, cap, "tailremote");
+            if (n > 0 && (size_t)n < sizeof(local_share) && icon_dir_has_egremote(local_share)) {
+                snprintf(out, cap, "egremote");
                 return;
             }
         }
@@ -61,8 +61,8 @@ void tr_panel_tray_resolve_icon_name(char *out, size_t cap) {
             char dir[PATH_MAX];
             memcpy(dir, p, len);
             dir[len] = '\0';
-            if (icon_dir_has_tailremote(dir)) {
-                snprintf(out, cap, "tailremote");
+            if (icon_dir_has_egremote(dir)) {
+                snprintf(out, cap, "egremote");
                 return;
             }
         }

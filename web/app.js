@@ -94,11 +94,11 @@ function startViewer() {
     displaySwitcher?.refresh();
   };
   const getPrefs = () => prefs;
-  let swapCtrlCmd = readStorage('localStorage', 'tailremote.swapCtrlCmd') === '1';
+  let swapCtrlCmd = readStorage('localStorage', 'egremote.swapCtrlCmd') === '1';
   const getSwapCtrlCmd = () => swapCtrlCmd;
   const setSwapCtrlCmd = (enabled) => {
     swapCtrlCmd = Boolean(enabled);
-    writeStorage('localStorage', 'tailremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
+    writeStorage('localStorage', 'egremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
     input?.releaseAll?.();
   };
   const getCurrent = () => session?.current;
@@ -202,7 +202,7 @@ function startViewer() {
 
   probeViewerHz(true);
 
-  const prefKey = () => 'tailremote.display.' + display.id;
+  const prefKey = () => 'egremote.display.' + display.id;
   function save() {
     if (!display || !prefs) return;
     writeStorage('localStorage', prefKey(), JSON.stringify(Object.fromEntries(Object.entries(prefs).filter(([key]) => key !== 'codec'))));
@@ -298,17 +298,23 @@ function startViewer() {
     !document.fullscreenElement &&
     (window.matchMedia('(display-mode: fullscreen)').matches ||
       (window.innerWidth >= screen.width - 2 && window.innerHeight >= screen.availHeight - 2));
+  const canUseFullscreenApi = () => Boolean(document.fullscreenEnabled);
+  const canUseVideoWebkitFullscreen = () => typeof video.webkitEnterFullscreen === 'function';
+  const canFullscreen = () => canUseFullscreenApi() || canUseVideoWebkitFullscreen();
+  const isFullscreenActive = () =>
+    Boolean(document.fullscreenElement) || Boolean(video.webkitDisplayingFullscreen);
   const syncFullscreenButton = () => {
-    const active = Boolean(document.fullscreenElement);
-    const hideFull = !document.fullscreenEnabled || isMacStandalone() || (!active && isOsFullscreen());
+    const active = isFullscreenActive();
+    const hideFull = !canFullscreen() || isMacStandalone() || (!active && isOsFullscreen());
     setLabel('full', active ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     $('full').dataset.fullscreen = String(active);
+    $('full').setAttribute('aria-pressed', String(active));
     $('full').hidden = hideFull;
     const prev = $('full').previousElementSibling;
     if (prev?.classList.contains('divider')) prev.hidden = hideFull;
   };
   document.addEventListener('fullscreenchange', () => {
-    const active = Boolean(document.fullscreenElement);
+    const active = isFullscreenActive();
     syncFullscreenButton();
     refreshBadges();
     if (active) navigator.keyboard?.lock?.()?.catch?.(() => {});
@@ -317,6 +323,9 @@ function startViewer() {
       input?.releaseAll?.();
     }
   });
+  video.addEventListener('webkitbeginfullscreen', syncFullscreenButton);
+  video.addEventListener('webkitendfullscreen', syncFullscreenButton);
+  video.addEventListener('webkitfullscreenchange', syncFullscreenButton);
   const onViewportChange = () => {
     syncFullscreenButton();
     refreshBadges();
@@ -325,14 +334,24 @@ function startViewer() {
   screen?.orientation?.addEventListener?.('change', onViewportChange);
   syncFullscreenButton();
   $('full').onclick = async () => {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (!isMacStandalone() && !isOsFullscreen()) await $('viewer').requestFullscreen();
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (video.webkitDisplayingFullscreen) {
+        video.webkitExitFullscreen?.();
+      } else if (!isMacStandalone() && !isOsFullscreen()) {
+        if (canUseFullscreenApi()) await $('viewer').requestFullscreen();
+        else if (canUseVideoWebkitFullscreen()) video.webkitEnterFullscreen();
+      }
+    } catch {
+      // Fullscreen can be rejected by browser policy; stay inlined.
+    }
     stage.focus({ preventScroll: true });
   };
 
   let hasPlayedFirstFrame = false;
   let initialHideUntil = 0;
-  let toolbarPinned = readStorage('localStorage', 'tailremote.pinBar') === '1';
+  let toolbarPinned = readStorage('localStorage', 'egremote.pinBar') === '1';
   function refreshPin() {
     const btn = $('pinBarButton');
     btn.setAttribute('aria-pressed', String(toolbarPinned));
@@ -347,7 +366,7 @@ function startViewer() {
   }
   $('pinBarButton').onclick = () => {
     toolbarPinned = !toolbarPinned;
-    writeStorage('localStorage', 'tailremote.pinBar', toolbarPinned ? '1' : '0');
+    writeStorage('localStorage', 'egremote.pinBar', toolbarPinned ? '1' : '0');
     refreshPin();
     restoreStageFocus($('pinBarButton'));
   };
@@ -414,7 +433,7 @@ function startViewer() {
         location.pathname.split('/')[1] === 'display'
           ? decodeURIComponent(location.pathname.split('/')[2] || '')
           : null;
-      const id = routeID ?? readStorage('localStorage', 'tailremote.lastDisplay');
+      const id = routeID ?? readStorage('localStorage', 'egremote.lastDisplay');
       let next = host.displays.find((d) => d.id === id);
       const fellBackFromRoute = Boolean(routeID && !next);
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
@@ -478,14 +497,14 @@ function startViewer() {
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
-    writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
+    writeStorage('localStorage', 'egremote.lastDisplay', display.id);
     const path = '/display/' + encodeURIComponent(display.id) + location.search;
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
     document.title =
       host.displays.length > 1
-        ? host.name + ' · ' + display.name + ' · TailRemote'
-        : host.name + ' · TailRemote';
+        ? host.name + ' · ' + display.name + ' · EGRemote'
+        : host.name + ' · EGRemote';
     if (!touchViewer) zoom.setViewMode(prefs.view);
     setLabel('displayButton', display.name);
     $('displayButton').title = t('toolbar.displayTitle');
@@ -656,6 +675,124 @@ function startViewer() {
       button.disabled = false;
     }
   };
+  // Power button: hold 1.5s to request a normal system shutdown.
+  const POWER_HOLD_MS = 1500;
+  const powerButton = $('powerButton');
+  let powerHoldTimer = 0;
+  let powerHoldFrame = 0;
+  let powerHoldStartedAt = 0;
+  let powerHoldPointer = null;
+  let powerHoldOrigin = null;
+  let powerHoldActive = false;
+  let powerBusy = false;
+  let powerResetTimer = 0;
+  const resetPowerVisual = () => {
+    powerButton.classList.remove('holding', 'armed');
+    powerButton.style.removeProperty('--hold');
+    powerButton.disabled = false;
+    powerButton.removeAttribute('aria-busy');
+    powerBusy = false;
+  };
+  const cancelPowerHold = () => {
+    if (!powerHoldActive) return;
+    powerHoldActive = false;
+    powerHoldPointer = null;
+    powerHoldOrigin = null;
+    clearTimeout(powerHoldTimer);
+    powerHoldTimer = 0;
+    cancelAnimationFrame(powerHoldFrame);
+    powerHoldFrame = 0;
+    powerButton.classList.remove('holding');
+    powerButton.style.removeProperty('--hold');
+    scheduleHide();
+  };
+  const resetPowerButton = () => {
+    clearTimeout(powerResetTimer);
+    powerResetTimer = 0;
+    cancelPowerHold();
+    resetPowerVisual();
+  };
+  const finishPowerRequest = async () => {
+    powerHoldActive = false;
+    clearTimeout(powerHoldTimer);
+    powerHoldTimer = 0;
+    cancelAnimationFrame(powerHoldFrame);
+    powerHoldFrame = 0;
+    powerButton.classList.remove('holding');
+    powerButton.style.removeProperty('--hold');
+    powerButton.classList.add('armed');
+    powerButton.setAttribute('aria-busy', 'true');
+    powerBusy = true;
+    try {
+      await api('/api/power', 'POST', { action: 'shutdown' });
+      session?.setSuppressAutoReconnect?.(true);
+      transfer?.showToast?.(t('power.requested'), 5000);
+      powerResetTimer = setTimeout(resetPowerButton, 1500);
+    } catch (error) {
+      resetPowerButton();
+      transfer?.showToast?.(t('power.failed', { error: error?.message || String(error) }), 6000);
+    }
+  };
+  const startPowerHold = () => {
+    if (powerBusy || powerHoldActive) return;
+    clearTimeout(powerResetTimer);
+    powerResetTimer = 0;
+    resetPowerVisual();
+    powerHoldActive = true;
+    powerHoldStartedAt = performance.now();
+    powerButton.classList.add('holding');
+    clearTimeout(hideTimer);
+    powerHoldTimer = setTimeout(() => {
+      powerHoldTimer = 0;
+      if (!powerHoldActive) return;
+      cancelAnimationFrame(powerHoldFrame);
+      powerHoldFrame = 0;
+      powerHoldPointer = null;
+      powerHoldOrigin = null;
+      finishPowerRequest();
+    }, POWER_HOLD_MS);
+    const tick = (now) => {
+      if (!powerHoldActive) return;
+      const progress = Math.min(1, Math.max(0, (now - powerHoldStartedAt) / POWER_HOLD_MS));
+      powerButton.style.setProperty('--hold', progress.toFixed(3));
+      if (progress < 1) powerHoldFrame = requestAnimationFrame(tick);
+    };
+    powerHoldFrame = requestAnimationFrame(tick);
+  };
+  powerButton.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!e.isPrimary) return;
+    e.preventDefault();
+    powerHoldPointer = e.pointerId;
+    powerHoldOrigin = { x: e.clientX, y: e.clientY };
+    startPowerHold();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!powerHoldActive || e.pointerId !== powerHoldPointer || !powerHoldOrigin) return;
+    if (Math.hypot(e.clientX - powerHoldOrigin.x, e.clientY - powerHoldOrigin.y) > 24) cancelPowerHold();
+  });
+  const endPowerPointer = (e) => {
+    if (e && powerHoldPointer !== null && e.pointerId !== undefined && e.pointerId !== powerHoldPointer) return;
+    cancelPowerHold();
+  };
+  window.addEventListener('pointerup', endPowerPointer);
+  window.addEventListener('pointercancel', endPowerPointer);
+  powerButton.addEventListener('contextmenu', (e) => e.preventDefault());
+  powerButton.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) startPowerHold();
+  });
+  powerButton.addEventListener('keyup', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    cancelPowerHold();
+  });
+  powerButton.addEventListener('blur', () => cancelPowerHold());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelPowerHold();
+  });
+
   toolbar.onpointerenter = () => clearTimeout(hideTimer);
   toolbar.onpointerleave = () => scheduleHide();
   toolbar.addEventListener('keydown', (e) => {
@@ -779,7 +916,7 @@ function startViewer() {
     refreshBadges();
     if (prefs) refreshSound();
     refreshPin();
-    const activeFS = Boolean(document.fullscreenElement);
+    const activeFS = isFullscreenActive();
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();
   });

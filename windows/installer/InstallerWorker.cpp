@@ -104,7 +104,7 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         bool ok = args.uninstall ? performUninstall(err, &code)
                                  : performInstall(installDir, installSvc, false, err, &code);
         if (ok && !args.uninstall) {
-            tv::relaunchAppForCurrentSession(tv::fs::join(installDir, L"TailRemote.exe"),
+            tv::relaunchAppForCurrentSession(tv::fs::join(installDir, L"EGRemote.exe"),
                                              installDir, args.openPanelAfterSilent);
         }
         return ok ? 0 : static_cast<int>(code ? code : 1u);

@@ -41,12 +41,14 @@ bool isPeerConnecting(const std::wstring &dns) {
 }
 int scrollY = 0;
 bool busy = false, settingsBusy = false, serviceBusy = false;
+bool etBusy = false;
 int width = 520, height = 434;
 std::optional<QrCode> qr;
 
 static std::vector<int> focusOrder() {
-    std::vector<int> order{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole, TsGetTailscale,
-                           TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn};
+    std::vector<int> order{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
+                           TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
+                           DirCopyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -108,7 +110,7 @@ void openTroubleshootingDocs() {
     else if (model.language == "fr") path = L"/fr/docs#troubleshooting";
     else if (model.language == "es") path = L"/es/docs#troubleshooting";
     else if (model.language == "pt") path = L"/pt/docs#troubleshooting";
-    std::wstring url = std::wstring(L"https://tailremote.com") + path;
+    std::wstring url = std::wstring(L"https://github.com/ElegantGeek/EGRemote") + path;
     openUrl(url);
 }
 
@@ -154,16 +156,18 @@ void refreshPeerPointerState() {
 
 static LRESULT onCreate(HWND w) {
     window = w;
-    SetPropW(w, L"TailRemote.ApiPort", reinterpret_cast<HANDLE>(static_cast<uintptr_t>(panel::apiPort())));
+    SetPropW(w, L"EGRemote.ApiPort", reinterpret_cast<HANDLE>(static_cast<uintptr_t>(panel::apiPort())));
     dpi = GetDpiForWindow(w);
     ensureD2D();
     colors();
     shareTab = loadShareTab();
-    currentCardH = (shareTab == ShareTab::Tailscale) ? 120.0f : 72.0f;
+    currentCardH = shareTab == ShareTab::Tailscale ? 120.0f
+                   : shareTab == ShareTab::EasyTier ? 136.0f
+                                                    : 72.0f;
     targetCardH = currentCardH;
     toggleAnim = model.directEnabled ? 1.0f : 0.0f;
 
-    tabAnim = shareTab == ShareTab::Direct ? 1.f : 0.f;
+    tabAnim = float(shareTabIndex());
     MARGINS margins{0, 0, 1, 0};
     DwmExtendFrameIntoClientArea(w, &margins);
     tooltipHwnd = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP,
@@ -457,7 +461,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_TIMER:
         return handlePanelTimer(w, a);
     case WM_DESTROY:
-        RemovePropW(w, L"TailRemote.ApiPort");
+        RemovePropW(w, L"EGRemote.ApiPort");
         for (UINT_PTR tid : {1u, 2u, 3u, 4u, 5u, 7u, 8u, 9u, 11u, 12u, 13u, 14u})
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))
@@ -492,8 +496,8 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
         startupShowVddGuide = true;
 
     std::wstring mutexName = panel::isIsolated()
-        ? (L"Local\\TailRemote.NativePanel." + std::to_wstring(panel::apiPort()))
-        : L"Local\\TailRemote.NativePanel";
+        ? (L"Local\\EGRemote.NativePanel." + std::to_wstring(panel::apiPort()))
+        : L"Local\\EGRemote.NativePanel";
     HANDLE mutex = CreateMutexW(nullptr, FALSE, mutexName.c_str());
     if (!mutex)
         return 1;
@@ -536,7 +540,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     auto w = CreateWindowExW(
-        0, mainClass, L"TailRemote",
+        0, mainClass, L"EGRemote",
         WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, std::min<int>(initW, work.right - work.left),
         std::min<int>(initH, work.bottom - work.top), nullptr, nullptr, instance, nullptr);

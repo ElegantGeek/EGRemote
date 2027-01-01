@@ -43,7 +43,7 @@ class MockHostState:
         self.lock = threading.Lock()
         self.direct_enabled = False
         self.direct_port = 7444
-        self.direct_token = "a8f3c92e1b4d7065"
+        self.direct_token = ("a8f3c92e1b4d7065")
         self.token_seq = 0
         self.status_hits = 0
         self.direct_toggles = 0
@@ -262,14 +262,14 @@ def build_isolated_env(tmp_dir: Path) -> dict[str, str]:
         else:
             stub.write_text("#!/bin/sh\ncat >/dev/null 2>&1 || true\nexit 0\n", encoding="utf-8")
         script = stub.read_text(encoding="utf-8")
-        script = script.replace("#!/bin/sh\n", f"#!/bin/sh\nif [ \"$TAILREMOTE_PANEL_INPUT_PHASE\" = clipped ]; then printf '%s\\n' '{tool}' >> '{tmp_dir / 'clipped_actions.log'}'; fi\n")
+        script = script.replace("#!/bin/sh\n", f"#!/bin/sh\nif [ \"$EGREMOTE_PANEL_INPUT_PHASE\" = clipped ]; then printf '%s\\n' '{tool}' >> '{tmp_dir / 'clipped_actions.log'}'; fi\n")
         stub.write_text(script, encoding="utf-8")
         stub.chmod(stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     env["XDG_CONFIG_HOME"] = str(cfg_dir)
     env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
-    env["TAILREMOTE_PANEL_TRACE_MAPPED"] = "1"
-    env["TAILREMOTE_PANEL_NO_PEER_PROBE"] = "1"
+    env["EGREMOTE_PANEL_TRACE_MAPPED"] = "1"
+    env["EGREMOTE_PANEL_NO_PEER_PROBE"] = "1"
     sig = detect_hyprland_sig(env)
     if sig:
         env["HYPRLAND_INSTANCE_SIGNATURE"] = sig
@@ -616,7 +616,7 @@ def verify_body_scroll_images(directory: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Linux Wayland Hub UI L1+L2 Smoke & Seeded Fuzzer.")
-    parser.add_argument("--bin", default="/tmp/tailremote-build/tailremote", help="Path to tailremote binary")
+    parser.add_argument("--bin", default="/tmp/egremote-build/egremote", help="Path to egremote binary")
     parser.add_argument("--l1-cycles", type=int, default=DEFAULT_L1_CYCLES, help="L1 open/close cycle count")
     parser.add_argument("--l2-steps", type=int, default=DEFAULT_L2_STEPS, help="L2 seeded fuzz action count")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="Deterministic 64-bit PRNG seed")
@@ -626,7 +626,7 @@ def main() -> int:
 
     binary = Path(ns.bin).resolve()
     if not binary.is_file():
-        sys.stderr.write(f"FAIL: tailremote binary not found at {binary}\n")
+        sys.stderr.write(f"FAIL: egremote binary not found at {binary}\n")
         return 1
     if not os.environ.get("WAYLAND_DISPLAY"):
         sys.stderr.write("FAIL: WAYLAND_DISPLAY is not set\n")
@@ -640,11 +640,11 @@ def main() -> int:
 
     state = MockHostState()
     server, mock_port = start_mock_host(state)
-    tmp_dir = Path(tempfile.mkdtemp(prefix="tailremote-linux-panel-test-"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="egremote-linux-panel-test-"))
     env = build_isolated_env(tmp_dir)
-    capture_dir = Path(env.get("TAILREMOTE_PANEL_SCROLL_CAPTURE", str(tmp_dir / "scroll")))
+    capture_dir = Path(env.get("EGREMOTE_PANEL_SCROLL_CAPTURE", str(tmp_dir / "scroll")))
     capture_dir.mkdir(parents=True, exist_ok=True)
-    env["TAILREMOTE_PANEL_SCROLL_CAPTURE"] = str(capture_dir)
+    env["EGREMOTE_PANEL_SCROLL_CAPTURE"] = str(capture_dir)
     t_total = time.monotonic()
     deadline = t_total + ns.timeout
 

@@ -64,18 +64,23 @@ ShareTab loadShareTab() {
         return ShareTab::Tailscale;
     wchar_t buf[32]{};
     DWORD sz = sizeof buf;
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\TailRemote", L"ShareTab", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
-            ERROR_SUCCESS &&
-        _wcsicmp(buf, L"direct") == 0)
-        return ShareTab::Direct;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\EGRemote", L"ShareTab", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
+            ERROR_SUCCESS) {
+        if (_wcsicmp(buf, L"direct") == 0)
+            return ShareTab::Direct;
+        if (_wcsicmp(buf, L"easytier") == 0)
+            return ShareTab::EasyTier;
+    }
     return ShareTab::Tailscale;
 }
 
 void saveShareTab(ShareTab tab) {
     if (panel::isIsolated())
         return;
-    const wchar_t *val = tab == ShareTab::Direct ? L"direct" : L"tailscale";
-    RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\TailRemote", L"ShareTab", REG_SZ, val,
+    const wchar_t *val = tab == ShareTab::Direct      ? L"direct"
+                         : tab == ShareTab::EasyTier  ? L"easytier"
+                                                       : L"tailscale";
+    RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\EGRemote", L"ShareTab", REG_SZ, val,
                     DWORD((wcslen(val) + 1) * sizeof(wchar_t)));
 }
 
@@ -176,6 +181,11 @@ float desiredCardHeight() {
         }
         return (isTailscaleHttpsRequired() || isTailscaleUnexpectedError()) ? 114.0f : 72.0f;
     }
+    if (shareTab == ShareTab::EasyTier) {
+        if (!model.etInstalled)
+            return 96.0f;
+        return model.etError.empty() ? 136.0f : 178.0f;
+    }
     if (model.directEnabled)
         return model.directError.empty() ? 182.0f : 224.0f;
     return model.directError.empty() ? 72.0f : 114.0f;
@@ -222,7 +232,7 @@ void startCardAnimation() {
         layout();
     }
     float targetT = model.directEnabled ? 1.0f : 0.0f;
-    bool needAnim = std::fabs(tabAnim - (shareTab == ShareTab::Direct ? 1.f : 0.f)) >= 0.01f || std::fabs(targetCardH - currentCardH) >= 0.5f || std::fabs(targetT - toggleAnim) >= 0.01f;
+    bool needAnim = std::fabs(tabAnim - float(shareTabIndex())) >= 0.01f || std::fabs(targetCardH - currentCardH) >= 0.5f || std::fabs(targetT - toggleAnim) >= 0.01f;
     if (window && needAnim) {
         if (animQpcFreq.QuadPart == 0)
             QueryPerformanceFrequency(&animQpcFreq);
@@ -266,16 +276,17 @@ void layout() {
     height = std::max(380, MulDiv(r.bottom, 9600, dpi * textScale));
     scrollY = std::clamp(scrollY, 0, maxContentScroll());
 
-    // Fixed header: Left status | Center segmented Tailscale/LAN tabs | Right minimize & close
-    constexpr int kSegW = 178, kSegH = 26;
+    // Fixed header: Left status | Center segmented Tailscale/LAN/EasyTier tabs | Right minimize & close
+    constexpr int kSegW = 296, kSegH = 26, kSegTabW = 96, kSegGap = 2;
     constexpr int statusX = 16;
     int segX = (width - kSegW) / 2;
     float stateTw = measureTextWidth(controls[StatusLabel].text, fmtSemiBold.Get()) / (float(dpi * textScale) / 9600.0f);
     int maxStateW = std::max(68, segX - statusX - 10);
     int statePillW = std::clamp(int(std::ceil(stateTw)) + 34, 68, std::min(compact() ? 104 : 124, maxStateW));
     put(StatusLabel, statusX, 12, statePillW, 25);
-    put(TabTailscale, segX + 2, 13, 86, kSegH - 4);
-    put(TabDirect, segX + 90, 13, 86, kSegH - 4);
+    put(TabTailscale, segX + 2, 13, kSegTabW, kSegH - 4);
+    put(TabDirect, segX + 2 + (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
+    put(TabEasyTier, segX + 2 + 2 * (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
     put(WinMinBtn, width - 82, 8, 36, 32);
     put(WinCloseBtn, width - 44, 8, 36, 32);
 
@@ -327,6 +338,18 @@ void layout() {
     putScrollable(DirCopyBtn, 36, cardTop + 127 + dirErrShift, 116, 30);
     putScrollable(DirResetBtn, 160, cardTop + 127 + dirErrShift, 34, 30);
     putScrollable(DirQrBtn, width - 36 - 88, cardTop + 78 + dirErrShift, 88, 88);
+
+    // EasyTier inline card controls (external core; config TOML chosen by the user)
+    putScrollable(EtTitle, 36, cardTop + 14, width - 72, 21);
+    putScrollable(EtSubtitle, 36, cardTop + 37, width - 72, 18);
+    {
+        int configW = std::min(200, width - 260);
+        putScrollable(EtConfigRow, 36, cardTop + 62, configW, 28);
+        putScrollable(EtBrowseBtn, width - 36 - 116, cardTop + 62, 116, 28);
+        putScrollable(EtToggleBtn, 36, cardTop + 96, 116, 30);
+        putScrollable(EtGuide, 36, cardTop + 62, width - 72, 28);
+        putScrollable(EtError, 36, cardTop + 128, width - 72, 18);
+    }
 
     layoutDevices();
 
@@ -391,6 +414,11 @@ struct RenderCache {
     size_t peerCount = 0;
     bool tsAiCopied = false;
     bool dirAiCopied = false;
+    bool etInstalled = false;
+    bool etRunning = false;
+    bool etHasExitCode = false;
+    std::string etConfigPath;
+    std::wstring etError;
 };
 RenderCache renderCache{};
 } // namespace
@@ -429,6 +457,9 @@ void render(bool forceLayout) {
         set(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockLabel));
         set(Login, T(tv::i18n::Key::LaunchAtLoginLabel));
         set(NoInterface, T(tv::i18n::Key::DirectStatusNoInterface));
+        set(EtTitle, T(tv::i18n::Key::EtCardTitle));
+        set(EtBrowseBtn, T(tv::i18n::Key::EtBrowse));
+        set(EtGuide, T(tv::i18n::Key::EtDownloadLink));
         updateTooltipText(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockTooltip));
         updateTooltipText(DirPortPill, T(tv::i18n::Key::DirectPortTooltip));
         updateTooltipText(DirResetBtn, T(tv::i18n::Key::DirectRotateTooltip));
@@ -563,6 +594,50 @@ void render(bool forceLayout) {
     enableIfChanged(DirResetBtn, showExpanded && model.reachable);
     enableIfChanged(DirQrBtn, showExpanded && directQr.has_value());
 
+    // EasyTier page
+    const bool showEt = (shareTab == ShareTab::EasyTier);
+    const bool etHasConfig = !model.etConfigPath.empty();
+    std::wstring etSub;
+    if (!model.etInstalled)
+        etSub = T(tv::i18n::Key::EtNotInstalled);
+    else if (!model.etError.empty())
+        etSub = model.etError;
+    else if (model.etRunning)
+        etSub = T(tv::i18n::Key::EtActive);
+    else if (model.etHasExitCode)
+        etSub = tv::i18n::format(T(tv::i18n::Key::EtExitCodeFmt), L"{code}", std::to_wstring(model.etExitCode));
+    else
+        etSub = T(tv::i18n::Key::EtInactive);
+    set(EtSubtitle, etSub);
+    set(EtConfigRow, etHasConfig ? wide(model.etConfigPath) : T(tv::i18n::Key::EtConfigPlaceholder));
+    set(EtToggleBtn, model.etRunning ? T(tv::i18n::Key::EtStop) : T(tv::i18n::Key::EtStart));
+    set(EtError, model.etError);
+
+    showIfChanged(EtTitle, showEt);
+    showIfChanged(EtSubtitle, showEt);
+    showIfChanged(EtConfigRow, showEt && model.etInstalled);
+    showIfChanged(EtBrowseBtn, showEt && model.etInstalled);
+    showIfChanged(EtToggleBtn, showEt && model.etInstalled);
+    showIfChanged(EtGuide, showEt && !model.etInstalled);
+    showIfChanged(EtError, showEt && !model.etError.empty());
+
+    enableIfChanged(EtConfigRow, showEt && model.etInstalled && model.reachable && !etBusy);
+    enableIfChanged(EtBrowseBtn, showEt && model.etInstalled && model.reachable && !etBusy);
+    enableIfChanged(EtToggleBtn, showEt && model.etInstalled && model.reachable && !etBusy &&
+                                   (model.etRunning || etHasConfig));
+    enableIfChanged(EtGuide, showEt);
+
+    if (model.etInstalled != c.etInstalled || model.etRunning != c.etRunning ||
+        model.etHasExitCode != c.etHasExitCode || model.etConfigPath != c.etConfigPath ||
+        model.etError != c.etError) {
+        c.etInstalled = model.etInstalled;
+        c.etRunning = model.etRunning;
+        c.etHasExitCode = model.etHasExitCode;
+        c.etConfigPath = model.etConfigPath;
+        c.etError = model.etError;
+        needLayout = true;
+    }
+
     if (model.directEnabled != c.directEnabled) {
         c.directEnabled = model.directEnabled;
         invalidateControl(DirToggle);
@@ -570,10 +645,13 @@ void render(bool forceLayout) {
 
     const bool tsActive = !model.url.empty() && model.networkError.empty();
     const bool dirActive = model.directEnabled && model.directError.empty();
+    const bool etActive = model.etRunning;
     if (!c.initialized || shareTab != c.shareTab || tsActive != c.tsActive)
         invalidateControl(TabTailscale);
     if (!c.initialized || shareTab != c.shareTab || dirActive != c.dirActive)
         invalidateControl(TabDirect);
+    if (!c.initialized || shareTab != c.shareTab || etActive != c.etRunning)
+        invalidateControl(TabEasyTier);
     if (shareTab != c.shareTab)
         needLayout = true;
     c.shareTab = shareTab;

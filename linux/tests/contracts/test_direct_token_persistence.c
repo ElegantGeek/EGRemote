@@ -98,7 +98,7 @@ static void test_fresh_normal_mode_persists_token_across_restarts(void) {
     char settings_path[PATH_MAX];
     snprintf(cfg_dir, sizeof(cfg_dir), "%s/cfg", dir);
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
-    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    assert(setenv("EGREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     g_tailscale_installed = false;
 
@@ -141,7 +141,7 @@ static void test_fresh_normal_mode_persists_token_across_restarts(void) {
     assert(ds.has_enabled && ds.enabled);
     assert(strcmp(ds.token, tok1) == 0);
 
-    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    unsetenv("EGREMOTE_SETTINGS_PATH");
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 
@@ -154,7 +154,7 @@ static void test_enabled_without_token_preserves_port_and_persists_token(void) {
     char settings_path[PATH_MAX];
     snprintf(cfg_dir, sizeof(cfg_dir), "%s/cfg", dir);
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
-    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    assert(setenv("EGREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     const char *seed = "{\"directNetwork\":{\"enabled\":true,\"port\":7455},\"shareTab\":\"direct\"}";
     assert(tr_settings_write_atomic_0600(settings_path, seed, strlen(seed)));
@@ -185,7 +185,7 @@ static void test_enabled_without_token_preserves_port_and_persists_token(void) {
     assert(strcmp(tr_host_direct_token(h2), tok1) == 0);
     tr_host_destroy(h2);
 
-    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    unsetenv("EGREMOTE_SETTINGS_PATH");
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 
@@ -198,7 +198,7 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     char settings_path[PATH_MAX];
     snprintf(cfg_dir, sizeof(cfg_dir), "%s/cfg", dir);
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
-    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    assert(setenv("EGREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     g_tailscale_installed = false;
     tr_host_config_t direct_cfg;
@@ -226,7 +226,7 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     memset(&seed, 0, sizeof(seed));
     seed.enabled = true;
     seed.port = 7446;
-    snprintf(seed.token, sizeof(seed.token), "ABCD23");
+    snprintf(seed.token, sizeof(seed.token), "JBSWY3DPEHPK3PXP");
     assert(tr_settings_save_direct(&seed));
 
     tr_host_config_t normal_cfg;
@@ -236,14 +236,14 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
 
     tr_host_t *hn = tr_host_create(&normal_cfg);
     assert(hn != NULL);
-    assert(strcmp(tr_host_direct_token(hn), "ABCD23") == 0);
+    assert(strcmp(tr_host_direct_token(hn), "JBSWY3DPEHPK3PXP") == 0);
     tr_host_destroy(hn);
 
     tr_direct_settings_t loaded;
     tr_settings_load_direct(&loaded);
     assert(loaded.has_enabled && loaded.enabled);
     assert(loaded.port == 7446);
-    assert(strcmp(loaded.token, "ABCD23") == 0);
+    assert(strcmp(loaded.token, "JBSWY3DPEHPK3PXP") == 0);
     assert(tr_settings_save_share_tab_is_direct(true));
     assert(tr_settings_load_or_create_device_id(dev_id2, sizeof(dev_id2)));
     assert(strcmp(dev_id1, dev_id2) == 0);
@@ -258,7 +258,7 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
     assert(strcmp(tr_jv_str(tr_jv_get(on_disk, "deviceId"), ""), dev_id1) == 0);
     tr_json_free(on_disk);
 
-    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    unsetenv("EGREMOTE_SETTINGS_PATH");
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 
@@ -273,7 +273,7 @@ static void test_direct_mode_local_key_lifecycle(void) {
     snprintf(cfg_dir, sizeof(cfg_dir), "%s/cfg", dir);
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", cfg_dir);
     snprintf(key_path, sizeof(key_path), "%s/local.key", cfg_dir);
-    assert(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    assert(setenv("EGREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
 
     tr_host_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -308,7 +308,7 @@ static void test_direct_mode_local_key_lifecycle(void) {
     tr_host_destroy(h2);
     g_start_http_rc = -1;
 
-    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    unsetenv("EGREMOTE_SETTINGS_PATH");
     cleanup_settings_dir(dir, cfg_dir, settings_path);
 }
 

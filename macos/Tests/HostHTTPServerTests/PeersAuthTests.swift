@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class PeersAuthTests: XCTestCase {
     private var root: URL!
@@ -60,6 +60,21 @@ final class PeersAuthTests: XCTestCase {
         return try client.response()
     }
 
+    private func loginCookie(hostHeader: String, on port: UInt16) throws -> String {
+        let code = TestTOTP.currentCode()
+        let body = Data("{\"method\":\"code\",\"code\":\"\(code)\"}".utf8)
+        let resp = try request(
+            "/api/auth",
+            method: "POST",
+            hostHeader: hostHeader,
+            headers: ["Origin": "http://\(hostHeader)"],
+            body: body,
+            on: port
+        )
+        XCTAssertEqual(resp.status, 200)
+        return try resp.sessionCookie()
+    }
+
     private func assertPeerPayload(_ data: Data) throws {
         let obj = try JSONSerialization.jsonObject(with: data)
         let arr = try XCTUnwrap(obj as? [[String: Any]])
@@ -80,7 +95,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testPeersEndpointAuthBoundaries() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-peers-auth-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EGRemote-peers-auth-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<html></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))
@@ -127,7 +142,6 @@ final class PeersAuthTests: XCTestCase {
         )
 
         let directPort = try unusedPort()
-        let directToken = "A3K9M7"
         let host = await MainActor.run { () -> HostController in
             let controller = HostController()
             controller.access = TSAccess(
@@ -135,7 +149,7 @@ final class PeersAuthTests: XCTestCase {
                 addresses: ["100.64.0.10"],
                 peers: [sampleNode, legacyNode]
             )
-            controller.directConfig = DirectNetworkConfig(enabled: true, port: directPort, token: directToken)
+            controller.directConfig = TestTOTP.config(port: directPort)
             controller.peersDiscoverer = { nodes, _ in
                 PeerDiscovery.peersJSONPayload(peers: [samplePeer, legacyPeer], nodes: nodes)
             }
@@ -164,13 +178,13 @@ final class PeersAuthTests: XCTestCase {
         try await srv.waitUntilListening()
         let listeningPort = await srv.listeningPort
         let mainPort = try XCTUnwrap(listeningPort)
-        try await srv.configureDirect(DirectNetworkConfig(enabled: true, port: directPort, token: directToken))
+        try await srv.configureDirect(TestTOTP.config(port: directPort))
 
         // 1. Local panel request -> 200
         let localResp = try request(
             "/api/peers",
             hostHeader: "127.0.0.1:\(mainPort)",
-            headers: ["X-TailRemote-Local": srv.localKey],
+            headers: ["X-EGRemote-Local": srv.localKey],
             on: mainPort
         )
         XCTAssertEqual(localResp.status, 200)
@@ -179,7 +193,7 @@ final class PeersAuthTests: XCTestCase {
         let deviceResp = try request(
             "/api/device",
             hostHeader: "127.0.0.1:\(mainPort)",
-            headers: ["X-TailRemote-Local": srv.localKey],
+            headers: ["X-EGRemote-Local": srv.localKey],
             on: mainPort
         )
         XCTAssertEqual(deviceResp.status, 200)
@@ -190,7 +204,7 @@ final class PeersAuthTests: XCTestCase {
         let statusResp = try request(
             "/api/status",
             hostHeader: "127.0.0.1:\(mainPort)",
-            headers: ["X-TailRemote-Local": srv.localKey],
+            headers: ["X-EGRemote-Local": srv.localKey],
             on: mainPort
         )
         XCTAssertEqual(statusResp.status, 200)
@@ -208,11 +222,11 @@ final class PeersAuthTests: XCTestCase {
         try assertPeerPayload(tsResp.body)
 
         // 3. Direct Network authenticated remote request -> 403
-        let login = try request("/T/\(directToken)", hostHeader: "127.0.0.1:\(directPort)", on: directPort)
+        let login = try loginCookie(hostHeader: "127.0.0.1:\(directPort)", on: directPort)
         let directAuthResp = try request(
             "/api/peers",
             hostHeader: "127.0.0.1:\(directPort)",
-            headers: ["Cookie": try login.sessionCookie()],
+            headers: ["Cookie": login],
             on: directPort
         )
         XCTAssertEqual(directAuthResp.status, 403)
@@ -272,7 +286,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testConcurrentDiscoveryPreservesEachCallersRecentPeersAndNodes() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-peer-discovery-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EGRemote-peer-discovery-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let cache = root.appendingPathComponent("settings.json")
         let probing = try XCTUnwrap(TSAccess.Node(dictionary: [
@@ -314,7 +328,7 @@ final class PeersAuthTests: XCTestCase {
     }
 
     func testPeersRefreshQueryBypassesFiveSecondCache() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-peers-refresh-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EGRemote-peers-refresh-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<html></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))
@@ -372,7 +386,7 @@ final class PeersAuthTests: XCTestCase {
             let resp = try request(
                 path,
                 hostHeader: "127.0.0.1:\(mainPort)",
-                headers: ["X-TailRemote-Local": srv.localKey],
+                headers: ["X-EGRemote-Local": srv.localKey],
                 on: mainPort
             )
             XCTAssertEqual(resp.status, 200)

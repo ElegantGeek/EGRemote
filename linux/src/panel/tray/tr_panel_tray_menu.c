@@ -1,6 +1,6 @@
 #include "panel/tray/tr_panel_tray_internal.h"
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>

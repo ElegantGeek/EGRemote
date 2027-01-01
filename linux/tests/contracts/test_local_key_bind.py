@@ -10,7 +10,7 @@ from pathlib import Path
 def main(binary):
     with tempfile.TemporaryDirectory() as home:
         key = Path(home) / "local.key"
-        env = dict(os.environ, HOME=home, TAILREMOTE_SETTINGS_PATH=f"{home}/settings.json")
+        env = dict(os.environ, HOME=home, EGREMOTE_SETTINGS_PATH=f"{home}/settings.json")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = str(sock.getsockname()[1])

@@ -6,7 +6,7 @@
 #include "tr_input.h"
 #include "transfer/tr_transfer.h"
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -483,7 +483,7 @@ void test_portal_clipboard(void) {
     int tfd = mkstemp(tok_file);
     CHECK(tfd >= 0 && write(tfd, "legacy-tok", 10) == 10);
     close(tfd);
-    CHECK(setenv("TAILREMOTE_PORTAL_TOKEN_PATH", tok_file, 1) == 0);
+    CHECK(setenv("EGREMOTE_PORTAL_TOKEN_PATH", tok_file, 1) == 0);
 
     struct clip_portal_mock d;
     memset(&d, 0, sizeof(d));

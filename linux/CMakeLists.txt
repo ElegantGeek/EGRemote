@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(TailRemoteLinux LANGUAGES C)
+project(EGRemoteLinux LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -135,6 +135,7 @@ set(TR_DIRECT_SOURCES
   src/host/direct/tr_direct_credentials.c
   src/host/direct/tr_direct_auth.c
   src/host/direct/tr_direct_prompt.c
+  src/host/direct/tr_totp.c
 )
 
 set(TR_LINUX_SOURCES
@@ -166,6 +167,10 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_offer.c
   src/host/tr_host_sessions.c
   src/host/tr_host_transfer.c
+  src/host/tr_power.c
+  src/host/tr_host_power.c
+  src/host/easytier/tr_easytier.c
+  src/host/tr_host_easytier.c
   src/host/tr_update.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
@@ -241,25 +246,25 @@ set(TR_LINUX_SOURCES
   ${TR_WL_GENERATED_HDRS}
 )
 
-add_library(tailremote_core STATIC ${TR_LINUX_SOURCES})
-add_executable(tailremote src/main.c)
-target_link_libraries(tailremote PRIVATE tailremote_core)
-target_include_directories(tailremote_core PUBLIC
+add_library(egremote_core STATIC ${TR_LINUX_SOURCES})
+add_executable(egremote src/main.c)
+target_link_libraries(egremote PRIVATE egremote_core)
+target_include_directories(egremote_core PUBLIC
   ${DRM_INCLUDE_DIRS}
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${TR_SHARED_DIR}"
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
-if(NOT DEFINED TAILREMOTE_VERSION)
-  set(TAILREMOTE_VERSION "2.0.0")
+if(NOT DEFINED EGREMOTE_VERSION)
+  set(EGREMOTE_VERSION "2.0.0")
 endif()
-target_compile_definitions(tailremote_core PUBLIC
-  TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
-  TAILREMOTE_HAS_VAAPI=1
+target_compile_definitions(egremote_core PUBLIC
+  EGREMOTE_VERSION="${EGREMOTE_VERSION}"
+  EGREMOTE_HAS_VAAPI=1
   _GNU_SOURCE
 )
-target_compile_options(tailremote_core PUBLIC
+target_compile_options(egremote_core PUBLIC
   -Wall -Wextra -Werror
   $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   $<$<CONFIG:Release>:${TR_RELEASE_OPT_FLAG} -ffunction-sections -fdata-sections -fvisibility=hidden -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fomit-frame-pointer -fno-ident -fmerge-all-constants>
@@ -270,12 +275,12 @@ set_source_files_properties(src/encoder/tr_sw_csc.c PROPERTIES
 )
 set_source_files_properties(${TR_WL_GENERATED_SRCS} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
 
-target_link_options(tailremote PRIVATE
+target_link_options(egremote PRIVATE
   $<$<CONFIG:Release>:-Wl,--gc-sections -Wl,--as-needed -Wl,--build-id=none>
   $<$<AND:$<CONFIG:Release>,$<BOOL:${TR_HAVE_LD_PACK_REL}>>:-Wl,-z,pack-relative-relocs>
   $<$<AND:$<CONFIG:Release>,$<C_COMPILER_ID:GNU>>:-flto=auto>
 )
-target_link_libraries(tailremote_core PUBLIC
+target_link_libraries(egremote_core PUBLIC
   tailvision
   tailrtc
   tailopus
@@ -286,18 +291,18 @@ target_link_libraries(tailremote_core PUBLIC
   m
 )
 if(PIPEWIRE_FOUND)
-  target_compile_definitions(tailremote_core PUBLIC TAILREMOTE_HAS_PIPEWIRE=1)
-  target_link_libraries(tailremote_core PRIVATE PkgConfig::PIPEWIRE)
+  target_compile_definitions(egremote_core PUBLIC EGREMOTE_HAS_PIPEWIRE=1)
+  target_link_libraries(egremote_core PRIVATE PkgConfig::PIPEWIRE)
 endif()
 if(SYSTEMD_FOUND)
-  target_compile_definitions(tailremote_core PUBLIC TAILREMOTE_HAS_SDBUS=1)
-  target_link_libraries(tailremote_core PRIVATE PkgConfig::SYSTEMD)
+  target_compile_definitions(egremote_core PUBLIC EGREMOTE_HAS_SDBUS=1)
+  target_link_libraries(egremote_core PRIVATE PkgConfig::SYSTEMD)
 endif()
 if(TR_HAS_FRACTIONAL_SCALE)
-  target_compile_definitions(tailremote_core PUBLIC TAILREMOTE_HAS_FRACTIONAL_SCALE=1)
+  target_compile_definitions(egremote_core PUBLIC EGREMOTE_HAS_FRACTIONAL_SCALE=1)
 endif()
 if(TR_HAS_XDG_ACTIVATION)
-  target_compile_definitions(tailremote_core PUBLIC TAILREMOTE_HAS_XDG_ACTIVATION=1)
+  target_compile_definitions(egremote_core PUBLIC EGREMOTE_HAS_XDG_ACTIVATION=1)
 endif()
 
 include(CTest)
@@ -364,7 +369,7 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   target_link_libraries(test_update_check PRIVATE pthread m)
-  add_test(NAME test_update_check COMMAND test_update_check $<TARGET_FILE:tailremote>)
+  add_test(NAME test_update_check COMMAND test_update_check $<TARGET_FILE:egremote>)
 
   add_executable(test_wol
     tests/test_wol.c
@@ -565,11 +570,11 @@ if(BUILD_TESTING)
     m
   )
   if(PIPEWIRE_FOUND)
-    target_compile_definitions(test_portal_pipewire PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
+    target_compile_definitions(test_portal_pipewire PRIVATE EGREMOTE_HAS_PIPEWIRE=1)
     target_link_libraries(test_portal_pipewire PRIVATE PkgConfig::PIPEWIRE)
   endif()
   if(SYSTEMD_FOUND)
-    target_compile_definitions(test_portal_pipewire PRIVATE TAILREMOTE_HAS_SDBUS=1)
+    target_compile_definitions(test_portal_pipewire PRIVATE EGREMOTE_HAS_SDBUS=1)
     target_link_libraries(test_portal_pipewire PRIVATE PkgConfig::SYSTEMD)
     add_test(NAME test_portal_gnome COMMAND dbus-run-session
       "--config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/portal-bus.conf"
@@ -590,7 +595,7 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"
     )
-    target_compile_definitions(test_panel_tray PRIVATE _GNU_SOURCE TAILREMOTE_HAS_SDBUS=1)
+    target_compile_definitions(test_panel_tray PRIVATE _GNU_SOURCE EGREMOTE_HAS_SDBUS=1)
     target_compile_options(test_panel_tray PRIVATE
       -Wall -Wextra -Werror
       $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
@@ -629,6 +634,10 @@ if(BUILD_TESTING)
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
     src/host/tr_host_status.c
+    src/host/tr_power.c
+    src/host/tr_host_power.c
+    src/host/easytier/tr_easytier.c
+    src/host/tr_host_easytier.c
     src/mdns/tr_mdns.c
     ${TR_WOL_SOURCES}
     src/util/tr_curl.c
@@ -645,7 +654,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
   )
   target_compile_definitions(test_peers_auth PRIVATE
-    TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
+    EGREMOTE_VERSION="${EGREMOTE_VERSION}"
     _GNU_SOURCE
   )
   target_compile_options(test_peers_auth PRIVATE
@@ -727,7 +736,7 @@ if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_test(NAME test_local_key_bind COMMAND ${Python3_EXECUTABLE}
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/test_local_key_bind.py" $<TARGET_FILE:tailremote>)
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/test_local_key_bind.py" $<TARGET_FILE:egremote>)
     add_test(NAME test_encoder_color COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/hardware/encoder_contract.py" $<TARGET_FILE:test_encoder_color>)
     set_tests_properties(test_encoder_color PROPERTIES SKIP_RETURN_CODE 77)
@@ -746,9 +755,9 @@ if(BUILD_TESTING)
 endif()
 
 if(LIBEI_FOUND AND SYSTEMD_FOUND)
-  foreach(target tailremote_core test_portal_pipewire)
+  foreach(target egremote_core test_portal_pipewire)
     if(TARGET ${target})
-      target_compile_definitions(${target} PRIVATE TAILREMOTE_HAS_LIBEI=1)
+      target_compile_definitions(${target} PRIVATE EGREMOTE_HAS_LIBEI=1)
       target_link_libraries(${target} PRIVATE PkgConfig::LIBEI)
     endif()
   endforeach()

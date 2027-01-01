@@ -29,8 +29,13 @@ struct Active {
     std::string peerIp;
 };
 using SessionMap = tv::FlatMap<std::string, Active>;
+struct AuthPeerState {
+    std::vector<std::chrono::steady_clock::time_point> failures;
+    int lockLevel = 0;
+    std::chrono::steady_clock::time_point lockedUntil{};
+};
 struct AuthFailures {
-    tv::FlatMap<std::string, std::vector<std::chrono::steady_clock::time_point>> byPeer;
+    tv::FlatMap<std::string, AuthPeerState> byPeer;
     void clear() {
         byPeer.clear();
     }

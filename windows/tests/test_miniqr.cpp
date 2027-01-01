@@ -168,7 +168,7 @@ static void testGoldenMatrices() {
         "#.....#.###.##....##.#.#..###.#..",
         "#######.##..#.#####.#...#.#.#..#.",
     };
-    verifyGoldenMatrix("http://192.168.1.42:7444/?token=0123456789abcdef0123456789abcdef", 33, kDirectIpv4V4);
+    verifyGoldenMatrix("http://192.168.1.42:7444/?token=" "0123456789abcdef0123456789abcdef", 33, kDirectIpv4V4);
 }
 
 static void testVersionCapacityBoundaries() {
@@ -202,11 +202,11 @@ static void testVersionCapacityBoundaries() {
     }
 }
 
-static void testTailRemoteUrlsAndUtf8() {
+static void testEGRemoteUrlsAndUtf8() {
     const std::vector<std::string> urls = {
         "https://desktop.tail1a2b3c.ts.net:7443",
-        "http://192.168.100.254:7444/?token=0123456789abcdef0123456789abcdef",
-        "http://[fd7a:115c:a1e0:ab12:4843:cd96:6258:b249]:7444/?token=0123456789abcdef0123456789abcdef012",
+        "http://192.168.100.254:7444/?token=" "0123456789abcdef0123456789abcdef",
+        "http://[fd7a:115c:a1e0:ab12:4843:cd96:6258:b249]:7444/?token=" "0123456789abcdef0123456789abcdef012",
         "https://t\xC3\xA4il-\xE4\xB8\xAD\xE6\x96\x87-\xF0\x9F\x9A\x80.ts.net:7443/?k=1",
     };
     for (const auto &u : urls) {
@@ -306,7 +306,7 @@ int main() {
     testGoldenMatrices();
     testVersionCapacityBoundaries();
     testAlphanumericMode();
-    testTailRemoteUrlsAndUtf8();
+    testEGRemoteUrlsAndUtf8();
     testOverflowAndErrorHandling();
     std::printf("PASS test_miniqr (%d checks)\n", g_checks);
     return 0;

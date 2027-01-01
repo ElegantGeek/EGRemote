@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define TR_DIRECT_DEFAULT_PORT 7444
-#define TR_LOCAL_KEY_HEADER "X-TailRemote-Local"
+#define TR_LOCAL_KEY_HEADER "X-EGRemote-Local"
 #define TR_LOCAL_KEY_BYTES 32
 #define TR_LOCAL_KEY_HEX_LEN (TR_LOCAL_KEY_BYTES * 2)
 
@@ -19,7 +19,9 @@ typedef struct {
     bool enabled;
     bool has_enabled;
     uint16_t port;
-    char token[65];
+    char token[65]; /* TOTP Base32 secret (field name kept for compatibility) */
+    bool totp_qr_shown;
+    bool totp_bound;
 } tr_direct_settings_t;
 
 bool tr_settings_config_dir(char *out, size_t cap);
@@ -43,6 +45,10 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg);
 
 bool tr_settings_load_share_tab_is_direct(void);
 bool tr_settings_save_share_tab_is_direct(bool is_direct);
+
+/* EasyTier persisted TOML configuration file path (empty when unset). */
+bool tr_settings_load_easytier_config_path(char *out, size_t cap);
+bool tr_settings_save_easytier_config_path(const char *path);
 
 bool tr_settings_is_valid_device_id(const char *s);
 bool tr_settings_load_or_create_device_id(char *out, size_t cap);

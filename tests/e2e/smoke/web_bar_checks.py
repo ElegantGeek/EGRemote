@@ -184,6 +184,6 @@ def run_bar_checks(cdp: Any, sid: str, wait_until: Any) -> None:
     check(1)
     reload_viewer()
     check(1)
-    evaluate("localStorage.removeItem('tailremote.barOffset')")
+    evaluate("localStorage.removeItem('egremote.barOffset')")
     cdp.call("Page.removeScriptToEvaluateOnNewDocument", script, sid)
     cdp.call("Emulation.clearDeviceMetricsOverride", session_id=sid)

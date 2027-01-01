@@ -135,9 +135,9 @@ int main() {
         for (const auto& [k, v] : props) {
             CHECK(k != "token");
         }
-        CHECK(buildDirectMdnsInstanceName("My.PC") == L"My-PC._tailremote._tcp.local");
+        CHECK(buildDirectMdnsInstanceName("My.PC") == L"My-PC._egremote._tcp.local");
 
-        const std::string instanceLabel = "TailRemoteTest-" + std::to_string(GetCurrentProcessId());
+        const std::string instanceLabel = "EGRemoteTest-" + std::to_string(GetCurrentProcessId());
         const std::wstring expectedInstance = buildDirectMdnsInstanceName(instanceLabel);
 
         DirectMdnsAdvertiser adv;
@@ -283,7 +283,7 @@ int main() {
         }
         CHECK(sawDualUrl && sawDualHost && sawDualPort && sawDualScheme && sawDualId);
 
-        const std::string tsLabel = "TailRemoteTS-" + std::to_string(GetCurrentProcessId());
+        const std::string tsLabel = "EGRemoteTS-" + std::to_string(GetCurrentProcessId());
         const std::wstring tsExpected = buildDirectMdnsInstanceName(tsLabel);
         CHECK(adv.start(tsLabel, {}, 7443, {}, serveUrl, devId1));
         CHECK(adv.isAdvertising());
@@ -396,7 +396,7 @@ int main() {
         auto explicitFalseDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":false,"port":7444,"token":"A3K9M7"}})");
         auto explicitFalseNoTS = parseDirectConfig(explicitFalseDoc.root(), false);
         CHECK(!explicitFalseNoTS.enabled);
-        CHECK(explicitFalseNoTS.token == "A3K9M7");
+        CHECK(explicitFalseNoTS.totpSecret.empty());
 
         auto partialFalseDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":false}})");
         auto partialFalseNoTS = parseDirectConfig(partialFalseDoc.root(), false);
@@ -407,7 +407,7 @@ int main() {
         auto explicitTrueWithTS = parseDirectConfig(explicitTrueDoc.root(), true);
         CHECK(explicitTrueWithTS.enabled);
         CHECK(explicitTrueWithTS.port == 8444);
-        CHECK(explicitTrueWithTS.token == "B4M7N9");
+        CHECK(explicitTrueWithTS.totpSecret.empty());
     }
 
     // CLI status action selection for Direct Network bind errors

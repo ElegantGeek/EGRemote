@@ -524,7 +524,7 @@ export function installMobileUI({
 
 export function installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus) {
   const viewer = $('viewer');
-  const key = 'tailremote.barOffset';
+  const key = 'egremote.barOffset';
   let ratio = Math.max(-1, Math.min(1, Number(readStorage('localStorage', key)) || 0));
   let limit = 0;
   let offset = 0;

@@ -28,7 +28,7 @@ enum {
     TR_PORTAL_CLIP_PENDING_CAP      = 8,
 };
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 
 typedef struct {
     uint32_t serial;
@@ -797,4 +797,4 @@ void tr_portal_clipboard_notify_closed(tr_portal_session_t *ps) { (void)ps; }
 void tr_portal_clipboard_close(tr_portal_session_t *ps) { (void)ps; }
 void tr_portal_clipboard_destroy(tr_portal_session_t *ps) { (void)ps; }
 
-#endif /* TAILREMOTE_HAS_SDBUS */
+#endif /* EGREMOTE_HAS_SDBUS */

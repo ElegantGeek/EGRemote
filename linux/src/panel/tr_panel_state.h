@@ -6,13 +6,14 @@
 #include "tr_tailscale.h"
 #include "wol/tr_wol.h"
 
-#ifndef TAILREMOTE_VERSION
-#define TAILREMOTE_VERSION "2.0.0"
+#ifndef EGREMOTE_VERSION
+#define EGREMOTE_VERSION "2.0.0"
 #endif
 
 typedef enum {
     TR_TAB_TAILSCALE = 0,
     TR_TAB_DIRECT = 1,
+    TR_TAB_EASYTIER = 2,
 } tr_share_tab_t;
 
 typedef struct {
@@ -71,12 +72,22 @@ typedef struct {
     char direct_url[300];
     uint8_t direct_qr_buf[MINIQR_BUF_LEN];
     bool direct_qr_valid;
-    char direct_qr_url[300];
+    char direct_qr_url[384];
+    char direct_qr_target[384];
+    bool direct_totp_bound;
     int64_t direct_copied_until_ms;
     char direct_error[128];
     bool port_editing;
     char port_buf[8];
     bool port_err;
+
+    /* EasyTier (independent third share page) */
+    bool et_installed;
+    bool et_running;
+    bool et_has_exit_code;
+    int et_exit_code;
+    char et_config_path[512];
+    char et_error[160];
 
     /* Cached AI CLI detection for One-Click Fix with AI */
     bool has_ai_cli;
@@ -118,6 +129,8 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
                                  int *http_status_out);
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
                                 char *err_out, size_t err_cap);
+bool tr_panel_post_local_easytier(uint16_t port, const char *path, const char *json_body,
+                                  tr_panel_state_t *st, char *err_out, size_t err_cap);
 void tr_panel_init_state_defaults(tr_panel_state_t *st);
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode,
                                  bool check_update);

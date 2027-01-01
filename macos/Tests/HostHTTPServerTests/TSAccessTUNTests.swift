@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class TSAccessTUNTests: XCTestCase {
     private var tempDir: URL!
@@ -207,11 +207,17 @@ final class TSAccessTUNTests: XCTestCase {
                 copied: false,
                 directEnabled: directEnabled,
                 directPort: 7444,
-                directToken: directEnabled ? "tok123" : "",
+                directTotpBound: false,
+                directTotpQrShown: directEnabled,
+                directTotpSecret: (directEnabled ? TestTOTP.secret : ""),
                 directInterfaces: [],
                 selectedDirectAddress: "",
                 directError: nil,
                 directCopied: false,
+                easyTierInstalled: false,
+                easyTierRunning: false,
+                easyTierExitCode: nil,
+                easyTierConfigPath: nil,
                 shareTab: .tailscale,
                 aiCopiedTarget: nil,
                 updaterState: .idle,

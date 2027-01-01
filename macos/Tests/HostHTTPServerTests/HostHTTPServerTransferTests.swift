@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import os
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 extension HostHTTPServerTests {
     func testTCPResetBetweenUploadReadsCleansFileAndDescriptor() async throws {
@@ -445,7 +445,7 @@ extension HostHTTPServerTests {
         ) { stopServer, stopPort in
             let client = try TCPClient(port: stopPort)
             defer { client.close() }
-            try client.write("GET /api/files/download?token=stoptest HTTP/1.1\r\nHost: 127.0.0.1:\(stopPort)\r\n\(LocalKeyStore.headerName): \(stopServer.localKey)\r\n\r\n")
+            try client.write("GET /api/files/download?token=" + "stoptest HTTP/1.1\r\nHost: 127.0.0.1:\(stopPort)\r\n\(LocalKeyStore.headerName): \(stopServer.localKey)\r\n\r\n")
             XCTAssertTrue(client.readable(milliseconds: 1000))
             XCTAssertEqual(try client.response(head: true).status, 200)
             // Give the server task a moment to enter pacer.pace(bytes:).

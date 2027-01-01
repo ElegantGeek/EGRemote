@@ -6,8 +6,9 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole, TsGetTailscale,
-                         TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn};
+    std::vector<int> ids{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
+                         TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
+                         DirCopyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -35,6 +36,11 @@ std::wstring automationIdFor(int id) {
     switch (id) {
     case TabTailscale:  return L"TabTailscale";
     case TabDirect:     return L"TabDirect";
+    case TabEasyTier:   return L"TabEasyTier";
+    case EtConfigRow:   return L"EtConfigRow";
+    case EtBrowseBtn:   return L"EtBrowseBtn";
+    case EtToggleBtn:   return L"EtToggleBtn";
+    case EtGuide:       return L"EtGuide";
     case Copy:          return L"Copy";
     case TsOpenConsole: return L"TsOpenConsole";
     case TsGetTailscale: return L"TsGetTailscale";
@@ -62,6 +68,7 @@ std::wstring nameFor(int id) {
     switch (id) {
     case TabTailscale: return L"Tailscale";
     case TabDirect:    return L"LAN / VPN";
+    case TabEasyTier:  return L"EasyTier";
     case WinMinBtn:    return L"Minimize";
     case WinCloseBtn:  return L"Close";
     case DirToggle:    return T(tv::i18n::Key::DirectCardTitle);
@@ -84,8 +91,8 @@ std::wstring nameFor(int id) {
 }
 
 long controlTypeFor(int id) {
-    if (id == TabTailscale || id == TabDirect) return UIA_TabItemControlTypeId;
-    if (id == TsGetTailscale) return UIA_HyperlinkControlTypeId;
+    if (id == TabTailscale || id == TabDirect || id == TabEasyTier) return UIA_TabItemControlTypeId;
+    if (id == TsGetTailscale || id == EtGuide) return UIA_HyperlinkControlTypeId;
     if (isToggleId(id)) return UIA_CheckBoxControlTypeId;
     return UIA_ButtonControlTypeId;
 }
@@ -177,7 +184,7 @@ public:
             setBstrVariant(pRetVal, T(tv::i18n::Key::AppTitle));
             break;
         case UIA_AutomationIdPropertyId:
-            setBstrVariant(pRetVal, L"TailRemotePanel");
+            setBstrVariant(pRetVal, L"EGRemotePanel");
             break;
         case UIA_IsKeyboardFocusablePropertyId:
             pRetVal->vt = VT_BOOL;

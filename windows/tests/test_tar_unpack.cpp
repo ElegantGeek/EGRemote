@@ -63,7 +63,7 @@ static bool readAllText(const std::wstring& path, std::string& out) {
 }
 
 int main() {
-    ScopedTempDir stage{tv::fs::createProtectedStagingDir(L"TailRemoteTarTest", false)};
+    ScopedTempDir stage{tv::fs::createProtectedStagingDir(L"EGRemoteTarTest", false)};
     CHECK(!stage.path.empty());
 
     const std::string payload = "hello tar unpack\n";

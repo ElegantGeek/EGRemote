@@ -1,29 +1,31 @@
 # Development, Packaging & Testing
 
-This document covers building TailRemote from source, signing/notarizing macOS releases, and running end-to-end tests.
+This document covers building EGRemote from source, signing/notarizing macOS releases, and running end-to-end tests.
+
+EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0; upstream attribution is retained.
 
 ---
 
 ## Build from Source
 
 ### macOS
-Requires Xcode Command Line Tools (Swift 5.10+) and CMake on Apple Silicon (macOS 13.0+):
+Requires Xcode Command Line Tools (Swift 5.10+) and CMake on Apple Silicon (arm64):
 
 ```sh
 ./tailrtc/scripts/build_mbedtls_min.sh
 ./macos/install.sh
-open ~/Applications/TailRemote.app
+open ~/Applications/EGRemote.app
 ```
 
-This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote` (or `~/.local/bin/tailremote` when `/opt/homebrew/bin` is unavailable or not writable).
+This builds `EGRemote.app`, installs it to `~/Applications/EGRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/egremote` (or `~/.local/bin/egremote` when `/opt/homebrew/bin` is unavailable or not writable).
 
-Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
+Settings are persisted in `~/Library/Application Support/EGRemote/settings.json`.
 
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
 
 ```powershell
-.\windows\build.ps1 -Architecture x64
+.\windows\build.ps1 -Architecture x64   # x64; arm64: -Architecture arm64 (experimental port)
 ```
 
 ### Omarchy / Arch Linux
@@ -49,20 +51,31 @@ TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-pa
 
 ## Packaging & Notarization (macOS Release)
 
-To build a signed `.dmg` and `.zip` for distribution (requires a `Developer ID Application` certificate):
+To build a signed `.dmg` for distribution (requires a `Developer ID Application` certificate). Only the `.dmg` installer is produced; no portable `.zip` or `.tar.xz` archive is released:
 
 ```sh
 # One-time setup for Apple notarization credentials
-xcrun notarytool store-credentials tailremote \
+xcrun notarytool store-credentials egremote-ci \
   --apple-id <your-apple-id> \
   --team-id <YOUR_TEAM_ID> \
   --password <app-specific-password>
 
 # Build, sign with hardened runtime, notarize, and staple
-NOTARY_PROFILE=tailremote ./macos/release.sh
+NOTARY_PROFILE=egremote-ci ./macos/release.sh
 ```
 
-Output artifacts are written to `macos/dist/`.
+Output artifacts are written to `macos/dist/` (arm64 `.dmg` only).
+
+### Windows packaging
+
+The Windows release step produces only the setup installer per architecture:
+
+```powershell
+.\windows\release.ps1 -Architecture x64 -Version <ver>      # EGRemote-<ver>-windows-x64-setup.exe
+.\windows\release.ps1 -Architecture arm64 -Version <ver>    # EGRemote-<ver>-windows-arm64-setup.exe (experimental)
+```
+
+No portable `.zip` is produced. The arm64 target is an EGRemote self-ported packaging addition; upstream TailRemote has no Windows arm64, and it has not been validated on real Windows ARM64 hardware.
 
 ---
 

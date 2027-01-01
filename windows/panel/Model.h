@@ -43,11 +43,19 @@ struct Snapshot {
     std::string updateCurrent, updateAvailable, updateNotes;
     double updateProgress = 0.0;
     std::vector<std::string> controllingPeerIds;
+    // EasyTier external-core supervision state (mirrors /api/easytier/status).
+    bool etInstalled = false;
+    bool etRunning = false;
+    bool etHasExitCode = false;
+    int etExitCode = 0;
+    std::string etExePath;
+    std::string etConfigPath;
+    std::wstring etError;
 };
 inline uint16_t apiPort() {
     static const uint16_t cached = []() -> uint16_t {
         wchar_t buf[16]{};
-        DWORD n = GetEnvironmentVariableW(L"TAILREMOTE_PANEL_PORT", buf, ARRAYSIZE(buf));
+        DWORD n = GetEnvironmentVariableW(L"EGREMOTE_PANEL_PORT", buf, ARRAYSIZE(buf));
         if (n > 0 && n < ARRAYSIZE(buf)) {
             wchar_t *end = nullptr;
             unsigned long v = wcstoul(buf, &end, 10);
@@ -80,7 +88,7 @@ inline bool serviceInstalled() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm)
         return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"EGRemote", SERVICE_QUERY_STATUS);
     bool ok = false;
     if (svc) {
         SERVICE_STATUS_PROCESS ssp{};
@@ -168,8 +176,19 @@ inline Snapshot fetch(std::optional<bool> setting) {
         s.updateNotes = u.str("notes");
         s.updateProgress = u.num("progress", 0.0);
     }
+    parseEasyTier(s, status["easytier"]);
     s.reachable = true;
     return s;
+}
+inline void parseEasyTier(Snapshot& s, tv::JsonVal e) {
+    if (!e.isObject()) return;
+    s.etInstalled = e.boolean("installed", false);
+    s.etRunning = e.boolean("running", false);
+    s.etHasExitCode = e.boolean("hasExitCode", false);
+    s.etExitCode = e.i32("exitCode", 0);
+    s.etExePath = e.str("exePath");
+    s.etConfigPath = e.str("configPath");
+    s.etError = wide(e.str("error"));
 }
 inline bool postSettings(const std::string &payload) {
     auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 4000);
@@ -281,7 +300,7 @@ inline WakeCallResult wakePeer(const std::string &peerKey) {
     opts.maxBytes = 32768;
     auto resp = tv::http::requestDirect(L"127.0.0.1", apiPort(), opts, 2000, 2000, 3000, 12000);
     if (!resp.transportOk) {
-        res.error = "TailRemote host did not respond.";
+        res.error = "EGRemote host did not respond.";
         return res;
     }
     auto doc = tv::JsonDoc::parse(resp.body);
@@ -294,4 +313,19 @@ inline WakeCallResult wakePeer(const std::string &peerKey) {
     if (res.error.empty()) res.error = "Could not send Wake-on-LAN packet.";
     return res;
 }
+// EasyTier control bridge (local panel only). Each returns the host `ok` flag.
+inline bool easytierPost(const wchar_t* path, const std::string& payload = "{}") {
+    auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 8000);
+    if (!conn) return false;
+    auto doc = request(conn, path, payload);
+    if (!doc) return false;
+    return doc.root().boolean("ok", false);
+}
+inline bool easytierSetConfig(const std::string& utf8Path) {
+    auto bodyDoc = tv::MutJsonDoc::object();
+    bodyDoc.root().set("configPath", utf8Path);
+    return easytierPost(L"/api/easytier/config", bodyDoc.dump());
+}
+inline bool easytierStart() { return easytierPost(L"/api/easytier/start"); }
+inline bool easytierStop() { return easytierPost(L"/api/easytier/stop"); }
 } // namespace panel

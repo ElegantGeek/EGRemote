@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "direct/tr_totp.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
 #include "wol/tr_wol.h"
@@ -58,34 +59,12 @@ uint64_t tr_host_now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
 }
 
-static const char TR_CROCKFORD_ALPHABET[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-#define TR_SHORT_DIRECT_TOKEN_LEN 6
-
 int tr_host_generate_direct_token(char *out, size_t cap) {
-    if (!out || cap < TR_SHORT_DIRECT_TOKEN_LEN + 1) {
-        if (out && cap > 0) memset(out, 0, cap);
-        return -1;
-    }
-    uint8_t raw[TR_SHORT_DIRECT_TOKEN_LEN];
-    if (RAND_bytes(raw, sizeof(raw)) != 1) {
-        memset(out, 0, cap);
-        return -1;
-    }
-    for (size_t i = 0; i < TR_SHORT_DIRECT_TOKEN_LEN; ++i) {
-        out[i] = TR_CROCKFORD_ALPHABET[raw[i] & 31];
-    }
-    out[TR_SHORT_DIRECT_TOKEN_LEN] = '\0';
-    return 0;
+    return tr_totp_generate_secret(out, cap);
 }
 
 bool tr_host_is_short_direct_token(const char *token) {
-    if (!token) return false;
-    size_t len = strlen(token);
-    if (len != TR_SHORT_DIRECT_TOKEN_LEN) return false;
-    for (size_t i = 0; i < len; ++i) {
-        if (!strchr(TR_CROCKFORD_ALPHABET, token[i])) return false;
-    }
-    return true;
+    return tr_totp_valid_secret(token);
 }
 
 bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
@@ -110,9 +89,9 @@ bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
 
 void tr_host_format_direct_share_url(const char *ip, uint16_t port, const char *token,
                                      char *out, size_t cap) {
+    (void)token;
     if (!out || cap == 0) return;
-    snprintf(out, cap, "http://%s:%u/T/%s", ip, (unsigned)port,
-             tr_host_is_short_direct_token(token) ? token : "pair");
+    snprintf(out, cap, "http://%s:%u", ip, (unsigned)port);
 }
 
 static bool host_any_session_connected_locked(const tr_host_t *host) {
@@ -257,7 +236,7 @@ static void cleanup_idle_virtual_display(tr_host_t *host) {
 }
 
 static void run_update_check(tr_host_t *host, tr_update_info_t *info, uint64_t checked, uint64_t now) {
-    bool ok = tr_update_refresh_if_stale(TAILREMOTE_VERSION, &host->update_stop, info, &checked, now, 0);
+    bool ok = tr_update_refresh_if_stale(EGREMOTE_VERSION, &host->update_stop, info, &checked, now, 0);
 
     char notify_ver[64] = {0};
     pthread_mutex_lock(&host->mu);
@@ -277,9 +256,9 @@ static void run_update_check(tr_host_t *host, tr_update_info_t *info, uint64_t c
     if (notify_ver[0]) {
         char body[192];
         snprintf(body, sizeof(body),
-                 "TailRemote v%s is available. Click Update in the TailRemote panel to upgrade.",
+                 "EGRemote v%s is available. Click Update in the EGRemote panel to upgrade.",
                  notify_ver);
-        (void)tr_omarchy_notify("TailRemote update available", body);
+        (void)tr_omarchy_notify("EGRemote update available", body);
     }
 }
 
@@ -371,7 +350,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     if (!host) return NULL;
 
     host->cfg = *cfg;
-    const char *vision = getenv("TAILREMOTE_TAILVISION");
+    const char *vision = getenv("EGREMOTE_TAILVISION");
     host->tailvision = !vision || strcmp(vision, "0") != 0;
     if (host->cfg.https_port == 0) host->cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
     if (host->cfg.port == 0) host->cfg.port = cfg->direct_mode ? TR_DIRECT_DEFAULT_PORT : 7442;
@@ -398,23 +377,31 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
         }
         if (tr_host_is_short_direct_token(ds.token)) {
             snprintf(host->direct_token, sizeof(host->direct_token), "%s", ds.token);
+            host->direct_totp_qr_shown = ds.totp_qr_shown;
+            host->direct_totp_bound = ds.totp_bound;
         } else {
             replace_token = ds.token[0] != '\0';
         }
     }
     if (cfg->direct_token && cfg->direct_token[0]) {
         snprintf(host->direct_token, sizeof(host->direct_token), "%s", cfg->direct_token);
+        host->direct_totp_qr_shown = true;
+        host->direct_totp_bound = false;
     } else if (!host->direct_token[0]) {
         if (tr_host_generate_direct_token(host->direct_token, sizeof(host->direct_token)) != 0) {
             free(host);
             return NULL;
         }
+        host->direct_totp_qr_shown = true;
+        host->direct_totp_bound = false;
         if (host->direct_want_enabled || replace_token) {
             tr_direct_settings_t save_ds;
             memset(&save_ds, 0, sizeof(save_ds));
             save_ds.enabled = host->direct_want_enabled;
             save_ds.port = host->direct_port;
             snprintf(save_ds.token, sizeof(save_ds.token), "%s", host->direct_token);
+            save_ds.totp_qr_shown = true;
+            save_ds.totp_bound = false;
             (void)tr_settings_save_direct(&save_ds);
         }
     }
@@ -433,6 +420,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     host->transfer = tr_transfer_create();
     host->input = tr_input_create();
     tr_omarchy_read_theme(&host->omarchy);
+    tr_easytier_init();
     return host;
 }
 
@@ -527,7 +515,7 @@ int tr_host_start(tr_host_t *host) {
 
     char note[384];
     snprintf(note, sizeof(note), "Listening at %s", host->url);
-    tr_omarchy_notify("TailRemote ready", note);
+    tr_omarchy_notify("EGRemote ready", note);
     return 0;
 }
 
@@ -605,6 +593,7 @@ void tr_host_stop(tr_host_t *host) {
 void tr_host_destroy(tr_host_t *host) {
     if (!host) return;
     tr_host_stop(host);
+    tr_easytier_shutdown();
     tr_direct_destroy(host);
     if (host->input) tr_input_destroy(host->input);
     if (host->transfer) tr_transfer_destroy(host->transfer);

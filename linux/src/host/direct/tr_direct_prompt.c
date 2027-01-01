@@ -30,9 +30,9 @@ int tr_prompt_dialog(int argc, char **argv) {
         !style || !add_class || !show || !run || !init(NULL, NULL)) return 1;
     if (argc == 2) return 0;
     void *dialog = create(NULL, 0, 2, 0, "Allow \"%s\" to control this computer?", argv[2]);
-    title(dialog, "TailRemote");
+    title(dialog, "EGRemote");
     position(dialog, 1);
-    details(dialog, "IP: %s\nDenying blocks this IP until TailRemote restarts.", argv[3]);
+    details(dialog, "IP: %s\nDenying blocks this IP until EGRemote restarts.", argv[3]);
     buttons(dialog, "Allow Once", TR_PROMPT_ONCE, "Always Trust", TR_PROMPT_TRUST,
             "Deny", TR_PROMPT_DENY, NULL);
     add_class(style(button(dialog, TR_PROMPT_ONCE)), "suggested-action");
@@ -57,7 +57,7 @@ static pid_t launch(char **args, int output) {
 bool tr_prompt_available(void) {
     const char *wl = getenv("WAYLAND_DISPLAY"), *x = getenv("DISPLAY");
     if ((!wl || !*wl) && (!x || !*x)) return false;
-    char *args[] = { "tailremote", "--pair-dialog", NULL };
+    char *args[] = { "egremote", "--pair-dialog", NULL };
     pid_t pid = launch(args, 0);
     if (pid < 0) return false;
     int status;
@@ -81,7 +81,7 @@ static bool prompt_ready(int fd) {
 pid_t tr_prompt_open(const char *name, const char *ip) {
     int fds[2];
     if (pipe2(fds, O_CLOEXEC)) return -1;
-    char *args[] = { "tailremote", "--pair-dialog", (char *)name, (char *)ip, NULL };
+    char *args[] = { "egremote", "--pair-dialog", (char *)name, (char *)ip, NULL };
     pid_t pid = launch(args, fds[1]);
     close(fds[1]);
     if (pid > 0 && !prompt_ready(fds[0])) {

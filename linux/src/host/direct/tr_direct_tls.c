@@ -18,7 +18,7 @@ static bool generate_identity(const char *path) {
         X509_gmtime_adj(X509_getm_notBefore(cert), -86400L) &&
         X509_gmtime_adj(X509_getm_notAfter(cert), 86400L * 365 * 30) &&
         X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
-                                  (const unsigned char *)"TailRemote", -1, -1, 0) &&
+                                  (const unsigned char *)"EGRemote", -1, -1, 0) &&
         X509_set_subject_name(cert, name) && X509_set_issuer_name(cert, name) &&
         X509_set_pubkey(cert, key) && X509_sign(cert, key, EVP_sha256()) > 0 &&
         PEM_write_bio_PrivateKey(pem, key, NULL, NULL, 0, NULL, NULL) &&

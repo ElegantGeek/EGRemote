@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('x64')][string]$Architecture='x64',
+    [ValidateSet('x64','arm64')][string]$Architecture='x64',
     [string]$Version='2.0.0',
-    [string]$Cache=(Join-Path $env:LOCALAPPDATA 'TailRemoteBuild'),
+    [string]$Cache=(Join-Path $env:LOCALAPPDATA 'EGRemoteBuild'),
     [string]$OutputDir=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'),
     [string]$SignThumbprint=$env:SIGN_THUMBPRINT,
     [string]$SignTimestampServer=$(if ($env:SIGN_TIMESTAMP_SERVER) { $env:SIGN_TIMESTAMP_SERVER } else { 'http://timestamp.sectigo.com' }),
@@ -17,10 +17,14 @@ if ($SignThumbprint) {
     if ($cmd) {
         $signToolPath=$cmd.Source
     } else {
-        $sdkTool=Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\' } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1
+        $sdkTools = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\(x64|arm64)\\' }
+        $archDir = if ($Architecture -eq 'arm64') { 'arm64' } else { 'x64' }
+        $sameArch = $sdkTools | Where-Object { $_.FullName -match "\\$archDir\\" } | Sort-Object FullName -Descending
+        $otherArch = $sdkTools | Where-Object { $_.FullName -notmatch "\\$archDir\\" } | Sort-Object FullName -Descending
+        $sdkTool = $sameArch | Select-Object -First 1
+        if (-not $sdkTool) { $sdkTool = $otherArch | Select-Object -First 1 }
+        # The x64 signtool can sign ARM64 PEs, so falling back to the other arch is fine.
         if ($sdkTool) { $signToolPath=$sdkTool.FullName }
     }
     if (-not $signToolPath) {
@@ -47,7 +51,7 @@ if ($SkipBuild) {
     $buildArgs=@{ Architecture=$Architecture; Version=$Version; Cache=$Cache }
     $out=(& "$PSScriptRoot/build.ps1" @buildArgs | Select-Object -Last 1)
 }
-$exePath=Join-Path $out 'TailRemote.exe'
+$exePath=Join-Path $out 'EGRemote.exe'
 if (!(Test-Path -LiteralPath $exePath)) {
     throw "Release binaries not found in $out"
 }
@@ -56,16 +60,16 @@ if ($expectedVer -match '^(\d+\.\d+\.\d+)') {
     $numericVer=$Matches[1]
     $actualVer=(Get-Item -LiteralPath $exePath).VersionInfo.FileVersion
     if (-not $actualVer -or ($actualVer -ne $numericVer -and -not $actualVer.StartsWith("$numericVer."))) {
-        throw "TailRemote.exe FileVersion mismatch: expected $numericVer, got '$actualVer'"
+        throw "EGRemote.exe FileVersion mismatch: expected $numericVer, got '$actualVer'"
     }
 }
 
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
-$stage=Join-Path ([System.IO.Path]::GetTempPath()) ("TailRemote-stage-" + [System.Guid]::NewGuid().ToString('N'))
-$bundle=Join-Path $stage 'TailRemote'
+$stage=Join-Path ([System.IO.Path]::GetTempPath()) ("EGRemote-stage-" + [System.Guid]::NewGuid().ToString('N'))
+$bundle=Join-Path $stage 'EGRemote'
 New-Item -ItemType Directory -Force $bundle | Out-Null
 try {
-    $required=@('TailRemote.exe','tailremote.com')
+    $required=@('EGRemote.exe','github.com/ElegantGeek/EGRemote')
     foreach($name in $required){
         $src=Join-Path $out $name
         if(!(Test-Path -LiteralPath $src)){ throw "Missing required release file: $src" }
@@ -110,22 +114,18 @@ try {
         $src=Join-Path $root $doc
         if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination $bundle -Force }
     }
-    $zipPath=Join-Path (Resolve-Path $OutputDir).Path "TailRemote-$Version-windows-$Architecture.zip"
-    if(Test-Path -LiteralPath $zipPath){ Remove-Item -LiteralPath $zipPath -Force }
-    & $pythonExe @pythonArgs "$PSScriptRoot/package_payload.py" zip $bundle $zipPath
-    if ($LASTEXITCODE -ne 0) { throw "Zopfli 15 ZIP packaging failed (Python zopfli module required)." }
-    Write-Output $zipPath
 
-    $setupSrc=Join-Path $out 'TailRemote.Setup.exe'
+    $setupSrc=Join-Path $out 'EGRemote.Setup.exe'
+    $setupPath=$null
     if(Test-Path -LiteralPath $setupSrc){
-        $setupPath=Join-Path (Resolve-Path $OutputDir).Path "TailRemote-$Version-windows-$Architecture-setup.exe"
+        $setupPath=Join-Path (Resolve-Path $OutputDir).Path "EGRemote-$Version-windows-$Architecture-setup.exe"
         $setupStage=Join-Path $stage 'setup.exe'
         Copy-Item -LiteralPath $setupSrc -Destination $setupStage -Force
-        if (-not ('TailRemoteResEmbed' -as [type])) {
+        if (-not ('EGRemoteResEmbed' -as [type])) {
             Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-public static class TailRemoteResEmbed {
+public static class EGRemoteResEmbed {
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern IntPtr BeginUpdateResourceW(string pFileName, bool bDeleteExistingResources);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -135,22 +135,24 @@ public static class TailRemoteResEmbed {
 }
 "@
         }
-        $lzmaPath=Join-Path $stage 'payload.trl2'
-        & $pythonExe @pythonArgs "$PSScriptRoot/package_payload.py" payload $bundle $lzmaPath
+        $payloadArch = if ($Architecture -eq 'arm64') { 'arm64' } else { 'x64' }
+        $payloadExt = if ($payloadArch -eq 'arm64') { 'trla' } else { 'trl2' }
+        $lzmaPath=Join-Path $stage "payload.$payloadExt"
+        & $pythonExe @pythonArgs "$PSScriptRoot/package_payload.py" payload $bundle $lzmaPath --arch $payloadArch
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $lzmaPath)) {
-            throw "TRL2 payload compression or round-trip verification failed"
+            throw "TRL payload compression or round-trip verification failed ($payloadArch)"
         }
         $payloadBytes=[System.IO.File]::ReadAllBytes($lzmaPath)
-        $hUpd=[TailRemoteResEmbed]::BeginUpdateResourceW($setupStage, $false)
+        $hUpd=[EGRemoteResEmbed]::BeginUpdateResourceW($setupStage, $false)
         if ($hUpd -eq [IntPtr]::Zero) {
             throw "BeginUpdateResourceW failed for $setupStage (err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
         }
-        $ok=[TailRemoteResEmbed]::UpdateResourceW($hUpd, [IntPtr]10, [IntPtr]201, 0, $payloadBytes, [uint32]$payloadBytes.Length)
+        $ok=[EGRemoteResEmbed]::UpdateResourceW($hUpd, [IntPtr]10, [IntPtr]201, 0, $payloadBytes, [uint32]$payloadBytes.Length)
         if (-not $ok) {
-            [void][TailRemoteResEmbed]::EndUpdateResourceW($hUpd, $true)
+            [void][EGRemoteResEmbed]::EndUpdateResourceW($hUpd, $true)
             throw "UpdateResourceW failed for $setupStage (err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
         }
-        if (-not [TailRemoteResEmbed]::EndUpdateResourceW($hUpd, $false)) {
+        if (-not [EGRemoteResEmbed]::EndUpdateResourceW($hUpd, $false)) {
             throw "EndUpdateResourceW failed for $setupStage (err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
         }
         Invoke-CodeSign $setupStage
@@ -158,7 +160,7 @@ public static class TailRemoteResEmbed {
         Write-Output $setupPath
     }
 
-    $binBytes = (Get-Item -LiteralPath (Join-Path $bundle 'TailRemote.exe')).Length
+    $binBytes = (Get-Item -LiteralPath (Join-Path $bundle 'EGRemote.exe')).Length
     $webBytes = ((Get-ChildItem -LiteralPath (Join-Path $bundle 'Web') -File -Recurse | Measure-Object -Property Length -Sum).Sum)
     if ($null -eq $webBytes) { $webBytes = 0 }
     $installerBytes = if ($setupPath -and (Test-Path -LiteralPath $setupPath)) { (Get-Item -LiteralPath $setupPath).Length } else { 0 }

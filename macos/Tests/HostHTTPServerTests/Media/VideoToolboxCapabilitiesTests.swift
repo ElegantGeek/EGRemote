@@ -2,7 +2,7 @@ import Foundation
 import VideoToolbox
 import XCTest
 import os
-@testable import TailRemote
+@testable import EGRemote
 
 final class VideoToolboxCapabilitiesTests: XCTestCase {
     private final class BroadcastGate: @unchecked Sendable {

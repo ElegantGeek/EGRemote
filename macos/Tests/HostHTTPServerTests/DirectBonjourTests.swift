@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class DirectBonjourTests: XCTestCase {
     func testTXTRecordContractContainsExactFieldsAndNoSecrets() {
@@ -21,7 +21,7 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testLiveBonjourPublishResolveAndStop() throws {
-        let serviceName = "TailRemoteTest-\(ProcessInfo.processInfo.processIdentifier)"
+        let serviceName = "EGRemoteTest-\(ProcessInfo.processInfo.processIdentifier)"
         let advertiser = DirectNetworkAdvertiser()
         XCTAssertFalse(advertiser.isAdvertising)
 
@@ -49,7 +49,7 @@ final class DirectBonjourTests: XCTestCase {
 
         let exp = expectation(description: "bonjour resolve")
         let resolver = Resolver(exp)
-        let probe = NetService(domain: "local.", type: "_tailremote._tcp.", name: serviceName)
+        let probe = NetService(domain: "local.", type: "_egremote._tcp.", name: serviceName)
         probe.delegate = resolver
         probe.schedule(in: .main, forMode: .common)
         probe.resolve(withTimeout: 5.0)
@@ -114,11 +114,11 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testDeviceIDPersistencePreservesSiblingSettings() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-devid-\(UUID())")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("EGRemote-devid-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let settingsURL = dir.appendingPathComponent("settings.json")
-        try SettingsStore.saveDirectNetwork(DirectNetworkConfig(enabled: true, port: 7446, token: "ABCD23"), to: settingsURL)
+        try SettingsStore.saveDirectNetwork(TestTOTP.config(port: 7446), to: settingsURL)
 
         let id1 = try XCTUnwrap(SettingsStore.loadOrCreateDeviceID(from: settingsURL))
         XCTAssertTrue(SettingsStore.isValidDeviceID(id1))
@@ -128,7 +128,7 @@ final class DirectBonjourTests: XCTestCase {
         let reloadedDirect = SettingsStore.loadDirectNetwork(from: settingsURL, tailscaleInstalled: { true })
         XCTAssertTrue(reloadedDirect.enabled)
         XCTAssertEqual(reloadedDirect.port, 7446)
-        XCTAssertEqual(reloadedDirect.token, "ABCD23")
+        XCTAssertEqual(reloadedDirect.totpSecret, TestTOTP.secret)
 
         let blockerFile = dir.appendingPathComponent("not-a-dir")
         try Data("x".utf8).write(to: blockerFile)
@@ -137,7 +137,7 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testLiveBonjourTailscaleServePublishResolveAndStop() throws {
-        let serviceName = "TailRemoteTS-\(ProcessInfo.processInfo.processIdentifier)"
+        let serviceName = "EGRemoteTS-\(ProcessInfo.processInfo.processIdentifier)"
         let serveURL = "https://studio-mac.tail1234.ts.net:7443"
         let deviceID = "01234567-89ab-cdef-0123-456789abcdef"
         let advertiser = DirectNetworkAdvertiser()
@@ -165,7 +165,7 @@ final class DirectBonjourTests: XCTestCase {
 
         let exp = expectation(description: "bonjour tailscale resolve")
         let resolver = Resolver(exp)
-        let probe = NetService(domain: "local.", type: "_tailremote._tcp.", name: serviceName)
+        let probe = NetService(domain: "local.", type: "_egremote._tcp.", name: serviceName)
         probe.delegate = resolver
         probe.schedule(in: .main, forMode: .common)
         probe.resolve(withTimeout: 5.0)

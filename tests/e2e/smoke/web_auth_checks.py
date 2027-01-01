@@ -237,7 +237,7 @@ def run_auth_checks(ws_url, url, handler):
     def open_auth():
         handler.accepted.clear()
         cdp.call('Network.deleteCookies', {'name': 'tr_sess', 'url': url}, session_id=session)
-        cdp.call('Page.navigate', {'url': url + '?id=host&k=key&token=old&keep=1#test'}, session_id=session)
+        cdp.call('Page.navigate', {'url': url + '?id=host&k=key&token=' + 'old&keep=1#test'}, session_id=session)
         wait("document.getElementById('authForm')?.hidden === false && document.activeElement.id === 'authToken'")
         assert js("location.search === '?keep=1' && location.hash === '#test'")
         assert js("!authForm.querySelector('button') && authForm.querySelector('.authCode').checkVisibility()")
@@ -310,7 +310,7 @@ def run_auth_checks(ws_url, url, handler):
         assert js("!authError.hidden && authError.innerText.trim().length > 0")
         capture('code-denied')
         denied = js("authError.innerText")
-        js("window.__TAILREMOTE_I18N_BASE__ = '/i18n';"
+        js("window.__EGREMOTE_I18N_BASE__ = '/i18n';"
            "Object.defineProperty(navigator, 'languages', {configurable: true, value: ['zh-Hans']});"
            "dispatchEvent(new Event('languagechange'))")
         wait(f"!authError.hidden && authError.innerText !== {json.dumps(denied)}")

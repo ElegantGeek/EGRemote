@@ -279,7 +279,7 @@ def _restore_local_os_clipboard(snap: dict[str, Any] | None) -> bool:
 
 
 def _write_windows_native_clipboard_text(text: str) -> bool:
-    """Write plain text directly to the native Windows clipboard independently of TailRemote."""
+    """Write plain text directly to the native Windows clipboard independently of EGRemote."""
     if platform.system() != "Windows":
         return False
     ps = (
@@ -321,12 +321,12 @@ def run_clipboard_smoke(cdp: CDPClient, session_id: str, url: str) -> CheckResul
         )
 
     nonce = os.urandom(4).hex()
-    text_marker = f"tailremote-smoke-text-{nonce}"
-    html_text = f"tailremote-smoke-html-{nonce}"
+    text_marker = f"egremote-smoke-text-{nonce}"
+    html_text = f"egremote-smoke-html-{nonce}"
     html_marker = f"<b>{html_text}</b>"
-    preserve_marker = f"tailremote-smoke-preserve-{nonce}"
-    stale_local = f"tailremote-smoke-stale-local-{nonce}"
-    fresh_local = f"tailremote-smoke-fresh-local-{nonce}"
+    preserve_marker = f"egremote-smoke-preserve-{nonce}"
+    stale_local = f"egremote-smoke-stale-local-{nonce}"
+    fresh_local = f"egremote-smoke-fresh-local-{nonce}"
     png_filename = f"smoke-clip-{nonce}.png"
     transfer_id = f"tr-smoke-{nonce}"
     expected_png = base64.b64decode(_SMOKE_PNG_B64)
@@ -546,8 +546,8 @@ def run_clipboard_smoke(cdp: CDPClient, session_id: str, url: str) -> CheckResul
         # 6e. Windows native clipboard -> GET /api/clipboard + viewer receipt (small + >64 KiB)
         native_win_ok = True
         if platform.system() == "Windows":
-            small_native = f"tailremote-native-small-{nonce}\r\n\t中文 😀"
-            large_native = f"tailremote-native-large-{nonce}-" + ("L" * 70000) + "-END"
+            small_native = f"egremote-native-small-{nonce}\r\n\t中文 😀"
+            large_native = f"egremote-native-large-{nonce}-" + ("L" * 70000) + "-END"
 
             def _check_native_text(expected: str) -> bool:
                 cdp.evaluate(
@@ -643,12 +643,12 @@ def run_clipboard_smoke(cdp: CDPClient, session_id: str, url: str) -> CheckResul
         if not restore_ok:
             print("WARNING: Failed to restore host clipboard after Check 6", file=sys.stderr)
 
-        cleanup_dirs = [Path(tempfile.gettempdir()) / "TailRemoteClipboard" / transfer_id]
+        cleanup_dirs = [Path(tempfile.gettempdir()) / "EGRemoteClipboard" / transfer_id]
         local_appdata = os.environ.get("LOCALAPPDATA")
         if local_appdata:
-            cleanup_dirs.append(Path(local_appdata) / "Temp" / "TailRemoteClipboard" / transfer_id)
+            cleanup_dirs.append(Path(local_appdata) / "Temp" / "EGRemoteClipboard" / transfer_id)
         if hasattr(os, "getuid"):
-            cleanup_dirs.append(Path(f"/tmp/tailremote-clipboard-{os.getuid()}") / transfer_id)
+            cleanup_dirs.append(Path(f"/tmp/egremote-clipboard-{os.getuid()}") / transfer_id)
         for p in uploaded_local_paths:
             try:
                 p.unlink(missing_ok=True)

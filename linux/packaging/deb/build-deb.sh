@@ -99,32 +99,32 @@ SHLIB_DIR="${WORK_DIR}/shlib"
 trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$STAGE_DIR" "$SHLIB_DIR"
 
-install -Dm755 "$BINARY" "${STAGE_DIR}/usr/bin/tailremote"
+install -Dm755 "$BINARY" "${STAGE_DIR}/usr/bin/egremote"
 if command -v strip >/dev/null 2>&1; then
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag \
-        "${STAGE_DIR}/usr/bin/tailremote"
+        "${STAGE_DIR}/usr/bin/egremote"
 fi
 
-install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote-host.service" \
-    "${STAGE_DIR}/usr/lib/systemd/user/tailremote-host.service"
-install -Dm755 "${SOURCE_DIR}/linux/packaging/waybar-tailremote.sh" \
-    "${STAGE_DIR}/usr/share/tailremote/waybar-tailremote.sh"
-install -Dm644 "${SOURCE_DIR}/linux/packaging/tailremote.desktop" \
-    "${STAGE_DIR}/usr/share/applications/tailremote.desktop"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/egremote-host.service" \
+    "${STAGE_DIR}/usr/lib/systemd/user/egremote-host.service"
+install -Dm755 "${SOURCE_DIR}/linux/packaging/waybar-egremote.sh" \
+    "${STAGE_DIR}/usr/share/egremote/waybar-egremote.sh"
+install -Dm644 "${SOURCE_DIR}/linux/packaging/egremote.desktop" \
+    "${STAGE_DIR}/usr/share/applications/egremote.desktop"
 
-install -dm755 "${STAGE_DIR}/usr/share/tailremote/web"
-cp -a "${SOURCE_DIR}/web/." "${STAGE_DIR}/usr/share/tailremote/web/"
-python3 "${SOURCE_DIR}/scripts/minify-web.py" "${STAGE_DIR}/usr/share/tailremote/web"
+install -dm755 "${STAGE_DIR}/usr/share/egremote/web"
+cp -a "${SOURCE_DIR}/web/." "${STAGE_DIR}/usr/share/egremote/web/"
+python3 "${SOURCE_DIR}/scripts/minify-web.py" "${STAGE_DIR}/usr/share/egremote/web"
 
 install -dm755 "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps"
-ln -s /usr/share/tailremote/web/icon.svg \
-    "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/tailremote.svg"
+ln -s /usr/share/egremote/web/icon.svg \
+    "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/egremote.svg"
 
-install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote"
-cat > "${STAGE_DIR}/usr/share/doc/tailremote/copyright" <<'EOF'
+install -dm755 "${STAGE_DIR}/usr/share/doc/egremote"
+cat > "${STAGE_DIR}/usr/share/doc/egremote/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: tailremote
-Source: https://github.com/LewisOrton/tailremote
+Upstream-Name: egremote
+Source: https://github.com/ElegantGeek/EGRemote
 
 Files: *
 Copyright: 2025-2026 Lewis Orton
@@ -135,7 +135,7 @@ License: AGPL-3.0-only
  .
  See https://www.gnu.org/licenses/agpl-3.0.en.html for the full license text.
 EOF
-chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote/copyright"
+chmod 0644 "${STAGE_DIR}/usr/share/doc/egremote/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
@@ -144,12 +144,12 @@ SHLIBS_DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     mkdir -p "${SHLIB_DIR}/debian"
     cat > "${SHLIB_DIR}/debian/control" <<EOF
-Source: tailremote
+Source: egremote
 
-Package: tailremote
+Package: egremote
 Architecture: ${ARCH}
 EOF
-    SHLIBS_OUT="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "${STAGE_DIR}/usr/bin/tailremote" 2>/dev/null || true)"
+    SHLIBS_OUT="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "${STAGE_DIR}/usr/bin/egremote" 2>/dev/null || true)"
     SHLIBS_DEPENDS="$(printf '%s\n' "$SHLIBS_OUT" | sed -n 's/^shlibs:Depends=//p' | head -n 1)"
 fi
 
@@ -168,18 +168,18 @@ fi
 
 install -dm755 "${STAGE_DIR}/DEBIAN"
 cat > "${STAGE_DIR}/DEBIAN/control" <<EOF
-Package: tailremote
+Package: egremote
 Version: ${VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: Lewis Orton <hello@lewiso.com>
-Homepage: https://tailremote.com
+Maintainer: ElegantGeek <https://github.com/ElegantGeek/EGRemote>
+Homepage: https://github.com/ElegantGeek/EGRemote
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
 Recommends: ${RECOMMENDS}
-Suggests: tailscale, libnotify-bin
-Description: Native Wayland remote desktop host over Tailscale
+Suggests: tailscale, easytier-core, libnotify-bin
+Description: Native Wayland remote desktop host over Tailscale, EasyTier and LAN/VPN
  Pure-C11 remote desktop host for Wayland (GNOME, KDE, Hyprland, Sway, Omarchy)
  with hardware-accelerated video encoding and WebRTC streaming.
 EOF
@@ -216,7 +216,7 @@ EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/postrm"
 
 mkdir -p "$OUT_DIR"
-DEB_PATH="${OUT_DIR}/tailremote_${VERSION}_${ARCH}.deb"
+DEB_PATH="${OUT_DIR}/egremote_${VERSION}_${ARCH}.deb"
 dpkg-deb --build --root-owner-group -Zxz -z9 -Sextreme "$STAGE_DIR" "$DEB_PATH"
 
 if [[ "$ARCH" == "amd64" ]]; then

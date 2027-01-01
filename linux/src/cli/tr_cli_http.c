@@ -37,7 +37,7 @@ bool tr_cli_parse_int_strict(const char *s, int *out) {
 }
 
 uint16_t tr_cli_host_port(void) {
-    const char *env = getenv("TAILREMOTE_HOST_PORT");
+    const char *env = getenv("EGREMOTE_HOST_PORT");
     int p = 0;
     if (env && env[0] && tr_cli_parse_int_strict(env, &p) && p > 0 && p <= 65535) {
         return (uint16_t)p;
@@ -278,14 +278,14 @@ bool tr_cli_extract_error(const char *body, size_t body_len, char *out, size_t c
 }
 
 void tr_cli_print_direct_urls(uint16_t port, const char *token) {
-    if (!token || !token[0]) return;
+    (void)token;
     char ips[8][64];
     size_t n = tr_tailscale_local_ipv4s(ips, 8);
     if (n == 0) return;
     printf("URLs:\n");
     for (size_t i = 0; i < n; ++i) {
         char url[256];
-        tr_host_format_direct_share_url(ips[i], port, token, url, sizeof(url));
+        tr_host_format_direct_share_url(ips[i], port, NULL, url, sizeof(url));
         printf("  - %s\n", url);
     }
 }
@@ -297,7 +297,6 @@ void tr_cli_print_status_summary(const tr_jv_t *status) {
     const tr_jv_t *direct = tr_jv_get(status, "direct");
     bool direct_enabled = tr_jv_bool(tr_jv_get(direct, "enabled"), false);
     int64_t direct_port = tr_jv_i64(tr_jv_get(direct, "port"), TR_DIRECT_DEFAULT_PORT);
-    const char *direct_tok = tr_jv_str(tr_jv_get(direct, "token"), "");
     const tr_jv_t *displays = tr_jv_get(status, "displays");
     size_t disp_count = tr_jv_is_arr(displays) ? tr_jv_len(displays) : 0;
 
@@ -305,9 +304,7 @@ void tr_cli_print_status_summary(const tr_jv_t *status) {
     printf("URL:        %s\n", url[0] ? url : "(unavailable)");
     if (direct_enabled) {
         printf("Direct:     enabled (port %lld)\n", (long long)direct_port);
-        if (direct_tok[0]) {
-            tr_cli_print_direct_urls((uint16_t)direct_port, direct_tok);
-        }
+        tr_cli_print_direct_urls((uint16_t)direct_port, NULL);
     } else {
         printf("Direct:     disabled\n");
     }

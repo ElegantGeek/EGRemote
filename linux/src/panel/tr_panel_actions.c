@@ -1,5 +1,8 @@
 #include "tr_panel_peer_actions.h"
 #include "host/tr_update.h"
+#include "tr_proc.h"
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "util/tr_hypr.h"
 enum {
@@ -187,8 +190,8 @@ static void action_ai_fix(tr_wl_panel_t *p) {
                                                       : "not connected";
     char prompt[1024];
     snprintf(prompt, sizeof(prompt),
-             "Help me troubleshoot TailRemote on %s (host: %s). "
-             "Status: Tailscale=%s; tailremote host=%s%s%s. "
+             "Help me troubleshoot EGRemote on %s (host: %s). "
+             "Status: Tailscale=%s; egremote host=%s%s%s. "
              "Please help get Tailscale (tailscale up / serve), hardware video encoding "
              "(NVENC / VA-API), and Wayland screen capture working cleanly.",
              platform_label,
@@ -268,9 +271,111 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
     p->dirty = true;
 }
 
+static bool et_pick_config_file(char *out, size_t cap) {
+    if (!out || cap == 0) return false;
+    out[0] = '\0';
+    char zenity_path[128] = {0};
+    char kdialog_path[128] = {0};
+    const char *const *argv = NULL;
+    const char *zenity_argv[] = {
+        zenity_path, "--file-selection", "--file-filter=TOML (*.toml)",
+        "--title=Select EasyTier config", NULL
+    };
+    const char *kdialog_argv[] = {
+        kdialog_path, "--getopenfilename", "~/", "TOML config (*.toml)", NULL
+    };
+    if (tr_proc_resolve_in_path("zenity", zenity_path, sizeof(zenity_path))) {
+        argv = zenity_argv;
+    } else if (tr_proc_resolve_in_path("kdialog", kdialog_path, sizeof(kdialog_path))) {
+        argv = kdialog_argv;
+    } else {
+        return false;
+    }
+
+    char *buf = NULL;
+    size_t len = 0;
+    int code = 0;
+    if (tr_proc_capture(argv, 300000, 1024, false, &buf, &len, &code) != 0 || !buf) {
+        free(buf);
+        return false;
+    }
+    size_t i = 0, j = len;
+    while (i < len && (buf[i] == '\n' || buf[i] == '\r' || buf[i] == ' ' || buf[i] == '\t')) ++i;
+    while (j > i && (buf[j - 1] == '\n' || buf[j - 1] == '\r' || buf[j - 1] == ' ' || buf[j - 1] == '\t')) --j;
+    if (j > i) snprintf(out, cap, "%.*s", (int)(j - i), buf + i);
+    free(buf);
+    return out[0] != '\0';
+}
+
+static void action_et_start(tr_wl_panel_t *p, const char *config_path) {
+    if (!p->state.host_running || p->state.host_port == 0) {
+        tr_panel_show_toast(p, "Start EGRemote host to control EasyTier", 2200);
+        return;
+    }
+    const char *src = config_path ? config_path : "";
+    char escaped[512];
+    size_t n = 0;
+    for (const unsigned char *s = (const unsigned char *)src; *s && n + 7 < sizeof(escaped); ++s) {
+        if (*s == '"' || *s == '\\') {
+            escaped[n++] = '\\';
+            escaped[n++] = (char)*s;
+        } else if (*s < 0x20) {
+            n += (size_t)snprintf(escaped + n, sizeof(escaped) - n, "\\u%04x", (unsigned)*s);
+        } else {
+            escaped[n++] = (char)*s;
+        }
+    }
+    escaped[n] = '\0';
+    char payload[640];
+    snprintf(payload, sizeof(payload), "{\"configPath\":\"%s\"}", escaped);
+    char err[160] = {0};
+    if (!tr_panel_post_local_easytier(p->state.host_port, "/api/easytier/start", payload,
+                                      &p->state, err, sizeof(err))) {
+        tr_panel_show_toast(p, err[0] ? err : "Failed to start EasyTier", 2200);
+        return;
+    }
+    tr_panel_show_toast(p, "EasyTier started", 2000);
+    tr_panel_invalidate_refresh(p);
+    tr_panel_relayout(p);
+}
+
+static void action_et_toggle(tr_wl_panel_t *p) {
+    if (!p->state.host_running || p->state.host_port == 0) {
+        tr_panel_show_toast(p, "Start EGRemote host to control EasyTier", 2200);
+        return;
+    }
+    if (p->state.et_running) {
+        char err[160] = {0};
+        if (!tr_panel_post_local_easytier(p->state.host_port, "/api/easytier/stop", "{}",
+                                          &p->state, err, sizeof(err))) {
+            tr_panel_show_toast(p, err[0] ? err : "Failed to stop EasyTier", 2200);
+            return;
+        }
+        tr_panel_show_toast(p, "EasyTier stopped", 2000);
+        tr_panel_invalidate_refresh(p);
+        tr_panel_relayout(p);
+        return;
+    }
+    if (!p->state.et_config_path[0]) {
+        tr_panel_show_toast(p, "Import a TOML config first", 2200);
+        return;
+    }
+    action_et_start(p, p->state.et_config_path);
+}
+
+static void action_et_import(tr_wl_panel_t *p) {
+    char path[512] = {0};
+    if (!et_pick_config_file(path, sizeof(path))) {
+        tr_panel_show_toast(p, "No file picker available (install zenity or kdialog)", 2400);
+        return;
+    }
+    snprintf(p->state.et_config_path, sizeof(p->state.et_config_path), "%s", path);
+    action_et_start(p, path);
+}
+
 static void action_toggle_direct(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Start TailRemote host to enable Direct Network", 2200);
+        tr_panel_show_toast(p, "Start EGRemote host to enable Direct Network", 2200);
         return;
     }
     p->state.port_editing = false;
@@ -323,7 +428,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
         return;
     }
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
+        tr_panel_show_toast(p, "EGRemote host is not running", 2000);
         return;
     }
     char payload[48];
@@ -350,17 +455,17 @@ static void action_cycle_direct_addr(tr_wl_panel_t *p) {
 
 static void action_rotate_direct_token(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
+        tr_panel_show_toast(p, "EGRemote host is not running", 2000);
         return;
     }
     char err[128] = {0};
     if (!tr_panel_post_local_direct(p->state.host_port, "{\"rotate\":true}", &p->state, err, sizeof(err))) {
-        tr_panel_show_toast(p, err[0] ? err : "Failed to rotate Direct Network token", 2000);
+        tr_panel_show_toast(p, err[0] ? err : "Failed to reset TOTP secret", 2000);
         return;
     }
     tr_panel_invalidate_refresh(p);
     tr_panel_update_direct_url_and_qr(&p->state);
-    tr_panel_show_toast(p, "Direct Network token rotated", 1600);
+    tr_panel_show_toast(p, "TOTP reset — scan the QR code with your authenticator", 1600);
 }
 
 typedef struct {
@@ -476,7 +581,7 @@ static void *update_launch_worker(void *arg) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-    tr_update_refresh_if_stale(TAILREMOTE_VERSION, NULL, &job->info, &job->checked_ms, now, 60000);
+    tr_update_refresh_if_stale(EGREMOTE_VERSION, NULL, &job->info, &job->checked_ms, now, 60000);
     char toast[96] = { 0 };
     if (!job->show_sheet) {
         if (!job->info.available) {
@@ -622,6 +727,12 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
             tr_panel_relayout(p);
         }
         break;
+    case TR_HIT_TAB_EASYTIER:
+        if (p->state.share_tab != TR_TAB_EASYTIER) {
+            p->state.share_tab = TR_TAB_EASYTIER;
+            tr_panel_relayout(p);
+        }
+        break;
     case TR_HIT_COPY_BTN:
     case TR_HIT_QR_BADGE:
         tr_panel_action_copy_url(p);
@@ -648,6 +759,15 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_DIRECT_ROTATE:
         action_rotate_direct_token(p);
         break;
+    case TR_HIT_ET_TOGGLE:
+        action_et_toggle(p);
+        break;
+    case TR_HIT_ET_IMPORT:
+        action_et_import(p);
+        break;
+    case TR_HIT_ET_DOWNLOAD:
+        tr_panel_open_default_browser("https://github.com/EasyTier/EasyTier/releases");
+        break;
     case TR_HIT_FOOTER_UPDATE:
         if (p->state.update_available && p->state.update_latest[0]) {
             action_run_update(p, true);
@@ -661,7 +781,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         } else {
             const char *url = p->state.update_release_url;
             tr_panel_open_default_browser(tr_update_is_safe_url(url)
-                ? url : "https://github.com/LewisOrton/tailremote/releases");
+                ? url : "https://github.com/ElegantGeek/EGRemote/releases");
         }
         break;
     case TR_HIT_UPDATE_SHEET_LATER:
@@ -673,8 +793,8 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         break;
     case TR_HIT_FOOTER_VERSION: {
         char msg[96];
-        snprintf(msg, sizeof(msg), "TailRemote v%s — Up to date",
-                 p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
+        snprintf(msg, sizeof(msg), "EGRemote v%s — Up to date",
+                 p->state.version[0] ? p->state.version : EGREMOTE_VERSION);
         tr_panel_show_toast(p, msg, 1800);
         break;
     }

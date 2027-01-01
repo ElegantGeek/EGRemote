@@ -26,7 +26,7 @@ typedef struct {
 
 /*
  * Initialize session D-Bus single-instance service, StatusNotifierItem, and DBusMenu.
- * If another panel instance already owns com.tailremote.Panel, sends Show() to it,
+ * If another panel instance already owns com.egremote.Panel, sends Show() to it,
  * sets *out_activated_existing = true, and returns NULL.
  */
 tr_panel_tray_t *tr_panel_tray_create(const tr_panel_tray_config_t *cfg,

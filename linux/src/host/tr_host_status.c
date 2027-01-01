@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "direct/tr_totp.h"
 #include "capture/drm/tr_capture_hdr_display.h"
 #include "capture/tr_portal_session.h"
 #include "tr_settings.h"
@@ -16,7 +17,7 @@
 
 static void write_update_json(tr_jb_t *jb, const tr_update_info_t *upd, const char *error, bool launching) {
     tr_jb_obj_begin(jb);
-    tr_jb_kv_str(jb, "current", TAILREMOTE_VERSION);
+    tr_jb_kv_str(jb, "current", EGREMOTE_VERSION);
     tr_jb_kv_str(jb, "state", error && error[0] ? "error" :
                    upd && upd->available && upd->latest[0] ? "available" : "idle");
     tr_jb_kv_bool(jb, "launching", launching);
@@ -175,14 +176,26 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
         tr_jb_kv_obj_begin(&jb, "direct");
         tr_jb_kv_bool(&jb, "enabled", dn_enabled);
         tr_jb_kv_uint(&jb, "port", dn_port);
-        tr_jb_kv_str(&jb, "token", host->direct_token);
+        tr_jb_kv_bool(&jb, "totpBound", host->direct_totp_bound);
+        tr_jb_kv_bool(&jb, "totpQrShown", host->direct_totp_qr_shown);
+        if (dn_enabled && host->direct_totp_qr_shown && !host->direct_totp_bound && host->direct_token[0]) {
+            char qr[384];
+            tr_totp_otpauth_uri(host->direct_token, host->hostname, qr, sizeof(qr));
+            if (qr[0]) tr_jb_kv_str(&jb, "qrUrl", qr);
+        }
         if (host->direct_error[0]) tr_jb_kv_str(&jb, "error", host->direct_error);
         tr_jb_obj_end(&jb);
     } else if (local && host->cfg.direct_mode) {
         tr_jb_kv_obj_begin(&jb, "direct");
         tr_jb_kv_bool(&jb, "enabled", true);
         tr_jb_kv_uint(&jb, "port", host->http ? tailhttp_port(host->http) : host->cfg.port);
-        tr_jb_kv_str(&jb, "token", host->direct_token);
+        tr_jb_kv_bool(&jb, "totpBound", host->direct_totp_bound);
+        tr_jb_kv_bool(&jb, "totpQrShown", host->direct_totp_qr_shown);
+        if (host->direct_totp_qr_shown && !host->direct_totp_bound && host->direct_token[0]) {
+            char qr[384];
+            tr_totp_otpauth_uri(host->direct_token, host->hostname, qr, sizeof(qr));
+            if (qr[0]) tr_jb_kv_str(&jb, "qrUrl", qr);
+        }
         tr_jb_obj_end(&jb);
     }
 
@@ -493,7 +506,7 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
     tr_jb_t jb;
     tr_jb_init(&jb, 256);
     tr_jb_obj_begin(&jb);
-    tr_jb_kv_str(&jb, "service", "tailremote");
+    tr_jb_kv_str(&jb, "service", "egremote");
     tr_jb_kv_str(&jb, "deviceId", host->device_id);
     tr_jb_kv_str(&jb, "hostKey", host->host_key);
     tr_jb_kv_str(&jb, "name", hostname);

@@ -1,17 +1,23 @@
-"""TRL2 installer payload and standard Deflate ZIP release packaging."""
+"""Embedded installer payload packaging.
+
+x64  -> TRL2: BCJ2 split + pdata records, three raw LZMA1 streams + selector.
+arm64 -> TRLA: plain LZMA1, no x86 BCJ pre-filter and no pdata records.
+"""
 import io
 import lzma
 from pathlib import Path
 import struct
 import sys
 import tarfile
-import zipfile
 import zlib
 
 MASK = 0xffffffff
 FILTER = dict(id=lzma.FILTER_LZMA1, preset=9 | lzma.PRESET_EXTREME,
               dict_size=16 * 1024 * 1024, lc=3, lp=0, pb=1,
               mf=lzma.MF_BT2, nice_len=80, depth=64)
+# LZMA1 properties byte: pb * 45 + lp * 9 + lc = 1*45 + 0*9 + 3 = 48.
+PROP = 48
+MAX_PAYLOAD = 128 * 1024 * 1024
 
 
 class RangeEncoder:
@@ -161,23 +167,32 @@ def pdata_apply(data, records, restore=False):
             struct.pack_into('<III', data, at, *values)
 
 
-def encode(raw, records=()):
-    if not 0 < len(raw) <= 128 * 1024 * 1024:
+def encode(raw, records=(), arch='x64'):
+    if not 0 < len(raw) <= MAX_PAYLOAD:
         raise ValueError('Payload size exceeds format limit')
-    filtered = bytearray(raw)
-    pdata_apply(filtered, records)
-    streams = bcj2_split(filtered)
-    packed = [lzma.compress(s, format=lzma.FORMAT_RAW, filters=[FILTER]) for s in streams[:3]]
-    packed.append(streams[3])
-    check = bcj2_join(tuple(lzma.decompress(s, format=lzma.FORMAT_RAW, filters=[FILTER])
-                            for s in packed[:3]) + (packed[3],))
-    pdata_apply(check, records, restore=True)
-    if check != raw:
-        raise ValueError('TRL2 round trip failed')
-    header = struct.pack('<4sBIQ9I', b'TRL2', 48, FILTER['dict_size'], len(raw),
-                         *(len(s) for s in streams[:3]), *(len(s) for s in packed),
-                         zlib.crc32(raw), len(records))
-    return header + b''.join(struct.pack('<II', *r) for r in records) + b''.join(packed)
+    if arch == 'x64':
+        filtered = bytearray(raw)
+        pdata_apply(filtered, records)
+        streams = bcj2_split(filtered)
+        packed = [lzma.compress(s, format=lzma.FORMAT_RAW, filters=[FILTER]) for s in streams[:3]]
+        packed.append(streams[3])
+        check = bcj2_join(tuple(lzma.decompress(s, format=lzma.FORMAT_RAW, filters=[FILTER])
+                                for s in packed[:3]) + (packed[3],))
+        pdata_apply(check, records, restore=True)
+        if check != raw:
+            raise ValueError('TRL2 round trip failed')
+        header = struct.pack('<4sBIQ9I', b'TRL2', PROP, FILTER['dict_size'], len(raw),
+                             *(len(s) for s in streams[:3]), *(len(s) for s in packed),
+                             zlib.crc32(raw), len(records))
+        return header + b''.join(struct.pack('<II', *r) for r in records) + b''.join(packed)
+    if arch == 'arm64':
+        packed = lzma.compress(raw, format=lzma.FORMAT_RAW, filters=[FILTER])
+        check = lzma.decompress(packed, format=lzma.FORMAT_RAW, filters=[FILTER])
+        if check != raw:
+            raise ValueError('TRLA round trip failed')
+        header = struct.pack('<4sBIQ', b'TRLA', PROP, FILTER['dict_size'], len(raw))
+        return header + packed
+    raise ValueError(f'Unknown arch: {arch!r}')
 
 
 def files_in(bundle):
@@ -186,7 +201,9 @@ def files_in(bundle):
                                  p.suffix.lower(), p.as_posix()))
 
 
-def payload(bundle, dst):
+def payload(bundle, dst, arch='x64'):
+    if arch not in ('x64', 'arm64'):
+        raise ValueError(f'Unknown arch: {arch!r}')
     tar = io.BytesIO()
     records = []
     with tarfile.open(fileobj=tar, mode='w', format=tarfile.USTAR_FORMAT) as tf:
@@ -195,48 +212,21 @@ def payload(bundle, dst):
             if len(arc.encode('utf-8')) >= 100:
                 raise ValueError(f'Tar path exceeds 99 bytes: {arc}')
             data = path.read_bytes()
-            region = pdata_region(data)
-            if region:
-                records.append((tf.offset + 512 + region[0], region[1]))
+            if arch == 'x64':
+                region = pdata_region(data)
+                if region:
+                    records.append((tf.offset + 512 + region[0], region[1]))
             ti = tarfile.TarInfo(arc)
             ti.size, ti.mode = len(data), 0o644
             tf.addfile(ti, io.BytesIO(data))
-    dst.write_bytes(encode(tar.getvalue(), records))
-
-
-def portable_zip(bundle, dst):
-    import zopfli.zlib
-    entries = []
-    with dst.open('wb') as out:
-        for path in files_in(bundle):
-            data = path.read_bytes()
-            arc = path.relative_to(bundle.parent).as_posix()
-            zi = zipfile.ZipInfo.from_file(path, arc)
-            zi.compress_type, zi.CRC, zi.file_size = 8, zlib.crc32(data), len(data)
-            comp = zopfli.zlib.compress(data, numiterations=15, blocksplittingmax=0)[2:-4]
-            zi.compress_size, zi.header_offset = len(comp), out.tell()
-            out.write(zi.FileHeader(zip64=False))
-            out.write(comp)
-            entries.append(zi)
-        offset = out.tell()
-        for zi in entries:
-            dt = zi.date_time
-            date = (dt[0] - 1980) << 9 | dt[1] << 5 | dt[2]
-            time = dt[3] << 11 | dt[4] << 5 | dt[5] // 2
-            # FileHeader chooses UTF-8 for names outside CP437.
-            name, flags = zi._encodeFilenameFlags()
-            out.write(struct.pack('<4s6H3I5H2I', b'PK\x01\x02',
-                                  zi.create_system << 8 | zi.create_version, zi.extract_version,
-                                  flags, 8, time, date, zi.CRC, zi.compress_size, zi.file_size,
-                                  len(name), 0, 0, 0, zi.internal_attr, zi.external_attr, zi.header_offset))
-            out.write(name)
-        size = out.tell() - offset
-        out.write(struct.pack('<4s4H2IH', b'PK\x05\x06', 0, 0, len(entries), len(entries), size, offset, 0))
-    with zipfile.ZipFile(dst) as archive:
-        for path in files_in(bundle):
-            if archive.read(path.relative_to(bundle.parent).as_posix()) != path.read_bytes():
-                raise ValueError(f'ZIP round trip failed: {path.name}')
+    dst.write_bytes(encode(tar.getvalue(), records, arch))
 
 
 if __name__ == '__main__':
-    {'payload': payload, 'zip': portable_zip}[sys.argv[1]](Path(sys.argv[2]), Path(sys.argv[3]))
+    args = sys.argv[1:]
+    arch = 'x64'
+    if '--arch' in args:
+        i = args.index('--arch')
+        arch = args[i + 1]
+        del args[i:i + 2]
+    {'payload': payload}[args[0]](Path(args[1]), Path(args[2]), arch=arch)

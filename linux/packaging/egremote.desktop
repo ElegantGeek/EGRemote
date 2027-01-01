@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EGRemote
+Comment=Zero-client remote desktop over Tailscale
+Exec=/usr/bin/egremote panel
+Icon=egremote
+StartupWMClass=egremote
+Terminal=false
+Categories=Network;RemoteAccess;

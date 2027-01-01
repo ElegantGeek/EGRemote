@@ -59,7 +59,8 @@ static uint64_t read_u64_le(const uint8_t *p) {
 
 int TrLzmaParseHeader(const uint8_t *src, size_t srcSize, TrLzmaHeader *hdr) {
     if (!src || !hdr || srcSize < TR_LZMA_HEADER_SIZE + 5u) return 0;
-    if (src[0] != 'T' || src[1] != 'R' || src[2] != 'L' || (src[3] != '1' && src[3] != '2')) return 0;
+    if (src[0] != 'T' || src[1] != 'R' || src[2] != 'L' ||
+        (src[3] != '1' && src[3] != '2' && src[3] != 'A')) return 0;
 
     uint8_t prop = src[4];
     if (prop >= 9u * 5u * 5u) return 0;
@@ -429,9 +430,10 @@ int TrLzmaBcjDecode(const uint8_t *src, size_t srcSize,
     if (!TrLzmaParseHeader(src, srcSize, &hdr) || !outBuf || !probsBuf ||
         ((uintptr_t)probsBuf & 1u) || outSize < hdr.uncompressedSize ||
         probsBytes < hdr.probsBytes) return 0;
-    if (src[3] == '1') {
+    if (src[3] == '1' || src[3] == 'A') {
         if (!lzma_decode(src + 17u, srcSize - 17u, &hdr, outBuf, probsBuf, 0)) return 0;
-        TrBcjX86Decode(outBuf, (size_t)hdr.uncompressedSize);
+        // TRL1 carries an x86/x64 BCJ pre-filter; TRLA (ARM64 plain LZMA1) does not.
+        if (src[3] == '1') TrBcjX86Decode(outBuf, (size_t)hdr.uncompressedSize);
         return 1;
     }
     uint32_t count = read_u32_le(src + 49u);

@@ -2,6 +2,7 @@
 #include "HostInternal.h"
 #include "SettingsStore.h"
 #include "PairTray.h"
+#include "Totp.h"
 #include "WinFs.h"
 #include <mbedtls/sha256.h>
 #include <wtsapi32.h>
@@ -58,47 +59,58 @@ void replyAuthError(Res& res, std::string_view msg, int status, int retryAfter =
     reply(res, doc, status);
 }
 constexpr size_t kMaxTrackedAuthPeers = 256;
+constexpr auto kAuthWindow = std::chrono::seconds(30);
+constexpr int kMaxFailuresPerWindow = 5;
+constexpr long long kBaseLockSeconds = 30;
+constexpr long long kMaxLockSeconds = 3600;
 
 int rateLimitRetryAfterLocked(AuthFailures& authFailures, const std::string& peer, Clock::time_point now) {
-    constexpr auto kWindow = std::chrono::seconds(60);
     auto it = authFailures.byPeer.find(peer);
     if (it == authFailures.byPeer.end()) return 0;
-    std::erase_if(it->second, [&](const auto& t) { return now - t >= kWindow; });
-    if (it->second.empty()) {
-        authFailures.byPeer.erase(it);
-        return 0;
+    const auto& st = it->second;
+    if (now < st.lockedUntil) {
+        long long rem = std::chrono::duration_cast<std::chrono::seconds>(st.lockedUntil - now).count();
+        return static_cast<int>(std::max<long long>(1, rem));
     }
-    if (it->second.size() < 5) return 0;
-
-    const auto oldest = it->second.front();
-    auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - oldest).count();
-    long long remSec = (60000 - elapsedMs + 999) / 1000;
-    if (remSec < 1) remSec = 1;
-    if (remSec > 60) remSec = 60;
-    return static_cast<int>(remSec);
+    return 0;
 }
-void recordAuthFailureLocked(AuthFailures& authFailures, const std::string& peer, Clock::time_point now) {
-    constexpr auto kWindow = std::chrono::seconds(60);
-    auto it = authFailures.byPeer.find(peer);
-    if (it == authFailures.byPeer.end() && authFailures.byPeer.size() >= kMaxTrackedAuthPeers) {
-        for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end();) {
-            std::erase_if(cur->second, [&](const auto& t) { return now - t >= kWindow; });
-            if (cur->second.empty()) cur = authFailures.byPeer.erase(cur);
-            else ++cur;
-        }
-        if (authFailures.byPeer.size() >= kMaxTrackedAuthPeers) {
-            auto oldestIt = authFailures.byPeer.begin();
-            for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end(); ++cur) {
-                if (cur->second.back() < oldestIt->second.back()) {
-                    oldestIt = cur;
-                }
-            }
-            authFailures.byPeer.erase(oldestIt);
-        }
+
+static void evictOldestPeer(AuthFailures& authFailures, Clock::time_point now) {
+    for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end();) {
+        std::erase_if(cur->second.failures, [&](const auto& t) { return now - t >= kAuthWindow; });
+        if (cur->second.failures.empty() && now >= cur->second.lockedUntil && cur->second.lockLevel == 0)
+            cur = authFailures.byPeer.erase(cur);
+        else
+            ++cur;
     }
-    auto& list = authFailures.byPeer[peer];
-    std::erase_if(list, [&](const auto& t) { return now - t >= kWindow; });
-    list.push_back(now);
+    if (authFailures.byPeer.size() >= kMaxTrackedAuthPeers) {
+        auto oldestIt = authFailures.byPeer.begin();
+        for (auto cur = authFailures.byPeer.begin(); cur != authFailures.byPeer.end(); ++cur) {
+            const auto curMark = cur->second.failures.empty() ? cur->second.lockedUntil : cur->second.failures.front();
+            const auto oldMark = oldestIt->second.failures.empty()
+                                      ? oldestIt->second.lockedUntil
+                                      : oldestIt->second.failures.front();
+            if (curMark < oldMark) oldestIt = cur;
+        }
+        authFailures.byPeer.erase(oldestIt);
+    }
+}
+
+void recordAuthFailureLocked(AuthFailures& authFailures, const std::string& peer, Clock::time_point now) {
+    auto it = authFailures.byPeer.find(peer);
+    if (it == authFailures.byPeer.end() && authFailures.byPeer.size() >= kMaxTrackedAuthPeers)
+        evictOldestPeer(authFailures, now);
+    auto& st = authFailures.byPeer[peer];
+    std::erase_if(st.failures, [&](const auto& t) { return now - t >= kAuthWindow; });
+    st.failures.push_back(now);
+    if (int(st.failures.size()) >= kMaxFailuresPerWindow) {
+        long long duration = kBaseLockSeconds;
+        for (int i = 0; i < st.lockLevel && duration < kMaxLockSeconds; ++i) duration *= 2;
+        duration = std::min(duration, kMaxLockSeconds);
+        st.lockedUntil = now + std::chrono::seconds(duration);
+        if (st.lockLevel < 63) ++st.lockLevel;
+        st.failures.clear();
+    }
 }
 void clearAuthFailuresLocked(AuthFailures& authFailures, const std::string& peer) {
     authFailures.byPeer.erase(peer);
@@ -154,14 +166,25 @@ bool issue(HostState& state, const Req& r, Res& res, std::string credentialId = 
     return true;
 }
 
-bool login(HostState& state, const Req& r, Res& res, JsonVal body, bool link = false) {
+bool login(HostState& state, const Req& r, Res& res, JsonVal body) {
     const auto peer = directPeerIP(r);
-    if (link && limited(state.authFailures, peer, res)) return false;
     auto method = body.str("method");
     std::string credentialId;
     bool valid = false;
-    if (link || (method == "code" && body["code"].isString())) {
-        valid = directTokenMatches(link ? r.path.substr(3) : body.str("code"), state.directCfg.token);
+    bool boundChanged = false;
+    if (method == "code" && body["code"].isString()) {
+        uint64_t matchedStep = 0;
+        const auto code = body.str("code");
+        if (totp::verify(state.directCfg.totpSecret, code, totp::unixNow(), totp::kDefaultWindow, &matchedStep) &&
+            matchedStep > state.auth.lastTotpStep) {
+            state.auth.lastTotpStep = matchedStep;
+            valid = true;
+            if (!state.directCfg.totpBound || state.directCfg.totpQrShown) {
+                state.directCfg.totpBound = true;
+                state.directCfg.totpQrShown = false;
+                boundChanged = true;
+            }
+        }
     } else if (method == "credential" && body["id"].isString() && body["credential"].isString()) {
         credentialId = body.str("id");
         auto hash = digest(body.str("credential"));
@@ -177,10 +200,16 @@ bool login(HostState& state, const Req& r, Res& res, JsonVal body, bool link = f
     }
     if (!valid) {
         recordAuthFailureLocked(state.authFailures, peer, Clock::now());
-        if (!link) replyAuthError(res, "Authentication failed.", 401);
+        int retry = rateLimitRetryAfterLocked(state.authFailures, peer, Clock::now());
+        if (retry > 0) {
+            replyAuthError(res, "Too many attempts.", 429, retry);
+            return false;
+        }
+        replyAuthError(res, "Authentication failed.", 401);
         return false;
     }
     clearAuthFailuresLocked(state.authFailures, peer);
+    if (boundChanged) saveDirectConfig(state.directCfg);
     return issue(state, r, res, credentialId);
 }
 
@@ -308,8 +337,6 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
         }
         if (r.method == "GET" && (r.path.starts_with("/T/") || r.path.starts_with("/t/")) &&
             r.path.size() > 3 && r.path.find('/', 3) == std::string::npos) {
-            if (r.path.substr(3) != "pair") login(state, r, res, {}, true);
-            if (res.status != 200) return Handled;
             res.status = 302;
             res.set_header("Location", "/");
             res.set_header("Referrer-Policy", "no-referrer");
@@ -344,7 +371,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
         }
         if (r.method != "GET" && r.method != "HEAD") {
             if (!originMatches(r.get_header_value("Origin"), (r.isTls ? "https://" : "http://") + host)) {
-                replyError(res, "Open this action from TailRemote.", 403);
+                replyError(res, "Open this action from EGRemote.", 403);
                 return Handled;
             }
             if (!checkBodyLimit(r, res)) return Handled;

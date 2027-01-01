@@ -96,15 +96,18 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     tr_panel_draw_text_box(g, cr, status_txt, pill_x + 19.0, pill_y, pill_w - 24.0, pill_h,
                            &f_pill, pill_fg);
 
-    /* Centered Segmented Tab Control: Tailscale | LAN / VPN */
+    /* Centered Segmented Tab Control: Tailscale | LAN / VPN | EasyTier */
     tr_panel_draw_seg_control_bg(g, cr, l->seg_track, pal);
-    for (int t = 0; t < 2; ++t) {
-        bool is_ts = (t == 0);
-        bool selected = (is_ts ? (st->share_tab == TR_TAB_TAILSCALE)
-                               : (st->share_tab == TR_TAB_DIRECT));
-        bool active = is_ts ? ts_active : dn_active;
-        tr_rect_t tr = is_ts ? l->tab_tailscale : l->tab_direct;
-        tr_hit_kind_t hk = is_ts ? TR_HIT_TAB_TAILSCALE : TR_HIT_TAB_DIRECT;
+    struct { tr_rect_t rect; tr_hit_kind_t hit; const char *label; bool active; bool sel; } tabs[3] = {
+        { l->tab_tailscale, TR_HIT_TAB_TAILSCALE, "Tailscale", ts_active, st->share_tab == TR_TAB_TAILSCALE },
+        { l->tab_direct,    TR_HIT_TAB_DIRECT,    "LAN / VPN", dn_active, st->share_tab == TR_TAB_DIRECT },
+        { l->tab_easytier,  TR_HIT_TAB_EASYTIER,  "EasyTier",  st->et_running, st->share_tab == TR_TAB_EASYTIER },
+    };
+    for (int t = 0; t < 3; ++t) {
+        bool selected = tabs[t].sel;
+        bool active = tabs[t].active;
+        tr_rect_t tr = tabs[t].rect;
+        tr_hit_kind_t hk = tabs[t].hit;
         bool hot = (hovered.kind == hk);
 
         if (selected) {
@@ -114,7 +117,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                               tr_panel_rgba_with_alpha(pal->fg, 0.05), tr_panel_rgba_make(0, 0, 0, 0), 0.0);
         }
 
-        const char *tlabel = is_ts ? "Tailscale" : "LAN / VPN";
+        const char *tlabel = tabs[t].label;
         const tr_text_style_t *tf = selected ? &f_tab_sel : &f_tab;
         double ltw = 0.0, lth = 0.0;
         tr_panel_measure_text(g, cr, tlabel, tf, tr.w - 16.0, &ltw, &lth);
@@ -208,7 +211,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             tr_panel_draw_qr_badge(g, cr, l->qr_badge, st->qr_buf, st->qr_valid,
                                    hovered.kind == TR_HIT_QR_BADGE, pal);
         }
-    } else {
+    } else if (st->share_tab == TR_TAB_DIRECT) {
         /* Direct Network (LAN / VPN) Share Card */
         double badge_x = l->share_card.x + (double)TR_CARD_PAD;
         double badge_y = l->share_card.y + (double)TR_CARD_PAD;
@@ -318,6 +321,54 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        hovered.kind == TR_HIT_DIRECT_QR, pal);
             }
         }
+    } else if (st->share_tab == TR_TAB_EASYTIER) {
+        double badge_x = l->share_card.x + (double)TR_CARD_PAD;
+        double badge_y = l->share_card.y + (double)TR_CARD_PAD;
+        tr_rgba_t dot = st->et_running ? pal->emerald : tr_panel_rgba_with_alpha(pal->fg, 0.28);
+        tr_panel_draw_circle_dot(g, cr, badge_x + 6.0, badge_y + 10.0, 4.0, dot);
+        tr_panel_draw_text_box(g, cr, "EasyTier", badge_x + 18.0, badge_y, 200.0, 22.0,
+                               &f_host, pal->fg);
+
+        if (!st->et_installed) {
+            tr_panel_draw_text_box(g, cr, "easytier-core wasn't found on this system.",
+                                   badge_x, badge_y + 30.0,
+                                   l->share_card.w - 2.0 * (double)TR_CARD_PAD, 20.0,
+                                   &f_hint, pal->fg_muted);
+            bool dl_hot = hovered.kind == TR_HIT_ET_DOWNLOAD;
+            bool dl_prs = pressed.kind == TR_HIT_ET_DOWNLOAD;
+            tr_panel_draw_secondary_btn(g, cr, l->et_download, "Get EasyTier", false,
+                                       dl_hot, dl_prs, &f_pbtn, pal);
+        } else {
+            bool tg_hot = hovered.kind == TR_HIT_ET_TOGGLE;
+            tr_panel_draw_toggle_switch(g, cr, l->et_toggle, st->et_running, tg_hot, pal);
+
+            tr_panel_draw_text_box(g, cr,
+                                   st->et_config_path[0] ? st->et_config_path : "No config selected",
+                                   badge_x, badge_y + 30.0,
+                                   l->share_card.w - 2.0 * (double)TR_CARD_PAD - 52.0, 20.0,
+                                   &f_hint, st->et_config_path[0] ? pal->fg_secondary : pal->fg_muted);
+
+            char status[96];
+            if (st->et_running) {
+                snprintf(status, sizeof(status), "Running");
+            } else if (st->et_has_exit_code) {
+                snprintf(status, sizeof(status), "Stopped (exit %d)", st->et_exit_code);
+            } else {
+                snprintf(status, sizeof(status), "Stopped");
+            }
+            tr_panel_draw_text_box(g, cr, status, badge_x, badge_y + 50.0,
+                                   l->share_card.w - 2.0 * (double)TR_CARD_PAD, 18.0,
+                                   &f_sub, pal->fg_muted);
+
+            bool imp_hot = hovered.kind == TR_HIT_ET_IMPORT;
+            bool imp_prs = pressed.kind == TR_HIT_ET_IMPORT;
+            tr_panel_draw_secondary_btn(g, cr, l->et_import, "Import Config", false,
+                                       imp_hot, imp_prs, &f_pbtn, pal);
+            bool dl_hot = hovered.kind == TR_HIT_ET_DOWNLOAD;
+            bool dl_prs = pressed.kind == TR_HIT_ET_DOWNLOAD;
+            tr_panel_draw_secondary_btn(g, cr, l->et_download, "Download Core", false,
+                                       dl_hot, dl_prs, &f_pbtn, pal);
+        }
     }
 
     /* 5. My Devices section header */
@@ -337,7 +388,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         tr_text_style_t f_empty = f_hint;
         f_empty.align = TR_PANGO_ALIGN_CENTER;
         tr_panel_draw_text_box(g, cr,
-                               st->peers_scanning ? "Scanning devices..." : "No TailRemote devices found",
+                               st->peers_scanning ? "Scanning devices..." : "No EGRemote devices found",
                                l->peers_card.x + 16.0, l->peers_card.y + l->peers_card.h * 0.5 - 12.0,
                                l->peers_card.w - 32.0, 24.0, &f_empty, pal->fg_muted);
     } else {
@@ -542,7 +593,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                                   tr_panel_rgba_make(0, 0, 0, 0), 0.0);
             }
             char ver_str[72];
-            snprintf(ver_str, sizeof(ver_str), "v%s", st->version[0] ? st->version : TAILREMOTE_VERSION);
+            snprintf(ver_str, sizeof(ver_str), "v%s", st->version[0] ? st->version : EGREMOTE_VERSION);
             tr_panel_draw_text_box(g, cr, ver_str, l->content_x + (double)TR_OUTER_MARGIN, l->footer_version.y,
                                    l->footer_version.w, l->footer_version.h,
                                    &f_ver, ver_hot ? pal->fg_secondary : pal->fg_muted);

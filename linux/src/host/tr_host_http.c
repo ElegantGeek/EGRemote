@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "direct/tr_totp.h"
 #include "tr_settings.h"
 #include "transfer/tr_transfer_internal.h"
 #include "tr_tailscale_proxy_peer.h"
@@ -128,14 +129,18 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     uint16_t prev_port = host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT;
     char cand_tok[65];
     snprintf(cand_tok, sizeof(cand_tok), "%s", host->direct_token);
+    bool cand_qr_shown = host->direct_totp_qr_shown;
+    bool cand_bound = host->direct_totp_bound;
     pthread_mutex_unlock(&host->mu);
 
-    if (want_rotate) {
+    if (want_rotate || !cand_tok[0]) {
         if (tr_host_generate_direct_token(cand_tok, sizeof(cand_tok)) != 0) {
             pthread_mutex_unlock(&host->direct_ctrl_mu);
-            tailhttp_send_error(conn, 500, "Failed to generate Direct Network token.", NULL, false);
+            tailhttp_send_error(conn, 500, "Failed to generate TOTP secret.", NULL, false);
             return;
         }
+        cand_qr_shown = true;
+        cand_bound = false;
     }
 
     uint16_t target_port = has_port ? parsed_port : prev_port;
@@ -166,6 +171,8 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
         ds.enabled = next_enabled;
         ds.port = target_port;
         snprintf(ds.token, sizeof(ds.token), "%s", cand_tok);
+        ds.totp_qr_shown = cand_qr_shown;
+        ds.totp_bound = cand_bound;
         if (!tr_settings_save_direct(&ds)) {
             if (new_srv) {
                 tailhttp_stop(new_srv);
@@ -184,6 +191,8 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
 
     pthread_mutex_lock(&host->mu);
     snprintf(host->direct_token, sizeof(host->direct_token), "%s", cand_tok);
+    host->direct_totp_qr_shown = cand_qr_shown;
+    host->direct_totp_bound = cand_bound;
     if (!direct_mode) {
         if (new_srv) {
             to_stop = host->direct_http;
@@ -238,7 +247,8 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     tr_jb_obj_begin(&jb);
     tr_jb_kv_bool(&jb, "enabled", enabled);
     tr_jb_kv_uint(&jb, "port", port);
-    tr_jb_kv_str(&jb, "token", cand_tok);
+    tr_jb_kv_bool(&jb, "totpBound", cand_bound);
+    tr_jb_kv_bool(&jb, "totpQrShown", cand_qr_shown);
     tr_jb_obj_end(&jb);
     size_t jlen = 0;
     char *json = tr_jb_take(&jb, &jlen);
@@ -300,7 +310,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         strcmp(req->method, "PUT") == 0 || strcmp(req->method, "PATCH") == 0) {
         const char *origin = tailhttp_header(req, "Origin");
         if (!tailhttp_origin_matches(origin, expected_origin)) {
-            tailhttp_send_error(conn, 403, "Open this action from TailRemote.", NULL, false);
+            tailhttp_send_error(conn, 403, "Open this action from EGRemote.", NULL, false);
             return;
         }
     }
@@ -355,6 +365,18 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/wake") == 0) {
         tr_host_handle_wake(host, conn, req, is_direct_req, local);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/power") == 0) {
+        tr_host_handle_power(host, conn, req);
+        return;
+    }
+
+    if (strcmp(req->path, "/api/easytier") == 0 ||
+        strcmp(req->path, "/api/easytier/start") == 0 ||
+        strcmp(req->path, "/api/easytier/stop") == 0) {
+        tr_host_handle_easytier(host, conn, req, is_direct_req, local);
         return;
     }
 

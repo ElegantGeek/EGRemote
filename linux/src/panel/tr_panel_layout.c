@@ -107,7 +107,7 @@ static void format_theme_display_name(const char *raw, char *out, size_t cap) {
 void tr_panel_build_palette(const tr_omarchy_theme_t *theme, tr_palette_t *p) {
     memset(p, 0, sizeof(*p));
 
-    /* TailRemote refined dark fallback (#121316 bg, #1B1D22 surface, #F4F5F7 fg, #1D6CE0 accent, #22C55E emerald) */
+    /* EGRemote refined dark fallback (#121316 bg, #1B1D22 surface, #F4F5F7 fg, #1D6CE0 accent, #22C55E emerald) */
     tr_rgba_t bg = tr_panel_rgba_make(0x12 / 255.0, 0x13 / 255.0, 0x16 / 255.0, 1.0);
     tr_rgba_t fg = tr_panel_rgba_make(0xF4 / 255.0, 0xF5 / 255.0, 0xF7 / 255.0, 1.0);
     tr_rgba_t accent = tr_panel_rgba_make(0x1D / 255.0, 0x6C / 255.0, 0xE0 / 255.0, 1.0);
@@ -212,6 +212,8 @@ void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h)
     int share_h = TR_QR_SIZE + 2 * TR_CARD_PAD;
     if (st && st->share_tab == TR_TAB_DIRECT) {
         share_h = st->direct_enabled ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
+    } else if (st && st->share_tab == TR_TAB_EASYTIER) {
+        share_h = 120;
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
         share_h = 72;
     }
@@ -250,13 +252,14 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
 
     /* 1. Fixed Header (46px): Left status pill | Center segmented tabs | Right close button */
     l->header = (tr_rect_t){ ox, oy, content_w, (double)TR_HEADER_H };
-    double seg_w = 184.0;
+    double seg_w = 276.0;
     double seg_h = 26.0;
     double seg_x = ox + floor((content_w - seg_w) * 0.5);
     double seg_y = oy + 10.0;
     l->seg_track = (tr_rect_t){ seg_x, seg_y, seg_w, seg_h };
-    l->tab_tailscale = (tr_rect_t){ seg_x + 2.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
-    l->tab_direct = (tr_rect_t){ seg_x + 93.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
+    l->tab_tailscale = (tr_rect_t){ seg_x + 2.0, seg_y + 2.0, 88.0, seg_h - 4.0 };
+    l->tab_direct = (tr_rect_t){ seg_x + 92.0, seg_y + 2.0, 88.0, seg_h - 4.0 };
+    l->tab_easytier = (tr_rect_t){ seg_x + 182.0, seg_y + 2.0, 92.0, seg_h - 4.0 };
 
     if (st && st->server_decorations) {
         l->close_btn = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
@@ -273,6 +276,8 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     if (st && st->share_tab == TR_TAB_DIRECT) {
         /* Divider at y + 66.5 (bottom 67.0); QR zone below has exact 16px top/bottom/right around 88px QR */
         share_h = st->direct_enabled ? (67.0 + pad + qr_sz + pad) : 72.0;
+    } else if (st && st->share_tab == TR_TAB_EASYTIER) {
+        share_h = 120.0;
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
         share_h = 72.0;
     }
@@ -362,6 +367,23 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
         l->direct_copy.x + l->direct_copy.w + 8.0,
         l->direct_copy.y,
         34.0, 32.0
+    };
+
+    /* EasyTier (independent) Share Card controls */
+    l->et_toggle = (tr_rect_t){
+        l->share_card.x + l->share_card.w - pad - 38.0,
+        l->share_card.y + 24.0,
+        38.0, 22.0
+    };
+    l->et_import = (tr_rect_t){
+        l->share_card.x + pad,
+        l->share_card.y + 70.0,
+        122.0, 32.0
+    };
+    l->et_download = (tr_rect_t){
+        l->et_import.x + l->et_import.w + 8.0,
+        l->et_import.y,
+        122.0, 32.0
     };
 
     /* 3. Footer Bar (bottom 44px) */
@@ -499,6 +521,10 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         h.kind = TR_HIT_TAB_DIRECT;
         return h;
     }
+    if (rect_contains(l->tab_easytier, x, y)) {
+        h.kind = TR_HIT_TAB_EASYTIER;
+        return h;
+    }
     if (rect_contains(l->header, x, y)) {
         h.kind = TR_HIT_HEADER_DRAG;
         return h;
@@ -527,7 +553,7 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
             h.kind = TR_HIT_QR_BADGE;
             return h;
         }
-    } else {
+    } else if (st->share_tab == TR_TAB_DIRECT) {
         if (rect_contains(l->direct_toggle, x, y)) {
             h.kind = TR_HIT_DIRECT_TOGGLE;
             return h;
@@ -554,6 +580,19 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                 h.kind = TR_HIT_DIRECT_QR;
                 return h;
             }
+        }
+    } else if (st->share_tab == TR_TAB_EASYTIER) {
+        if (rect_contains(l->et_toggle, x, y)) {
+            h.kind = TR_HIT_ET_TOGGLE;
+            return h;
+        }
+        if (rect_contains(l->et_import, x, y)) {
+            h.kind = TR_HIT_ET_IMPORT;
+            return h;
+        }
+        if (rect_contains(l->et_download, x, y)) {
+            h.kind = TR_HIT_ET_DOWNLOAD;
+            return h;
         }
     }
 
@@ -601,10 +640,11 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     }
     TARGET(TR_HIT_TAB_TAILSCALE, l->tab_tailscale, false, -1);
     TARGET(TR_HIT_TAB_DIRECT, l->tab_direct, false, -1);
+    TARGET(TR_HIT_TAB_EASYTIER, l->tab_easytier, false, -1);
     if (st->share_tab == TR_TAB_TAILSCALE) {
         TARGET(tr_panel_tailscale_action(st), l->copy_btn, true, -1);
         if (st->qr_valid) TARGET(TR_HIT_QR_BADGE, l->qr_badge, true, -1);
-    } else {
+    } else if (st->share_tab == TR_TAB_DIRECT) {
         TARGET(TR_HIT_DIRECT_TOGGLE, l->direct_toggle, true, -1);
         TARGET(TR_HIT_DIRECT_PORT, l->direct_port_pill, true, -1);
         if (st->direct_enabled) {
@@ -614,6 +654,10 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
             TARGET(TR_HIT_DIRECT_ROTATE, l->direct_rotate, true, -1);
             if (st->direct_qr_valid) TARGET(TR_HIT_DIRECT_QR, l->direct_qr, true, -1);
         }
+    } else if (st->share_tab == TR_TAB_EASYTIER) {
+        TARGET(TR_HIT_ET_TOGGLE, l->et_toggle, true, -1);
+        TARGET(TR_HIT_ET_IMPORT, l->et_import, true, -1);
+        TARGET(TR_HIT_ET_DOWNLOAD, l->et_download, true, -1);
     }
     for (size_t i = 0; i < st->peer_count; ++i) {
         tr_rect_t row = tr_panel_peer_row_rect(l, i, 0.0);

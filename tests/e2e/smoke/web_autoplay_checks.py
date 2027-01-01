@@ -149,7 +149,7 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
         (
             "single_muted_reject_overlay_click",
             """
-              localStorage.setItem('tailremote.display.autoplay-resume', JSON.stringify({ audio: false }));
+              localStorage.setItem('egremote.display.autoplay-resume', JSON.stringify({ audio: false }));
               document.addEventListener('DOMContentLoaded', () => {
                 const v = document.getElementById('screen');
                 if (v) v.autoplay = false;
@@ -173,7 +173,7 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
         (
             "unmuted_only_block_no_prompt",
             """
-              localStorage.removeItem('tailremote.display.autoplay-resume');
+              localStorage.removeItem('egremote.display.autoplay-resume');
               document.addEventListener('DOMContentLoaded', () => {
                 const overlay = document.getElementById('connection');
                 const btn = document.getElementById('resumeVideo');
@@ -208,7 +208,7 @@ def run_autoplay_resume_check(ws_url: str, url: str, status_state: dict) -> None
         (
             "disconnect_clears_resume_state",
             """
-              localStorage.removeItem('tailremote.display.autoplay-resume');
+              localStorage.removeItem('egremote.display.autoplay-resume');
               document.addEventListener('DOMContentLoaded', () => {
                 const v = document.getElementById('screen');
                 if (v) v.autoplay = false;
@@ -343,7 +343,7 @@ def _run_delayed_play_check(ws_url: str, url: str, status_state: dict, base_stat
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
     init_js = LOOPBACK_OFFER_JS + """
-      localStorage.removeItem('tailremote.display.autoplay-resume');
+      localStorage.removeItem('egremote.display.autoplay-resume');
       document.addEventListener('DOMContentLoaded', () => {
         const v = document.getElementById('screen');
         if (v) v.autoplay = false;
@@ -398,7 +398,7 @@ def _run_abort_error_no_prompt_check(ws_url: str, url: str, status_state: dict, 
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
     init_js = LOOPBACK_OFFER_JS + """
-      localStorage.setItem('tailremote.display.autoplay-resume', JSON.stringify({ audio: false }));
+      localStorage.setItem('egremote.display.autoplay-resume', JSON.stringify({ audio: false }));
       document.addEventListener('DOMContentLoaded', () => {
         const v = document.getElementById('screen');
         if (v) v.autoplay = false;
@@ -448,8 +448,8 @@ def _run_display_switch_resume_check(ws_url: str, url: str, status_state: dict, 
     status_state.clear()
     status_state.update(two_displays)
     init_js = LOOPBACK_OFFER_JS + """
-      localStorage.removeItem('tailremote.display.autoplay-resume');
-      localStorage.removeItem('tailremote.display.autoplay-resume-2');
+      localStorage.removeItem('egremote.display.autoplay-resume');
+      localStorage.removeItem('egremote.display.autoplay-resume-2');
       window.__offerCalls = 0;
       window.__displaySwitchCalls = 0;
       const prevFetch = window.fetch;
@@ -519,7 +519,7 @@ def _run_status_probe_race_check(ws_url: str, url: str, status_state: dict, base
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
     init_js = LOOPBACK_JS + """
-      localStorage.removeItem('tailremote.display.autoplay-resume');
+      localStorage.removeItem('egremote.display.autoplay-resume');
       const fetchApi = window.fetch;
       let statusCalls = 0;
       window.__probeDone = false;
@@ -620,7 +620,7 @@ def _run_transient_disconnect_resume_check(ws_url: str, url: str, status_state: 
     status_state.clear()
     status_state.update(copy.deepcopy(base_status))
     init_js = LOOPBACK_OFFER_JS + """
-      localStorage.removeItem('tailremote.display.autoplay-resume');
+      localStorage.removeItem('egremote.display.autoplay-resume');
       window.__offerCalls = 0;
       window.__playGestureCalls = 0;
       const prevFetch = window.fetch;

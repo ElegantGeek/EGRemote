@@ -74,7 +74,7 @@ enum class Key {
     UpdateCheckMenu,
     UpdateAvailableTitle,
     UpdateUpToDateTitle,
-    UpdateUpToDateBodyFmt, // "You're up to date! TailRemote {version} is the latest version."
+    UpdateUpToDateBodyFmt, // "You're up to date! EGRemote {version} is the latest version."
     UpdateDownloading,
     UpdateVerifying,
     UpdateInstalling,
@@ -147,6 +147,19 @@ enum class Key {
     VddFailedBodyFmt, // "Could not set up virtual display: {error}"
     AiDirectFailed,
     AiTailscaleFailed,
+
+    // EasyTier panel page (English-only tail; other locales fall back to English)
+    EtCardTitle,
+    EtActive,
+    EtInactive,
+    EtExitCodeFmt,
+    EtBrowse,
+    EtStart,
+    EtStop,
+    EtDownloadLink,
+    EtNoConfig,
+    EtConfigPlaceholder,
+    EtNotInstalled,
 
     Count
 };

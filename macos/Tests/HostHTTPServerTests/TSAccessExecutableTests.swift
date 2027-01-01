@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class TSAccessExecutableTests: XCTestCase {
     private var tempDir: URL!

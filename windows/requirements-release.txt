@@ -1,1 +1,2 @@
-zopfli==0.4.3
+# No extra Windows release Python dependencies are required.
+# The TRL2 installer payload is packaged with the Python standard library (see windows/package_payload.py).

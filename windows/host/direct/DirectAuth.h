@@ -28,6 +28,7 @@ struct DirectAuth {
     Pair pair;
     Clock::time_point traySeen{};
     DWORD trayPid = 0;
+    uint64_t lastTotpStep = 0;
 
     bool load(const std::wstring& dir);
     bool save() const;

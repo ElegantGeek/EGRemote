@@ -214,6 +214,7 @@ typedef enum {
     TR_HIT_HEADER_DRAG,
     TR_HIT_TAB_TAILSCALE,
     TR_HIT_TAB_DIRECT,
+    TR_HIT_TAB_EASYTIER,
     TR_HIT_CLOSE_BTN,
     TR_HIT_COPY_BTN,
     TR_HIT_GET_TAILSCALE,
@@ -225,6 +226,9 @@ typedef enum {
     TR_HIT_DIRECT_COPY,
     TR_HIT_DIRECT_ROTATE,
     TR_HIT_DIRECT_QR,
+    TR_HIT_ET_TOGGLE,
+    TR_HIT_ET_IMPORT,
+    TR_HIT_ET_DOWNLOAD,
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
     TR_HIT_LAUNCH_LOGIN,
@@ -254,6 +258,7 @@ typedef struct {
     tr_rect_t seg_track;
     tr_rect_t tab_tailscale;
     tr_rect_t tab_direct;
+    tr_rect_t tab_easytier;
     tr_rect_t close_btn;
 
     double share_title_y;
@@ -270,6 +275,10 @@ typedef struct {
     tr_rect_t direct_copy;
     tr_rect_t direct_rotate;
     tr_rect_t direct_qr;
+    /* EasyTier tab controls */
+    tr_rect_t et_toggle;
+    tr_rect_t et_import;
+    tr_rect_t et_download;
 
     double peers_title_y;
     tr_rect_t peers_card;

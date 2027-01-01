@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from package_payload import FILTER, encode, pdata_region, portable_zip
+from package_payload import FILTER, PROP, encode, pdata_region, payload
 
 
 def main():
@@ -50,12 +50,24 @@ def main():
             payload.write_bytes(struct.pack('<4sBIQ', b'TRL1', 48, FILTER['dict_size'], len(raw)) +
                                 lzma.compress(raw, format=lzma.FORMAT_RAW, filters=filters))
             subprocess.run([harness, '--verify-trl1', str(payload), str(rawpath)], check=True)
-        bundle = root / 'TailRemote'
+        bundle = root / 'EGRemote'
         bundle.mkdir()
-        (bundle / 'TailRemote.exe').write_bytes(pe)
+        (bundle / 'EGRemote.exe').write_bytes(pe)
         (bundle / '测试.txt').write_bytes(code)
-        portable_zip(bundle, root / 'portable.zip')
-        print('PASS: TRL2, TRL1, pdata, fuzz and Zopfli ZIP contracts')
+        payload(bundle, root / 'payload.trl2')
+        # TRLA (arm64, plain LZMA1, no BCJ/pdata): header magic and pure-python
+        # round trip; the installer harness has no trla flag yet.
+        trla_raws = [b'x', b'\x0f\x80\xe8\xe9' * 45, rng.randbytes(900), code]
+        for raw in trla_raws:
+            blob = encode(raw, arch='arm64')
+            assert blob[:4] == b'TRLA'
+            prop, dict_size, raw_len = struct.unpack_from('<BIQ', blob, 4)
+            assert prop == PROP and dict_size == FILTER['dict_size'] and raw_len == len(raw)
+            assert struct.unpack('<Q', blob[9:17])[0] == len(raw)
+            decoded = lzma.decompress(blob[17:], format=lzma.FORMAT_RAW, filters=[FILTER])
+            assert decoded == raw
+        payload(bundle, root / 'payload.trla', arch='arm64')
+        print('PASS: TRL2, TRL1, TRLA, pdata, fuzz and payload contracts')
 
 
 if __name__ == '__main__':

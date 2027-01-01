@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class HubPeerRefreshTests: XCTestCase {
     @MainActor
@@ -10,7 +10,7 @@ final class HubPeerRefreshTests: XCTestCase {
             try await server.run { request in
                 XCTAssertEqual(request.path, "/api/device")
                 return HostResponse(status: 200, type: "application/json",
-                                    body: Data(#"{"service":"tailremote","viewing":false}"#.utf8))
+                                    body: Data(#"{"service":"egremote","viewing":false}"#.utf8))
             }
         }
         addTeardownBlock {

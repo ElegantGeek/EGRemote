@@ -2,15 +2,14 @@
 
 <br />
 
-<img src="../assets/logo.png" width="88" height="88" alt="TailRemote" />
+<img src="../assets/logo.png" width="88" height="88" alt="EGRemote" />
 
-# TailRemote
+# EGRemote
 
 **最快的遠端桌面。0.5 MB 原生被控端（macOS · Windows · Linux），透過 Tailscale 與區域網路連線。**
+**[GitHub Repository](https://github.com/ElegantGeek/EGRemote)** · **[Releases](https://github.com/ElegantGeek/EGRemote/releases/latest)**
 
-**[原生用戶端：iPad、Android、桌面端與 Steam Deck（透過 Steam）· 報名 TestFlight →](https://tailremote.com/zh-tw/apps)**
 
-**[官網](https://tailremote.com/zh-tw)** &nbsp;·&nbsp; **[文件](https://tailremote.com/zh-tw/docs)** &nbsp;·&nbsp; **[實測第一](https://tailremote.com/blog/fastest-remote-desktop-benchmark)** &nbsp;·&nbsp; **[Mac 實測](https://tailremote.com/blog/best-remote-desktop-for-mac-benchmark)** &nbsp;·&nbsp; **[贊助](https://buymeacoffee.com/lewisorton)**
 
 <sub>
 <a href="../../README.md">English</a> ·
@@ -29,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/hero-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="../assets/hero-light.svg" />
-  <img src="../assets/hero-dark.svg" width="900" alt="TailRemote: 小於 0.5 MB 的 macOS、Windows 與 Linux (Wayland) 原生主機端，透過 P2P WebRTC 向任意瀏覽器串流 120fps 硬體 HEVC" />
+  <img src="../assets/hero-dark.svg" width="900" alt="EGRemote: 小於 0.5 MB 的 macOS、Windows 與 Linux (Wayland) 原生主機端，透過 P2P WebRTC 向任意瀏覽器串流 120fps 硬體 HEVC" />
 </picture>
 
 </div>
@@ -38,7 +37,7 @@
 
 > 現代瀏覽器早已原生支援 WebRTC 硬體 HEVC 解碼，你的裝置之間也早有加密的 WireGuard 通道。但遠端桌面軟體仍然要求安裝上百 MB 的 Electron 用戶端、註冊雲端帳號與第三方中繼伺服器。
 >
-> **TailRemote 就是那塊缺失的 0.5 MB 原生主機端。** 在 macOS、Windows 或 Linux (Wayland) 上安裝後，用任意電腦、iPad 或手機瀏覽器開啟連結或掃描 QR Code 即可直連 - 最高 120fps，點對點 P2P。
+> **EGRemote 就是那塊缺失的 0.5 MB 原生主機端。** 在 macOS、Windows 或 Linux (Wayland) 上安裝後，用任意電腦、iPad 或手機瀏覽器開啟連結或掃描 QR Code 即可直連 - 最高 120fps，點對點 P2P。
 
 <br />
 
@@ -47,20 +46,22 @@
 請你的 Agent 自動安裝：
 
 ```text
-請閱讀 https://tailremote.com/SKILL.md 並在這台電腦上安裝 TailRemote
+Read `SKILL.md` and install EGRemote on this machine.
 ```
 
 或者，如果你更習慣傳統方式：
 
 | 平台 | 系統需求 | 直接下載 |
 | :--- | :--- | :--- |
-| **macOS** | macOS 13.0+ (Apple Silicon) | [TailRemote-arm64.dmg](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-arm64.dmg) (0.59 MB) · [R2 鏡像](https://dl.tailremote.com/releases/latest/TailRemote-arm64.dmg) |
-| **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.56 MB) · [可攜版 .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 鏡像](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
-| **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.36 MB) · [支援矩陣](../../linux/README.md) |
+| **macOS** | Apple Silicon (arm64) | [`EGRemote-<version>-arm64.dmg`](https://github.com/ElegantGeek/EGRemote/releases/latest) |
+| **Windows** | x64 | [`EGRemote-<version>-windows-x64-setup.exe`](https://github.com/ElegantGeek/EGRemote/releases/latest) |
+| **Windows** | arm64 (experimental port) | [`EGRemote-<version>-windows-arm64-setup.exe`](https://github.com/ElegantGeek/EGRemote/releases/latest) |
+| **Linux** | amd64 / arm64 | [`egremote_<version>_amd64.deb`](https://github.com/ElegantGeek/EGRemote/releases/latest), [`egremote_<version>_arm64.deb`](https://github.com/ElegantGeek/EGRemote/releases/latest) |
+| **Linux Arch** | x86_64 | [`egremote-<version>-x86_64.pkg.tar.zst`](https://github.com/ElegantGeek/EGRemote/releases/latest) |
 
-1. **安裝主機端** - macOS 將 **TailRemote.app** 拖入 `/Applications` 並授予**螢幕錄製**與**輔助使用**權限；Windows 執行單檔安裝程式（詳見 [windows/README.md](../../windows/README.md)）；Linux (Wayland) 安裝 `.pkg.tar.zst` 或 `.deb` 套件並啟用 `tailremote-host.service`（完整支援矩陣見 [linux/README.md](../../linux/README.md)）。
+1. **安裝主機端** - macOS 將 **EGRemote.app** 拖入 `/Applications` 並授予**螢幕錄製**與**輔助使用**權限；Windows 執行單檔安裝程式（詳見 [windows/README.md](../../windows/README.md)）；Linux (Wayland) 安裝 `.pkg.tar.zst` 或 `.deb` 套件並啟用 `egremote-host.service`（完整支援矩陣見 [linux/README.md](../../linux/README.md)）。
 2. **啟用 HTTPS Certificates** - 在 [Tailscale 管理主控台](https://login.tailscale.com/admin/dns) 啟用 HTTPS 憑證；或切換為**區域網路 / VPN** 模式，相容本機區網、Headscale、NetBird、ZeroTier 或自建 WireGuard。
-3. **開啟即連** - 在任意瀏覽器開啟 `https://<你的主機名稱>.ts.net:7443`，或掃描 TailRemote 視窗中的 QR Code；無需安裝 TailRemote 檢視端（Tailscale 模式需裝置已加入 tailnet，區域網路 / VPN 模式可直接開啟）。
+3. **開啟即連** - 在任意瀏覽器開啟 `https://<你的主機名稱>.ts.net:7443`，或掃描 EGRemote 視窗中的 QR Code；無需安裝 EGRemote 檢視端（Tailscale 模式需裝置已加入 tailnet，區域網路 / VPN 模式可直接開啟）。
 
 > **嚴格的 Tailscale 權限 / 防火牆：** 網頁介面使用 `tcp:7443`，WebRTC 媒體使用暫時點對點 UDP（`udp:*`）。請同時允許檢視端連往主機端的這兩條通道，避免 ICE 停在 `checking`。
 
@@ -72,14 +73,14 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/compare-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="../assets/compare-light.svg" />
-  <img src="../assets/compare-dark.svg" width="800" alt="TailRemote 與 TeamViewer、RustDesk、Parsec 和 Moonlight + Sunshine 的功能比較" />
+  <img src="../assets/compare-dark.svg" width="800" alt="EGRemote 與 TeamViewer、RustDesk、Parsec 和 Moonlight + Sunshine 的功能比較" />
 </picture>
 </div>
 
 <details>
 <summary>查看完整文字比較表</summary>
 
-| | **TailRemote** | TeamViewer | RustDesk | Parsec | Moonlight + Sunshine |
+| | **EGRemote** | TeamViewer | RustDesk | Parsec | Moonlight + Sunshine |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **瀏覽器控制端（免裝應用程式）** | **任意瀏覽器** | 付費 / 需帳號 | Pro / 預覽 | Chromium（Windows 被控端） | 不支援 |
 | **被控端大小** | **~0.5 MB** (macOS / Win / Linux) | 65–200 MB | 26–89 MB | 安裝後 50–120 MB（下載器 3–5 MB） | 10–43 MB (Sunshine) |
@@ -104,14 +105,14 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="../assets/architecture-light.svg" />
-  <img src="../assets/architecture-dark.svg" width="900" alt="TailRemote 架構，從原生主機端到網頁與原生用戶端" />
+  <img src="../assets/architecture-dark.svg" width="900" alt="EGRemote 架構，從原生主機端到網頁與原生用戶端" />
 </picture>
 </div>
 
 <br />
 
 <details>
-<summary>查看 TailRemote 架構文字版</summary>
+<summary>查看 EGRemote 架構文字版</summary>
 
 | 原生主機端 | 語言、介面、擷取、編解碼、顯示與網路 |
 | --- | --- |
@@ -125,7 +126,7 @@
 
 - **`TailVision`** 即時偵測畫面變化，並依每個影格的編碼大小與視覺誤差持續學習，隨可用頻寬與 GPU 負載動態調整畫質。
 - **[`TailRTC`](../../tailrtc/README.md)** 是純 C11 撰寫的 WebRTC 協定堆疊，實作 ICE/STUN、DTLS 1.2、SRTP、TWCC/GCC 壅塞控制、二進位 SCTP DataChannel（`0x01..0x16`）與 Audio RED。
-- **`TailHTTP`** 零外部相依套件，透過 HTTP/1.1 提供內嵌網頁與信令服務。直連模式在 `7444` 單一連接埠上依首個位元組自動區分 TLS 與 HTTP，支援主機端一鍵核准與 6 位存取碼並行驗證、隨機工作階段 Cookie，並可隨時撤銷受信任裝置。
+- **`TailHTTP`** 零外部相依套件，透過 HTTP/1.1 提供內嵌網頁與信令服務。直連模式在 `7444` 單一連接埠上依首個位元組自動區分 TLS 與 HTTP，支援主機端一鍵核准與 TOTP 一次性驗證碼並行驗證、隨機工作階段 Cookie，並可隨時撤銷受信任裝置。
 - **零中繼 P2P** 直接透過 UDP 傳輸影音串流。Tailscale 模式下以 WireGuard 連線，同區域網路可達時自動將媒體切換為區域網路直連；直連模式支援區域網路或 VPN。
 - **內嵌網頁介面** 免安裝且無瀏覽器憑證警告，支援 WebRTC 硬體解碼、120 fps 本機游標、觸控手勢與拖放檔案傳輸。
 - **固定 TLS 憑證的原生用戶端** 涵蓋 iOS/iPadOS、Android、桌面端與 Steam Deck。
@@ -136,7 +137,7 @@
 
 - **自製純 C11 WebRTC（`TailRTC`）與 `TailVision` 畫質引擎** - 以精巧的純 C11 協定堆疊（[`tailrtc/`](../../tailrtc/README.md)）取代龐大的 Google `libwebrtc`，支援硬體 HEVC/H.264 視訊（`VideoToolbox`、NVENC、AMF、QuickSync、VA-API）、Opus 音訊（macOS 使用 Apple `AudioToolbox`，Windows 與 Linux 使用內建 `TailOpus`）、壅塞控制與資料通道，將簽章後的 macOS `.dmg` 壓縮至 **`0.57 MB`**；位於 GPU 編碼器上層的純 C11 閉迴路畫質引擎 `TailVision` 能在弱網下以更少頻寬保持文字清晰、捲動流暢。 [深入瞭解 TailVision 的運作原理](https://lewiso.com/writing/tailvision-for-human-eyes)
 - **零框架原生主機端** - 直接針對作業系統原生 API 撰寫：macOS 採用純 AppKit + `Network.framework`，Windows 採用純 Win32/Direct2D + Winsock2（`0.56 MB` 安裝程式），Linux 採用純 C11 Wayland Hub + SNI 系統匣、PipeWire 音訊、Wayland/Portal 擷取與輸入、Desktop Portal 剪貼簿、自動喚醒螢幕與防止休眠以及網路喚醒（Wake-on-LAN，詳見 [linux/README.md](../../linux/README.md)）。無 Electron、無 Qt、無 WebView、無 FFmpeg、無第三方執行期 DLL。
-- **直連一鍵核准與 `7444` 單埠 TLS/HTTP** - `TailHTTP` 零外部相依，於 `7444` 單一連接埠同時提供 TLS 與 HTTP，主機端一鍵核准與 6 位存取碼並行運作，搭配隨機工作階段 Cookie 與即時撤銷裝置信任。瀏覽器連線零憑證警告，原生用戶端強制 TLS 憑證固定，Tailnet 連線於同區域網路下自動將媒體升級為區域網路直連。
+- **直連一鍵核准與 `7444` 單埠 TLS/HTTP** - `TailHTTP` 零外部相依，於 `7444` 單一連接埠同時提供 TLS 與 HTTP，主機端一鍵核准與 TOTP 一次性驗證碼並行運作，搭配隨機工作階段 Cookie 與即時撤銷裝置信任。瀏覽器連線零憑證警告，原生用戶端強制 TLS 憑證固定，Tailnet 連線於同區域網路下自動將媒體升級為區域網路直連。
 - **專為桌面與觸控打造** - macOS 與 Windows 以無邊框獨立應用程式視窗開啟，Linux 提供原生 Wayland Hub 介面，附帶可拖曳頂部列與 120 fps 本機游標；手機與平板端提供浮動觸控列，支援長按右鍵與單手按住滑動拖曳、隨系統切換的修飾鍵（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**`Maxxing`** / **`Data Saver`** 串流模式以及拖放檔案傳輸（**下載**、**桌面**、**剪貼簿**）。
 - **虛擬顯示器與遠端解鎖** - 無螢幕 Mac 原生建立 HiDPI 虛擬顯示器，Windows 一鍵安裝已簽署虛擬顯示器驅動程式（VDD），Linux 原生支援 Wayland 虛擬顯示器（Hyprland、Sway、GNOME 與 KDE Plasma 6），並附帶可選的僅限本機背景服務，支援遠端解鎖鎖定畫面（Ctrl+Alt+Del）、回應 UAC 提示以及控制工作管理員等系統管理員權限視窗。
 - **針對真實邊緣場景打磨** - P2P 直連雙向剪貼簿與串流拖放檔案傳輸（無雲端中轉）、混合 DPI 與多螢幕異構精確座標映射、完整中日韓 IME 輸入法與跨系統鍵位／修飾鍵支援、舊款或無 GPU 主機自動軟體 H.264 備援，以及高封包遺失 Wi-Fi／行動弱網下的 TWCC 壅塞自適應與自動重連。
@@ -145,14 +146,14 @@
 
 ## CLI 與 AI Agent 自動化
 
-macOS、Windows 與 Linux 均內建純文字輸出的 `tailremote` CLI，方便人與 AI Agent 直接讀取（完整 Agent 說明見 [SKILL.md](../../SKILL.md)）：
+macOS、Windows 與 Linux 均內建純文字輸出的 `egremote` CLI，方便人與 AI Agent 直接讀取（完整 Agent 說明見 [SKILL.md](../../SKILL.md)）：
 
 ```sh
-tailremote start                                           # 背景啟動主機端並輸出網址 (Linux: tailremote up)
-tailremote status                                          # 查詢網址、顯示器、權限、連線與線上節點
-tailremote wake <peer|mac>                                 # 透過區域網路或 Tailnet 中繼喚醒休眠節點 (macOS / Windows)
-tailremote display add --width 1920 --height 1080 --hidpi  # 建立 2x HiDPI 虛擬顯示器 (macOS)
-tailremote stop                                            # 停止主機端 (Linux: systemctl --user stop tailremote-host.service)
+egremote start                                           # 背景啟動主機端並輸出網址 (Linux: egremote up)
+egremote status                                          # 查詢網址、顯示器、權限、連線與線上節點
+egremote wake <peer|mac>                                 # 透過區域網路或 Tailnet 中繼喚醒休眠節點 (macOS / Windows)
+egremote display add --width 1920 --height 1080 --hidpi  # 建立 2x HiDPI 虛擬顯示器 (macOS)
+egremote stop                                            # 停止主機端 (Linux: systemctl --user stop egremote-host.service)
 ```
 
 <details>
@@ -164,7 +165,7 @@ tailremote stop                                            # 停止主機端 (Li
 # macOS (Swift 5.10+ / Xcode Command Line Tools + CMake)
 ./tailrtc/scripts/build_mbedtls_min.sh
 ./macos/install.sh
-open ~/Applications/TailRemote.app
+open ~/Applications/EGRemote.app
 
 # Windows (CMake 3.24+ / Visual Studio 2022 Build Tools)
 .\windows\build.ps1 -Architecture x64
@@ -182,23 +183,18 @@ Apple 公證（`macos/release.sh`）、基準測試與端對端測試指南請�
 
 ## 理念
 
-TailRemote 是一個**有主見的開源（非開放貢獻）專案**，程式碼以潔淨室方式維護，因此不需要也不接受外部 Pull Request 與程式碼修補或實作建議（外部 PR 會自動關閉）。真正有幫助的參與方式是建立 [Issue](https://github.com/LewisOrton/tailremote/issues)，提供清楚的 Bug 回報與重現步驟、測試案例、實際環境診斷資訊（如 `tailremote status`）或功能與設計方向建議。
+EGRemote 是一個**有主見的開源（非開放貢獻）專案**，程式碼以潔淨室方式維護，因此不需要也不接受外部 Pull Request 與程式碼修補或實作建議（外部 PR 會自動關閉）。真正有幫助的參與方式是建立 [Issue](https://github.com/ElegantGeek/EGRemote/issues)，提供清楚的 Bug 回報與重現步驟、測試案例、實際環境診斷資訊（如 `egremote status`）或功能與設計方向建議。
 
 <br />
 
-## 贊助支持
 
-如果 TailRemote 幫你省下了遠端桌面訂閱費或解決了麻煩，歡迎請作者喝杯咖啡，支持後續開發：
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20TailRemote-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000)](https://buymeacoffee.com/lewisorton)
 
 ---
 
 <div align="center">
 
 <sub>
-依 <a href="../../LICENSE">AGPL-3.0</a> 授權開源 · <a href="../../SECURITY.md">安全性</a> · <a href="../../THIRD_PARTY_LICENSES.md">第三方授權</a> · 與 Tailscale Inc. 無隸屬關係<br />
-由 <a href="https://lewiso.com/about">Lewis Orton</a> 打造 · <a href="https://buymeacoffee.com/lewisorton">贊助支持</a>
+Licensed under <a href="../../LICENSE">AGPL-3.0</a> · Forked from <a href="https://github.com/LewisOrton/tailremote">TailRemote</a> by Lewis Orton · Upstream: <a href="https://github.com/LewisOrton/tailremote">github.com/LewisOrton/tailremote</a>
 </sub>
 
 </div>

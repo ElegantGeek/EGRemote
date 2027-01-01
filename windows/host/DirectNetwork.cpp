@@ -1,6 +1,7 @@
 #include "DirectNetwork.h"
 #include "I18n.h"
 #include "SettingsStore.h"
+#include "Totp.h"
 #include "SmallContainers.h"
 #include "Tailnet.h"
 #include <winsock2.h>
@@ -92,56 +93,6 @@ bool isValidDirectPort(int port) {
     return port >= 1024 && port <= 65535 && port != 7443 && port != 17581;
 }
 
-static constexpr char kCrockfordAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-static constexpr size_t kShortDirectTokenLen = 6;
-
-std::string generateDirectToken(std::string* err) {
-    uint8_t bytes[kShortDirectTokenLen]{};
-    if (BCryptGenRandom(nullptr, bytes, sizeof(bytes), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-        if (err) *err = "Failed to generate random token";
-        return {};
-    }
-    std::string out;
-    out.reserve(kShortDirectTokenLen);
-    for (uint8_t b : bytes) {
-        out.push_back(kCrockfordAlphabet[b & 31]);
-    }
-    return out;
-}
-
-bool isShortDirectToken(std::string_view token) {
-    if (token.size() != kShortDirectTokenLen) return false;
-    for (char c : token) {
-        bool found = false;
-        for (size_t i = 0; i < 32; ++i) {
-            if (kCrockfordAlphabet[i] == c) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) return false;
-    }
-    return true;
-}
-
-std::string normalizeShortDirectCandidate(std::string_view candidate) {
-    std::string out;
-    out.reserve(candidate.size());
-    for (unsigned char raw : candidate) {
-        if (raw == ' ' || raw == '\t' || raw == '\r' || raw == '\n' || raw == '-') continue;
-        unsigned char c = raw;
-        if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 32);
-        if (c == 'O') c = '0';
-        else if (c == 'I' || c == 'L') c = '1';
-        out.push_back(static_cast<char>(c));
-    }
-    return out;
-}
-
-bool directTokenMatches(std::string_view candidate, std::string_view expected) {
-    return isShortDirectToken(expected) && constantTimeEqual(normalizeShortDirectCandidate(candidate), expected);
-}
-
 bool constantTimeEqual(std::string_view a, std::string_view b) {
     if (a.empty() || a.size() != b.size()) return false;
     unsigned char diff = 0;
@@ -160,8 +111,15 @@ DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
     cfg.enabled = sub.boolean("enabled", false);
     int port = sub.i32("port", int(DirectConfig::kDefaultPort));
     cfg.port = isValidDirectPort(port) ? static_cast<uint16_t>(port) : DirectConfig::kDefaultPort;
-    cfg.token = sub.str("token");
-    if (!isShortDirectToken(cfg.token)) cfg.token.clear();
+    cfg.totpSecret = sub.str("totpSecret");
+    std::string decodedSecret;
+    if (!totp::base32Decode(cfg.totpSecret, decodedSecret)) cfg.totpSecret.clear();
+    cfg.totpQrShown = sub.boolean("totpQrShown", false);
+    cfg.totpBound = sub.boolean("totpBound", false);
+    if (cfg.totpSecret.empty()) {
+        cfg.totpQrShown = false;
+        cfg.totpBound = false;
+    }
     return cfg;
 }
 
@@ -175,7 +133,9 @@ bool saveDirectConfig(const DirectConfig& cfg, std::string* err) {
         auto sub = root.addObj("directNetwork");
         sub.set("enabled", cfg.enabled)
            .set("port", cfg.port)
-           .set("token", cfg.token);
+           .set("totpSecret", cfg.totpSecret)
+           .set("totpQrShown", cfg.totpQrShown)
+           .set("totpBound", cfg.totpBound);
     }, err);
 }
 
@@ -342,12 +302,14 @@ std::string directBaseURL(const std::string& ip, uint16_t port) {
     return "http://" + ip + ":" + std::to_string(port);
 }
 
-std::string directShareURL(const std::string& ip, uint16_t port, const std::string& token) {
-    return directBaseURL(ip, port) + "/t/" + (isShortDirectToken(token) ? token : "pair");
+std::string directShareURL(const std::string& ip, uint16_t port) {
+    return directBaseURL(ip, port);
 }
 
 std::string directQRURL(const std::string& ip, const DirectConfig& cfg) {
-    return directBaseURL(ip, cfg.port) + "/T/" + (isShortDirectToken(cfg.token) ? cfg.token : "pair");
+    (void)ip;
+    if (!cfg.totpQrShown || cfg.totpBound || cfg.totpSecret.empty()) return {};
+    return totp::otpauthUri(cfg.totpSecret, cfg.deviceId.empty() ? "EGRemote" : cfg.deviceId);
 }
 
 void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::string& error, bool includeToken) {
@@ -362,15 +324,15 @@ void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::s
            .set("label", iface.label)
            .set("url", directBaseURL(iface.address, cfg.port));
         if (includeToken && cfg.enabled) {
-            auto share = directShareURL(iface.address, cfg.port, cfg.token);
+            auto share = directShareURL(iface.address, cfg.port);
             row.set("shareUrl", share);
             row.set("qrUrl", directQRURL(iface.address, cfg));
             shareUrls.push_back(std::move(share));
         }
     }
     if (!error.empty()) payload.set("error", error);
-    if (includeToken && !cfg.token.empty()) {
-        payload.set("token", cfg.token);
+    if (includeToken && cfg.enabled) {
+        payload.set("totpBound", cfg.totpBound).set("totpQrShown", cfg.totpQrShown);
         auto urls = payload.addArr("urls");
         for (const auto& u : shareUrls) urls.push(u);
     }

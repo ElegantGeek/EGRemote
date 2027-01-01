@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / 'macos/.build/TailRemote.app'
+APP = ROOT / 'macos/.build/EGRemote.app'
 
 
 def run(*args):
@@ -30,7 +30,7 @@ def app_files(app):
 @unittest.skipUnless(sys.platform == 'darwin' and APP.exists(), 'Requires a macOS Release app')
 class PackageCompressionTest(unittest.TestCase):
     def test_dmg_disk_and_signed_app_round_trip(self):
-        with tempfile.TemporaryDirectory(prefix='tailremote-package-test-') as directory:
+        with tempfile.TemporaryDirectory(prefix='egremote-package-test-') as directory:
             temporary = Path(directory)
             stage = temporary / 'stage'
             stage.mkdir()
@@ -38,12 +38,12 @@ class PackageCompressionTest(unittest.TestCase):
             (stage / 'Applications').symlink_to('/Applications')
             original = temporary / 'original.dmg'
             packed = temporary / 'packed.dmg'
-            run('hdiutil', 'create', '-volname', 'TailRemote', '-srcfolder', str(stage),
+            run('hdiutil', 'create', '-volname', 'EGRemote', '-srcfolder', str(stage),
                 '-fs', 'HFS+', '-fsargs', '-c c=64,a=16,e=16', '-layout', 'NONE',
                 '-format', 'ULMO', str(original))
             shutil.copyfile(original, packed)
             run(sys.executable, str(ROOT / 'macos/repack-dmg.py'), str(packed),
-                str(APP / 'Contents/MacOS/TailRemote'))
+                str(APP / 'Contents/MacOS/EGRemote'))
             def udif(image):
                 data = image.read_bytes()
                 offset, length = struct.unpack_from('>QQ', data[-512:], 216)
@@ -71,27 +71,6 @@ class PackageCompressionTest(unittest.TestCase):
             finally:
                 run('hdiutil', 'detach', str(mount))
             print(f'DMG bytes: original={original.stat().st_size}, signed repack={packed.stat().st_size}')
-
-    def test_zip_ditto_and_tar_round_trip(self):
-        with tempfile.TemporaryDirectory(prefix='tailremote-package-test-') as directory:
-            temporary = Path(directory)
-            archive = temporary / 'app.zip'
-            run('ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', str(APP), str(archive))
-            run(sys.executable, str(ROOT / 'macos/repack-zip.py'), str(archive))
-            run('unzip', '-t', str(archive))
-            extracted = temporary / 'zip'
-            run('ditto', '-x', '-k', str(archive), str(extracted))
-            self.assertEqual(app_files(APP), app_files(extracted / APP.name))
-            run('codesign', '--verify', '--deep', '--strict', str(extracted / APP.name))
-            tar = temporary / 'app.tar'
-            run('tar', '--no-xattrs', '-C', str(APP.parent), '-cf', str(tar), APP.name)
-            compressed = subprocess.run(['xz', '--arm64', '--lzma2=preset=9e,lc=2,lp=2', '-c', str(tar)],
-                                        check=True, capture_output=True).stdout
-            archive_xz = temporary / 'app.tar.xz'
-            archive_xz.write_bytes(compressed)
-            self.assertEqual(subprocess.run(['xz', '-dc', str(archive_xz)],
-                                           check=True, capture_output=True).stdout, tar.read_bytes())
-            print(f'ZIP bytes: {archive.stat().st_size}; tar.xz bytes: {len(compressed)}')
 
 
 if __name__ == '__main__':

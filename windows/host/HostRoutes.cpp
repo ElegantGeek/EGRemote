@@ -6,6 +6,8 @@
 #include "VirtualDisplay.h"
 #include "media/VirtualDisplayPolicy.h"
 #include "WakeOnLAN.h"
+#include "Power.h"
+#include "EasyTier.h"
 #include "WinFs.h"
 #include <objbase.h>
 #include <wincodec.h>
@@ -142,8 +144,17 @@ void replyEmpty(Res& res, int status) {
     res.status = status;
     res.set_content("{}", "application/json");
 }
-void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s) {
-    out.set("current", s.current);
+void writeEasyTierStatus(MutJsonVal out, const easytier::Status& s) {
+    out.set("installed", s.installed)
+        .set("exePath", s.exePath)
+        .set("configPath", s.configPath)
+        .set("running", s.running)
+        .set("hasExitCode", s.hasExitCode);
+    if (s.hasExitCode) out.set("exitCode", s.exitCode);
+    if (!s.error.empty()) out.set("error", s.error);
+}
+
+void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s) {    out.set("current", s.current);
     const char* stateStr = "idle";
     switch (s.phase) {
     case updater::RemotePhase::Idle:        stateStr = "idle"; break;
@@ -206,7 +217,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         auto doc = MutJsonDoc::object();
-        doc.root().set("service", "tailremote");
+        doc.root().set("service", "egremote");
         if (!devId.empty()) doc.root().set("deviceId", devId);
         doc.root().set("name", deviceName())
                   .set("deviceType", deviceType())
@@ -368,6 +379,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         writeUpdateStatus(payload.addObj("update"), updateSnap);
         writeDirectStatus(payload.addObj("direct"), directCfgSnap, directErrSnap, hostLocal);
+        writeEasyTierStatus(payload.addObj("easytier"), easytier::snapshot());
         writeLanList(payload.addArr("lan"), localLans);
         if (!cachedPeers.empty()) {
             struct WakeableRow {
@@ -485,6 +497,67 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         auto out = MutJsonDoc::object();
         out.root().set("ok", true).set("mac", *mac).set("via", deviceName()).set("relayed", false);
+        reply(res, out);
+    });
+    srv.Post("/api/power", [&](const Req& r, Res& res) {
+        // Available to authenticated viewers (Tailnet session or Direct Network
+        // session validated by the Direct pre-routing handler) and local callers.
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root().isObject()) {
+            return replyError(res, "Invalid JSON body.", 400);
+        }
+        const std::string action = bodyDoc.root().str("action");
+        if (action != "shutdown") {
+            return replyError(res, "Unsupported action. Expected \"shutdown\".", 400);
+        }
+        const auto result = power::gracefulShutdown();
+        if (!result.ok) {
+            auto out = MutJsonDoc::object();
+            out.root().set("ok", false).set("error", result.error);
+            return reply(res, out, 500);
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
+        reply(res, out);
+    });
+    srv.Get("/api/easytier/status", [&](const Req& r, Res& res) {
+        if (!local(r)) return replyError(res, "Local access required.", 403);
+        auto out = MutJsonDoc::object();
+        writeEasyTierStatus(out.root(), easytier::snapshot());
+        reply(res, out);
+    });
+    srv.Post("/api/easytier/config", [&](const Req& r, Res& res) {
+        if (!local(r)) return replyError(res, "Local access required.", 403);
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root().isObject()) {
+            return replyError(res, "Invalid JSON body.", 400);
+        }
+        std::string err;
+        if (!easytier::setConfigPath(bodyDoc.root().str("configPath"), &err)) {
+            return replyError(res, err.empty() ? "Could not set EasyTier config." : err, 400);
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
+        reply(res, out);
+    });
+    srv.Post("/api/easytier/start", [&](const Req& r, Res& res) {
+        if (!local(r)) return replyError(res, "Local access required.", 403);
+        std::string err;
+        if (!easytier::start(&err)) {
+            auto out = MutJsonDoc::object();
+            out.root().set("ok", false).set("error", err);
+            return reply(res, out, 500);
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
+        reply(res, out);
+    });
+    srv.Post("/api/easytier/stop", [&](const Req& r, Res& res) {
+        if (!local(r)) return replyError(res, "Local access required.", 403);
+        std::string err;
+        if (!easytier::stop(&err)) return replyError(res, err, 500);
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
         reply(res, out);
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {
@@ -686,7 +759,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 }
             } else {
                 auto outDoc = MutJsonDoc::object();
-                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the TailRemote panel on Windows to install it in one click.")
+                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the EGRemote panel on Windows to install it in one click.")
                              .set("code", "vdd-not-installed");
                 return reply(res, outDoc, 412);
             }

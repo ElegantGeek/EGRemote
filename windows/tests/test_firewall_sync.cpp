@@ -299,8 +299,8 @@ ComPtr<FakeFwRule> makeRule(const wchar_t* name,
 
 int main() {
     using namespace tv;
-    const std::wstring kExe = L"C:\\Program Files\\TailRemote\\TailRemote.exe";
-    const std::wstring kOldExe = L"C:\\Users\\Alice\\AppData\\Local\\TailRemote\\TailRemote.exe";
+    const std::wstring kExe = L"C:\\Program Files\\EGRemote\\EGRemote.exe";
+    const std::wstring kOldExe = L"C:\\Users\\Alice\\AppData\\Local\\EGRemote\\EGRemote.exe";
 
     // 1. RemoteAddresses syntax normalization
     {
@@ -381,109 +381,109 @@ int main() {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
         CHECK(syncFirewallRules(rules.Get(), kExe, L"7444", createFakeRule, nullptr));
-        CHECK(rules->countByName(L"TailRemote (UDP)") == 1);
-        CHECK(rules->countByName(L"TailRemote (TCP)") == 1);
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"*");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"*");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->localPorts == L"7444");
+        CHECK(rules->countByName(L"EGRemote (UDP)") == 1);
+        CHECK(rules->countByName(L"EGRemote (TCP)") == 1);
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"*");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"*");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->localPorts == L"7444");
     }
 
     // 4. Production COM sync: in-place no-op fast path preserves custom RemoteAddresses without mutation
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
-        rules->items.push_back(makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"100.64.0.0/10,LocalSubnet"));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
+        rules->items.push_back(makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"100.64.0.0/10,LocalSubnet"));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"7444", createFakeRule, nullptr));
         CHECK(rules->removeCount == 0);
         CHECK(rules->addCount == 0);
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"LocalSubnet");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"100.64.0.0/10,LocalSubnet");
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"LocalSubnet");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"100.64.0.0/10,LocalSubnet");
     }
 
     // 5. Production COM sync: Direct Network port change preserves TCP scope; UDP untouched
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
-        rules->items.push_back(makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"192.168.1.0/255.255.255.0"));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
+        rules->items.push_back(makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"192.168.1.0/255.255.255.0"));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
         CHECK(rules->removeCount == 1);
         CHECK(rules->addCount == 1);
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"LocalSubnet");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->localPorts == L"8444");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"192.168.1.0/255.255.255.0");
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"LocalSubnet");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->localPorts == L"8444");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"192.168.1.0/255.255.255.0");
     }
 
     // 6. Production COM sync: failed get_RemoteAddresses fails closed without deleting or widening
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
-        auto tcpRule = makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
+        auto tcpRule = makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
         tcpRule->failGetRemoteAddresses = true;
         rules->items.push_back(tcpRule);
         CHECK(!syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
         CHECK(rules->removeCount == 0);
         CHECK(rules->addCount == 0);
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"LocalSubnet");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"LocalSubnet");
     }
 
     // 7. Production COM sync: failed put_RemoteAddresses fails closed before deletion
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
-        rules->items.push_back(makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet"));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet"));
+        rules->items.push_back(makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet"));
         FactoryConfig cfg{true};
         CHECK(!syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, &cfg));
         CHECK(rules->removeCount == 0);
         CHECK(rules->addCount == 0);
-        CHECK(rules->findOne(L"TailRemote (TCP)")->localPorts == L"7444");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"LocalSubnet");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->localPorts == L"7444");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"LocalSubnet");
     }
 
     // 8. Production COM sync: eligibility gate ignores BLOCK, outbound, and mismatched protocol; no UDP->TCP cross-pollination
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"1.2.3.4",
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"1.2.3.4",
                                         VARIANT_TRUE, NET_FW_RULE_DIR_IN, NET_FW_ACTION_BLOCK));
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"5.6.7.8",
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"5.6.7.8",
                                         VARIANT_TRUE, NET_FW_RULE_DIR_OUT, NET_FW_ACTION_ALLOW));
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"*", L"9.9.9.9",
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"*", L"9.9.9.9",
                                         VARIANT_TRUE, NET_FW_RULE_DIR_IN, NET_FW_ACTION_ALLOW));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"7444", createFakeRule, nullptr));
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"*");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"*");
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"*");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"*");
 
         // UDP custom scope must not cross-pollinate to newly created TCP rule
         rules->items.clear();
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"100.64.0.0/10"));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"100.64.0.0/10"));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"7444", createFakeRule, nullptr));
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"100.64.0.0/10");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"*");
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"100.64.0.0/10");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"*");
     }
 
     // 9. Production COM sync: path move + multi-tier duplicates + disabling Direct Network
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kOldExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet4", VARIANT_TRUE));
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kOldExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"100.64.0.0/10", VARIANT_FALSE));
-        rules->items.push_back(makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet", VARIANT_TRUE));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kOldExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"LocalSubnet4", VARIANT_TRUE));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kOldExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"100.64.0.0/10", VARIANT_FALSE));
+        rules->items.push_back(makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet", VARIANT_TRUE));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"", createFakeRule, nullptr));
-        CHECK(rules->countByName(L"TailRemote (UDP)") == 1);
-        CHECK(rules->findOne(L"TailRemote (UDP)")->appName == kExe);
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"LocalSubnet4");
-        CHECK(rules->countByName(L"TailRemote (TCP)") == 0);
+        CHECK(rules->countByName(L"EGRemote (UDP)") == 1);
+        CHECK(rules->findOne(L"EGRemote (UDP)")->appName == kExe);
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"LocalSubnet4");
+        CHECK(rules->countByName(L"EGRemote (TCP)") == 0);
     }
 
     // 10. Production COM sync: failed QueryInterface or get_Name fails closed with zero mutations
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        auto tcpRule = makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
+        auto tcpRule = makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
         tcpRule->failGetName = true;
         rules->items.push_back(tcpRule);
         CHECK(!syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
@@ -501,34 +501,34 @@ int main() {
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"CaptivePortal,DNS4"));
-        rules->items.push_back(makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"Internet6"));
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"CaptivePortal,DNS4"));
+        rules->items.push_back(makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"Internet6"));
         CHECK(syncFirewallRules(rules.Get(), kExe, L"7444", createFakeRule, nullptr));
         CHECK(rules->removeCount == 0);
         CHECK(rules->addCount == 0);
         CHECK(syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
-        CHECK(rules->findOne(L"TailRemote (UDP)")->remoteAddresses == L"CaptivePortal,DNS4");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->localPorts == L"8444");
-        CHECK(rules->findOne(L"TailRemote (TCP)")->remoteAddresses == L"Internet6");
+        CHECK(rules->findOne(L"EGRemote (UDP)")->remoteAddresses == L"CaptivePortal,DNS4");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->localPorts == L"8444");
+        CHECK(rules->findOne(L"EGRemote (TCP)")->remoteAddresses == L"Internet6");
     }
 
     // 12. Failed TCP replacement and subsequent sync preserve the original scope
     {
         ComPtr<FakeFwRules> rules;
         rules.Attach(new FakeFwRules());
-        rules->items.push_back(makeRule(L"TailRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"*"));
-        auto tcp = makeRule(L"TailRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
+        rules->items.push_back(makeRule(L"EGRemote (UDP)", kExe.c_str(), NET_FW_IP_PROTOCOL_UDP, L"*", L"*"));
+        auto tcp = makeRule(L"EGRemote (TCP)", kExe.c_str(), NET_FW_IP_PROTOCOL_TCP, L"7444", L"LocalSubnet");
         rules->items.push_back(tcp);
         rules->failAdd = true;
         CHECK(!syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
-        CHECK(rules->findOne(L"TailRemote (TCP)") == tcp.Get());
+        CHECK(rules->findOne(L"EGRemote (TCP)") == tcp.Get());
         CHECK(tcp->localPorts == L"7444");
         CHECK(tcp->remoteAddresses == L"LocalSubnet");
 
         rules->failAdd = false;
         CHECK(syncFirewallRules(rules.Get(), kExe, L"8444", createFakeRule, nullptr));
         CHECK(rules->items.size() == 2);
-        auto* updated = rules->findOne(L"TailRemote (TCP)");
+        auto* updated = rules->findOne(L"EGRemote (TCP)");
         CHECK(updated && updated->localPorts == L"8444");
         CHECK(updated && updated->remoteAddresses == L"LocalSubnet");
     }

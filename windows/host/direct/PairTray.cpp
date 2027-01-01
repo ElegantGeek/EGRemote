@@ -81,7 +81,7 @@ struct Tray {
         };
         TASKDIALOGCONFIG config{sizeof(config)};
         config.dwFlags = TDF_USE_COMMAND_LINKS | TDF_CALLBACK_TIMER | TDF_ALLOW_DIALOG_CANCELLATION;
-        config.pszWindowTitle = L"TailRemote";
+        config.pszWindowTitle = L"EGRemote";
         config.pszMainInstruction = title.c_str();
         config.pszContent = content.c_str();
         config.cButtons = ARRAYSIZE(buttons);

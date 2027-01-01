@@ -7,6 +7,7 @@
 #include "Service.h"
 #include "SettingsStore.h"
 #include "VirtualDisplay.h"
+#include "EasyTier.h"
 #include "WinFs.h"
 #include <algorithm>
 #include <charconv>
@@ -16,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "Totp.h"
 namespace tv {
 namespace host_detail {
 void reply(Res& res, const MutJsonDoc& body, int status) {
@@ -108,9 +110,13 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     } localKeyCleanup{persistLocalKey, state.localKey, localKeyOverride};
     state.web = std::move(web);
     state.directCfg = test ? DirectConfig{} : loadDirectConfig();
-    if (!test && state.directCfg.enabled && state.directCfg.token.empty()) {
-        state.directCfg.token = generateDirectToken();
-        if (!state.directCfg.token.empty()) saveDirectConfig(state.directCfg);
+    if (!test && state.directCfg.totpSecret.empty()) {
+        state.directCfg.totpSecret = totp::generateSecret();
+        if (!state.directCfg.totpSecret.empty()) {
+            state.directCfg.totpQrShown = true;
+            state.directCfg.totpBound = false;
+            saveDirectConfig(state.directCfg);
+        }
     }
     if (!test || options) {
         auto dir = fs::parentPath(test ? localKeyOverride : settings::defaultLocalKeyPath());
@@ -327,7 +333,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     auto applyDirectConfigLocked = [&](const DirectConfig& next, bool persist, std::string* applyErr = nullptr,
                                        std::vector<std::shared_ptr<Session>>* revoked = nullptr) -> bool {
         auto publishLocked = [&] {
-            if (revoked && ((!next.enabled && directCfg.enabled) || next.token != directCfg.token)) {
+            if (revoked && ((!next.enabled && directCfg.enabled) || next.totpSecret != directCfg.totpSecret)) {
                 state.auth.resetSessions();
                 for (auto it = sessions.begin(); it != sessions.end();) {
                     if (it->second.direct) {
@@ -483,10 +489,11 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     return replyError(res, "Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", 400);
                 next.port = static_cast<uint16_t>(p);
             }
-            if (body.boolean("rotateToken", false) || (next.enabled && next.token.empty())) {
-                std::string tokErr;
-                next.token = generateDirectToken(&tokErr);
-                if (next.token.empty()) return replyError(res, tokErr.empty() ? "Failed to generate random token" : tokErr, 500);
+            if (body.boolean("rotateToken", false) || (next.enabled && next.totpSecret.empty())) {
+                next.totpSecret = totp::generateSecret();
+                if (next.totpSecret.empty()) return replyError(res, "Failed to generate TOTP secret", 500);
+                next.totpQrShown = true;
+                next.totpBound = false;
             }
             std::string applyErr;
             if (!applyDirectConfigLocked(next, !test, &applyErr, &revoked)) {
@@ -500,7 +507,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;
     if (state.port <= 0) {
-        if (errOut) *errOut = "TailRemote port is already in use";
+        if (errOut) *errOut = "EGRemote port is already in use";
         return false;
     }
     state.localHost = "127.0.0.1:" + std::to_string(state.port);
@@ -619,6 +626,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     maintenance.request_stop();
     maintenance.join();
     directMdns.stop();
+    easytier::shutdownAll();
     updaterMgr.setOnStateChanged(nullptr);
     sessions.clear();
     if (state.physicalModes) restoreModes();

@@ -151,7 +151,7 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 }
 
 static void fail_msg(const wchar_t *msg, int silent) {
-    if (!silent) MessageBoxW(NULL, msg, L"TailRemote Setup", MB_OK | MB_ICONERROR);
+    if (!silent) MessageBoxW(NULL, msg, L"EGRemote Setup", MB_OK | MB_ICONERROR);
 }
 
 static void remove_tree(const wchar_t *dir) {
@@ -268,7 +268,7 @@ void WINAPI wWinMainCRTStartup(void) {
     for (uint64_t attempt = 0; attempt < 32; ++attempt) {
         stageDir[0] = 0;
         if (!TrWideCatChecked(stageDir, 512, tmpBase) ||
-            !TrWideCatChecked(stageDir, 512, L"TailRemote-setup-")) {
+            !TrWideCatChecked(stageDir, 512, L"EGRemote-setup-")) {
             break;
         }
         wappend_u64(stageDir, 512, nonce + attempt * 0x9E3779B97F4A7C15ULL);
@@ -295,19 +295,19 @@ void WINAPI wWinMainCRTStartup(void) {
     static wchar_t payloadDir[640];
     payloadDir[0] = 0;
     TrWideCatChecked(payloadDir, 640, stageDir);
-    TrWideCatChecked(payloadDir, 640, L"\\TailRemote");
+    TrWideCatChecked(payloadDir, 640, L"\\EGRemote");
 
     static wchar_t exePath[700];
     exePath[0] = 0;
     TrWideCatChecked(exePath, 700, payloadDir);
-    TrWideCatChecked(exePath, 700, L"\\TailRemote.exe");
+    TrWideCatChecked(exePath, 700, L"\\EGRemote.exe");
 
     if (GetFileAttributesW(exePath) == INVALID_FILE_ATTRIBUTES) {
         payloadDir[0] = 0;
         TrWideCatChecked(payloadDir, 640, stageDir);
         exePath[0] = 0;
         TrWideCatChecked(exePath, 700, payloadDir);
-        TrWideCatChecked(exePath, 700, L"\\TailRemote.exe");
+        TrWideCatChecked(exePath, 700, L"\\EGRemote.exe");
     }
 
     size_t extraLen = extraArgs ? wlen(extraArgs) : 0;
@@ -345,7 +345,7 @@ void WINAPI wWinMainCRTStartup(void) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         } else {
-            fail_msg(L"Could not launch TailRemote installer.", silent);
+            fail_msg(L"Could not launch EGRemote installer.", silent);
         }
     }
 

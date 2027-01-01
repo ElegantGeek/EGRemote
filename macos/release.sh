@@ -31,28 +31,18 @@ grep -Fq -- "\"${SIGN_IDENTITY}\"" <<<"$identities" || fail "SIGN_IDENTITY '${SI
 export SIGN_IDENTITY
 export HARDENED_RUNTIME=1
 
-arch=${ARCH:-$(uname -m)}
+arch=${ARCH:-arm64}
+[[ "$arch" == "arm64" ]] || fail "Official macOS release ships arm64 (Apple Silicon) only; ARCH=${arch} is not published."
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Packaging/Info.plist)
 dist="$PWD/dist"
 mkdir -p "$dist"
 
 ../tailrtc/scripts/build_mbedtls_min.sh
-TAILREMOTE_UI_TEST=0 ./build.sh
-app="$PWD/.build/TailRemote.app"
-base="TailRemote-${version}-${arch}"
-zip_path="$dist/${base}.zip"
-tar_xz_path="$dist/${base}.tar.xz"
+EGREMOTE_UI_TEST=0 ./build.sh
+app="$PWD/.build/EGRemote.app"
+base="EGRemote-${version}-${arch}"
 dmg_path="$dist/${base}.dmg"
 staging="$dist/.dmg-staging"
-
-package_tar_xz() {
-    rm -f "$tar_xz_path"
-    if ! command -v xz >/dev/null 2>&1; then
-        return 0
-    fi
-    COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -cf - "$(basename "$app")" \
-        | xz --arm64 --lzma2=preset=9e,lc=2,lp=2 > "$tar_xz_path"
-}
 
 verify_codesign_metadata() {
     local target="$1"
@@ -74,16 +64,16 @@ verify_codesign_metadata() {
     fi
 }
 
-rm -f "$zip_path" "$tar_xz_path" "$dmg_path"
+rm -f "$dmg_path"
 rm -rf "$staging"
 mkdir -p "$staging"
-cp -R "$app" "$staging/TailRemote.app"
+cp -R "$app" "$staging/EGRemote.app"
 ln -s /Applications "$staging/Applications"
 
-hdiutil create -volname "TailRemote" -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$dmg_path" >/dev/null
+hdiutil create -volname "EGRemote" -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -ov -format ULMO "$dmg_path" >/dev/null
 rm -rf "$staging"
 if [[ "$arch" == "arm64" ]]; then
-    python3 repack-dmg.py "$dmg_path" "$app/Contents/MacOS/TailRemote"
+    python3 repack-dmg.py "$dmg_path" "$app/Contents/MacOS/EGRemote"
 fi
 
 codesign --force --sign "$SIGN_IDENTITY" --timestamp "$dmg_path"
@@ -112,29 +102,15 @@ verify_codesign_metadata "$dmg_path" 0
 xcrun stapler validate "$dmg_path"
 spctl -a -t open --context context:primary-signature -vvv "$dmg_path"
 
-ditto -c -k --norsrc --noextattr --keepParent "$app" "$zip_path"
-python3 repack-zip.py "$zip_path"
-unzip -t "$zip_path"
-package_tar_xz
-
 echo "Notarized and verified:"
-if [[ -f "$tar_xz_path" ]]; then
-    ls -lh "$dmg_path" "$zip_path" "$tar_xz_path"
-else
-    ls -lh "$dmg_path" "$zip_path"
-fi
+ls -lh "$dmg_path"
 
-bin_bytes=$(stat -f%z "$app/Contents/MacOS/TailRemote")
+bin_bytes=$(stat -f%z "$app/Contents/MacOS/EGRemote")
 web_bytes=$(find "$app/Contents/Resources/Web" -type f -exec stat -f%z {} + | awk '{s+=$1} END {print s+0}')
 dmg_bytes=$(stat -f%z "$dmg_path")
-xz_bytes=0
-if [[ -f "$tar_xz_path" ]]; then
-    xz_bytes=$(stat -f%z "$tar_xz_path")
-fi
-awk -v bin="$bin_bytes" -v web="$web_bytes" -v dmg="$dmg_bytes" -v xz="$xz_bytes" 'BEGIN {
+awk -v bin="$bin_bytes" -v web="$web_bytes" -v dmg="$dmg_bytes" 'BEGIN {
     printf "Size ledger (macOS):\n"
     printf "  Binary:             %d B (%.1f KB)\n", bin, bin/1000
     printf "  Web assets:         %d B (%.1f KB)\n", web, web/1000
     printf "  Installer (.dmg):   %d B (%.1f KB)\n", dmg, dmg/1000
-    if (xz > 0) printf "  Updater (.tar.xz):  %d B (%.1f KB)\n", xz, xz/1000
 }'

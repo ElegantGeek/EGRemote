@@ -49,7 +49,7 @@ void *tr_host_start_media(void *data) {
 }
 
 int main(int argc, char **argv) {
-    tr_host_config_t cfg = { .direct_token = "A3K9M7", .no_serve = true };
+    tr_host_config_t cfg = { .direct_token = ("JBSWY3DPEHPK3PXP"), .no_serve = true };
     cfg.direct_mode = argc > 1 && !strcmp(argv[1], "direct");
     tr_host_t *h = tr_host_create(&cfg);
     assert(h);

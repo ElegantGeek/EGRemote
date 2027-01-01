@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
-string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
+set(EGREMOTE_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
+string(REGEX REPLACE "^[vV]" "" _tv_ver "${EGREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
   set(TV_NUMERIC_VERSION "2.0.0")
 endif()
-project(TailRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
+project(EGRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
   set(TV_FILE_DESCRIPTION "${desc}")
   set(TV_INTERNAL_NAME "${internal}")
@@ -26,7 +26,7 @@ if(MSVC)
     string(REGEX REPLACE "(^| )[/-]Ob[0-9]" "" ${_flag_var} "${${_flag_var}}")
   endforeach()
   set(_tv_is_mixed_target "$<OR:$<STREQUAL:$<TARGET_PROPERTY:NAME>,media>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,rtc>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,tailrtc>>")
-  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,TailRemote.Setup>")
+  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,EGRemote.Setup>")
   add_compile_options(
     $<$<CONFIG:Release>:/O1>
     $<$<AND:$<CONFIG:Release>,$<NOT:${_tv_is_mixed_target}>>:/Ob0>
@@ -150,6 +150,9 @@ add_library(host STATIC
   host/transfer/TransferClipboard.cpp
   host/transfer/TransferClipboardBridge.cpp
   host/DirectNetwork.cpp
+  host/Totp.cpp
+  host/Power.cpp
+  host/EasyTier.cpp
   host/mdns/DirectMdns.cpp
   host/Firewall.cpp
   host/WakeOnLAN.cpp
@@ -163,7 +166,7 @@ target_include_directories(host PRIVATE ${MBEDTLS_INCLUDE_DIR})
 target_compile_definitions(host PRIVATE TAILRTC_DTLS_SERVER_ONLY=1)
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 userenv wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
-add_executable(TailRemote WIN32
+add_executable(EGRemote WIN32
   host/Main.cpp
   host/direct/PairTray.cpp
   Packaging/Icon.rc
@@ -186,40 +189,40 @@ add_executable(TailRemote WIN32
   installer/LzmaBcj.c
   installer/TarUnpack.c
 )
-tv_add_version_rc(TailRemote "TailRemote" "TailRemote" "TailRemote.exe")
-target_include_directories(TailRemote PRIVATE host panel installer ../shared)
-target_link_libraries(TailRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore)
+tv_add_version_rc(EGRemote "EGRemote" "EGRemote" "EGRemote.exe")
+target_include_directories(EGRemote PRIVATE host panel installer ../shared)
+target_link_libraries(EGRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore)
 
-add_executable(tailremote-cli host/cli/CliMain.c)
-tv_add_version_rc(tailremote-cli "TailRemote CLI" "tailremote" "tailremote.com")
-target_compile_definitions(tailremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_compile_options(tailremote-cli PRIVATE /GS- /utf-8)
-target_link_options(tailremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
-target_link_libraries(tailremote-cli PRIVATE kernel32)
-set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "tailremote" SUFFIX ".com")
+add_executable(egremote-cli host/cli/CliMain.c)
+tv_add_version_rc(egremote-cli "EGRemote CLI" "egremote" "github.com/ElegantGeek/EGRemote")
+target_compile_definitions(egremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_compile_options(egremote-cli PRIVATE /GS- /utf-8)
+target_link_options(egremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
+target_link_libraries(egremote-cli PRIVATE kernel32)
+set_target_properties(egremote-cli PROPERTIES OUTPUT_NAME "egremote" SUFFIX ".com")
 
 add_custom_target(sync_web ALL
-  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:TailRemote>/Web"
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:EGRemote>/Web"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:TailRemote>/Web")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:EGRemote>/Web")
 
-add_executable(TailRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
-tv_add_version_rc(TailRemote.Setup "TailRemote Setup" "TailRemote.Setup" "TailRemote-Setup.exe")
-target_compile_options(TailRemote.Setup PRIVATE /O1 /GS- /utf-8)
-target_compile_definitions(TailRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_options(TailRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
-target_link_libraries(TailRemote.Setup PRIVATE kernel32 user32)
+add_executable(EGRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
+tv_add_version_rc(EGRemote.Setup "EGRemote Setup" "EGRemote.Setup" "EGRemote-Setup.exe")
+target_compile_options(EGRemote.Setup PRIVATE /O1 /GS- /utf-8)
+target_compile_definitions(EGRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_options(EGRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
+target_link_libraries(EGRemote.Setup PRIVATE kernel32 user32)
 
-option(TAILREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
-if(TAILREMOTE_HTTP_TESTS)
-  add_executable(tailremote-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
-  target_link_libraries(tailremote-http-test PRIVATE host)
-  add_executable(tailremote-pair-tray tests/pair_tray.cpp host/direct/PairTray.cpp panel/app.manifest)
-  target_link_libraries(tailremote-pair-tray PRIVATE host comctl32)
+option(EGREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
+if(EGREMOTE_HTTP_TESTS)
+  add_executable(egremote-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
+  target_link_libraries(egremote-http-test PRIVATE host)
+  add_executable(egremote-pair-tray tests/pair_tray.cpp host/direct/PairTray.cpp panel/app.manifest)
+  target_link_libraries(egremote-pair-tray PRIVATE host comctl32)
 endif()
 
-option(TAILREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
-if(TAILREMOTE_BUILD_TESTS)
+option(EGREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
+if(EGREMOTE_BUILD_TESTS)
   enable_testing()
 
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)
@@ -279,6 +282,15 @@ if(TAILREMOTE_BUILD_TESTS)
   add_executable(test_wake_on_lan tests/test_wake_on_lan.cpp)
   target_link_libraries(test_wake_on_lan PRIVATE host)
   add_test(NAME test_wake_on_lan COMMAND test_wake_on_lan)
+
+  add_executable(test_power tests/test_power.cpp)
+  target_link_libraries(test_power PRIVATE host)
+  add_test(NAME test_power COMMAND test_power)
+
+  add_executable(test_totp tests/test_totp.cpp host/Totp.cpp)
+  target_include_directories(test_totp PRIVATE host)
+  target_link_libraries(test_totp PRIVATE bcrypt)
+  add_test(NAME test_totp COMMAND test_totp)
 
   add_executable(test_direct_network tests/test_direct_network.cpp)
   target_link_libraries(test_direct_network PRIVATE host)
@@ -360,7 +372,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_desktop_rotation COMMAND test_desktop_rotation)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_hevc_vui test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_tar_unpack test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_firewall_sync test_direct_auth test_peers_auth test_peer_discovery test_wgc_seh test_wgc_bridge test_desktop_rotation)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_hevc_vui test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_tar_unpack test_wake_on_lan test_direct_network test_input test_stylus test_wheel test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_firewall_sync test_direct_auth test_peers_auth test_peer_discovery test_wgc_seh test_wgc_bridge test_desktop_rotation test_power test_totp)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

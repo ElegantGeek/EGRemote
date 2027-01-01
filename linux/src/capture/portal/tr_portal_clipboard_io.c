@@ -225,7 +225,7 @@ bool tr_portal_clipboard_write_fd(int fd, const uint8_t *data, size_t len, int t
     return ok;
 }
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef EGREMOTE_HAS_SDBUS
 
 static void parse_mime_array(sd_bus_message *m, tr_portal_clip_owner_t *out) {
     if (sd_bus_message_enter_container(m, 'a', "s") <= 0) return;

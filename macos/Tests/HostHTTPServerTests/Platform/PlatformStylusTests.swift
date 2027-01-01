@@ -3,7 +3,7 @@ import CTailRTC
 import CoreGraphics
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class PlatformStylusTests: XCTestCase {
     private static func makePenFrame(
@@ -371,7 +371,7 @@ final class PlatformStylusTests: XCTestCase {
         XCTAssertTrue(daemonForwarded.isEmpty)
 
         // Also test real PrivilegedInputClient against non-existent socket does not invoke willSend
-        let missingClient = PrivilegedInputClient(socketPath: "/tmp/tailremote-nonexistent-\(UUID().uuidString).sock")
+        let missingClient = PrivilegedInputClient(socketPath: "/tmp/egremote-nonexistent-\(UUID().uuidString).sock")
         var willSendCalled = false
         XCTAssertFalse(missingClient.forward(
             sessionID: "s-none",

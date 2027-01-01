@@ -6,16 +6,18 @@ Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, h
 
 - **Arch Linux / Omarchy (x86_64):**
   ```sh
-  sudo pacman -U tailremote-*.pkg.tar.zst
-  systemctl --user enable --now tailremote-host.service
+  sudo pacman -U egremote-*.pkg.tar.zst
+  systemctl --user enable --now egremote-host.service
   ```
 - **Ubuntu 24.04+ / Debian (amd64 / arm64):**
   ```sh
-  sudo apt install ./tailremote*amd64.deb   # or tailremote*arm64.deb
-  systemctl --user enable --now tailremote-host.service
+  sudo apt install ./egremote*amd64.deb   # or egremote*arm64.deb
+  systemctl --user enable --now egremote-host.service
   ```
 
-Enable HTTPS Certificates in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) (or switch TailRemote to **LAN / VPN** mode), then run `tailremote status` or open the Hub UI (`tailremote`) to connect.
+> Arch `.pkg.tar.zst` is published for **x86_64** only. The `.deb` packages cover both **amd64** and **arm64**. There are no portable tarball releases.
+
+Enable HTTPS Certificates in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns), or use the built-in **EasyTier** page, or switch EGRemote to **LAN / VPN** mode, then run `egremote status` or open the Hub UI (`egremote`) to connect.
 
 ## Support Matrix
 
@@ -43,12 +45,12 @@ May work via standard Wayland protocols, without per-compositor guarantees:
 
 ### Not Supported
 
-- **X11 sessions** (Wayland only; if you need X11, there is an unofficial community fork at [iamcheyan/tailremotex11](https://github.com/iamcheyan/tailremotex11), which is third-party and not maintained or endorsed by TailRemote).
+- **X11 sessions** (Wayland only; if you need X11, there is an unofficial community fork at [iamcheyan/egremotex11](https://github.com/iamcheyan/egremotex11), which is third-party and not maintained or endorsed by EGRemote).
 - Legacy distributions without PipeWire and `xdg-desktop-portal`.
 
 ## Requesting New Distros or Compositors
 
-To keep issues organized, please upvote or comment on the pinned **[Linux Support Tracking Issue (#1)](https://github.com/LewisOrton/tailremote/issues/1)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
+To keep issues organized, please upvote or comment on the pinned **[Linux Support Tracking Issue (#1)](https://github.com/ElegantGeek/EGRemote/issues/1)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
 
 ## Build from source
 

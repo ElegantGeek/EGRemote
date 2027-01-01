@@ -47,27 +47,24 @@ static bool load_direct_state(uint16_t host_port, bool *enabled_out, uint16_t *p
 
 static void print_direct_summary(bool enabled, uint16_t port, const char *token, bool offline) {
     if (offline) {
-        printf("Direct:   %s (port %u; starts on next `tailremote start`)\n",
+        printf("Direct:   %s (port %u; starts on next `egremote start`)\n",
                enabled ? "enabled" : "disabled", (unsigned)port);
     } else {
         printf("Direct:   %s (port %u)\n",
                enabled ? "enabled" : "disabled", (unsigned)port);
     }
-    if (token && token[0]) {
-        printf("Token:    %s\n", token);
-    }
-    if (enabled && token && token[0]) {
+    if (enabled) {
         tr_cli_print_direct_urls(port, token);
     }
 }
 
 static void print_direct_usage(FILE *stream) {
-    fprintf(stream, "Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>\n");
+    fprintf(stream, "Usage: egremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>\n");
 }
 
 int tr_cli_cmd_direct(int argc, char **argv) {
     if (argc < 1) {
-        return tr_cli_fail("Usage: tailremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>");
+        return tr_cli_fail("Usage: egremote direct on [--port N] | off | rotate-token | port <N> | status | token | credentials | revoke <ID>");
     }
 
     const char *action = argv[0];
@@ -84,7 +81,7 @@ int tr_cli_cmd_direct(int argc, char **argv) {
         snprintf(path, sizeof(path), "/api/direct/credentials/%s", argv[1]);
         int status = 0;
         tr_cli_http_err_t err = tr_cli_local_http(host_port, "DELETE", path, NULL, 10000, &status, NULL, NULL);
-        if (err == TR_CLI_HTTP_NOT_RUNNING && !getenv("TAILREMOTE_HOST_PORT")) {
+        if (err == TR_CLI_HTTP_NOT_RUNNING && !getenv("EGREMOTE_HOST_PORT")) {
             tr_direct_settings_t direct;
             tr_settings_load_direct(&direct);
             err = tr_cli_local_http(direct.port, "DELETE", path, NULL, 10000, &status, NULL, NULL);
@@ -97,7 +94,7 @@ int tr_cli_cmd_direct(int argc, char **argv) {
     }
 
     if (strcmp(action, "status") == 0) {
-        if (argc > 1) return tr_cli_fail("Unexpected argument for `tailremote direct status`.");
+        if (argc > 1) return tr_cli_fail("Unexpected argument for `egremote direct status`.");
         bool enabled = false;
         uint16_t port = TR_DIRECT_DEFAULT_PORT;
         char token[65] = {0};
@@ -107,14 +104,10 @@ int tr_cli_cmd_direct(int argc, char **argv) {
     }
 
     if (strcmp(action, "token") == 0) {
-        if (argc > 1) return tr_cli_fail("Unexpected argument for `tailremote direct token`.");
+        if (argc > 1) return tr_cli_fail("Unexpected argument for `egremote direct token`.");
         char token[65] = {0};
         load_direct_state(host_port, NULL, NULL, token, sizeof(token), NULL);
-        if (!token[0]) {
-            return tr_cli_fail("No Direct Network token configured. Run `tailremote direct on` first.");
-        }
-        printf("%s\n", token);
-        return 0;
+        return tr_cli_fail("Direct Network uses TOTP. Open the host panel to show or reset the pairing QR code.");
     }
 
     bool has_enabled = false;
@@ -139,15 +132,15 @@ int tr_cli_cmd_direct(int argc, char **argv) {
             }
         }
     } else if (strcmp(action, "off") == 0 || strcmp(action, "disable") == 0) {
-        if (argc > 1) return tr_cli_fail("Unexpected argument for `tailremote direct off`.");
+        if (argc > 1) return tr_cli_fail("Unexpected argument for `egremote direct off`.");
         has_enabled = true;
         set_enabled = false;
     } else if (strcmp(action, "rotate-token") == 0 || strcmp(action, "rotate") == 0) {
-        if (argc > 1) return tr_cli_fail("Unexpected argument for `tailremote direct rotate-token`.");
+        if (argc > 1) return tr_cli_fail("Unexpected argument for `egremote direct rotate-token`.");
         rotate_token = true;
     } else if (strcmp(action, "port") == 0) {
         if (argc != 2 || !tr_cli_parse_int_strict(argv[1], &set_port)) {
-            return tr_cli_fail("Usage: tailremote direct port <N>");
+            return tr_cli_fail("Usage: egremote direct port <N>");
         }
         has_port = true;
     } else {
@@ -188,7 +181,7 @@ int tr_cli_cmd_direct(int argc, char **argv) {
         if (cfg.port == 0) cfg.port = TR_DIRECT_DEFAULT_PORT;
         if (has_enabled) cfg.enabled = set_enabled;
         if (has_port) cfg.port = (uint16_t)set_port;
-        if (rotate_token || (cfg.enabled && !cfg.token[0])) {
+        if (rotate_token || !cfg.token[0] || !tr_host_is_short_direct_token(cfg.token)) {
             char prev_tok[65];
             snprintf(prev_tok, sizeof(prev_tok), "%s", cfg.token);
             bool generated = false;
@@ -199,8 +192,10 @@ int tr_cli_cmd_direct(int argc, char **argv) {
                 }
             }
             if (!generated) {
-                return tr_cli_fail("Failed to generate Direct Network token.");
+                return tr_cli_fail("Failed to generate TOTP secret.");
             }
+            cfg.totp_qr_shown = true;
+            cfg.totp_bound = false;
         }
         if (!tr_settings_save_direct(&cfg)) {
             return tr_cli_fail("Could not save Direct Network settings.");
@@ -211,11 +206,11 @@ int tr_cli_cmd_direct(int argc, char **argv) {
 
     if (herr == TR_CLI_HTTP_TIMEOUT) {
         free(resp_body);
-        return tr_cli_fail("Timed out waiting for TailRemote host to update Direct Network settings.");
+        return tr_cli_fail("Timed out waiting for EGRemote host to update Direct Network settings.");
     }
     if (herr != TR_CLI_HTTP_OK) {
         free(resp_body);
-        return tr_cli_fail("Could not communicate with local TailRemote host.");
+        return tr_cli_fail("Could not communicate with local EGRemote host.");
     }
 
     if (http_status != 200) {
@@ -253,7 +248,7 @@ int tr_cli_cmd_wake(int argc, char **argv) {
             }
             broadcast = argv[++i];
         } else if (strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0) {
-            printf("Usage: tailremote wake <peer|mac> [--broadcast <ip>]\n");
+            printf("Usage: egremote wake <peer|mac> [--broadcast <ip>]\n");
             return 0;
         } else if (arg[0] == '-') {
             char msg[160];
@@ -269,7 +264,7 @@ int tr_cli_cmd_wake(int argc, char **argv) {
     }
 
     if (!target || !target[0]) {
-        return tr_cli_fail("Usage: tailremote wake <peer|mac> [--broadcast <ip>]");
+        return tr_cli_fail("Usage: egremote wake <peer|mac> [--broadcast <ip>]");
     }
     if (broadcast && !tr_wol_is_valid_broadcast_ipv4(broadcast)) {
         char msg[160];
@@ -316,7 +311,7 @@ int tr_cli_cmd_wake(int argc, char **argv) {
 
         char msg[384];
         snprintf(msg, sizeof(msg),
-                 "No cached MAC address found for '%s'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).",
+                 "No cached MAC address found for '%s'. Run `egremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).",
                  target);
         return tr_cli_fail(msg);
     }

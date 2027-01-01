@@ -1,7 +1,9 @@
+import base64
 import concurrent.futures
 import contextlib
 import errno
 import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -9,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -19,8 +22,24 @@ import unittest
 HOST, CLI = sys.argv[1:3]
 del sys.argv[1:3]
 DEVICE = {"name": "iPad", "platform": "iPadOS"}
-CODE = {"method": "code", "code": "A3K9M7"}
+# Shared TOTP secret baked into tests/contracts/direct_host.c (cfg.direct_token).
+# It is a valid Base32 secret; the actual login code is the current 30 s TOTP step.
+SECRET = ("JBSWY3DPEHPK3PXP")
+SECRET_BYTES = base64.b32decode(SECRET)
 TAILNET = {"Host": "desk.ts.net:7443", "X-Forwarded-For": "100.64.0.2"}
+
+
+def totp_code():
+    step = int(time.time() // 30)
+    msg = struct.pack(">Q", step)
+    digest = hmac.new(SECRET_BYTES, msg, hashlib.sha1).digest()
+    off = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[off:off + 4])[0] & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def code_body():
+    return {"method": "code", "code": totp_code()}
 OFFER = {"displayID": "monitor", "sdp": "\r\n".join([
     "v=0", "o=- 6003 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0",
     "m=video 9 UDP/TLS/RTP/SAVPF 104", "c=IN IP4 127.0.0.1",
@@ -36,7 +55,7 @@ class DirectProtocol(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.env = dict(os.environ, HOME=tmp.name, TAILREMOTE_SETTINGS_PATH=str(self.root / 'settings.json'))
+        self.env = dict(os.environ, HOME=tmp.name, EGREMOTE_SETTINGS_PATH=str(self.root / 'settings.json'))
 
     @contextlib.contextmanager
     def host(self, mode='on'):
@@ -45,7 +64,7 @@ class DirectProtocol(unittest.TestCase):
             self.proc = proc
             try:
                 self.main, self.direct = map(int, proc.stdout.readline().split())
-                self.env["TAILREMOTE_HOST_PORT"] = str(self.main)
+                self.env["EGREMOTE_HOST_PORT"] = str(self.main)
                 yield
             finally:
                 proc.stdin.close()
@@ -64,6 +83,7 @@ class DirectProtocol(unittest.TestCase):
         hdr.update(headers or {})
         if cookie:
             hdr["Cookie"] = cookie
+        self.last_retry_after = None
         try:
             conn.request(method or ("POST" if body is not None else "GET"), path,
                          None if body is None else json.dumps(body), hdr)
@@ -71,6 +91,9 @@ class DirectProtocol(unittest.TestCase):
             data = response.read()
             if status:
                 self.assertEqual(response.status, status, (path, data))
+            ra = response.getheader("Retry-After")
+            if ra:
+                self.last_retry_after = int(ra)
             if response.status == 302:
                 self.assertEqual(response.getheader('Location'), '/')
                 self.assertEqual(response.getheader('Cache-Control'), 'no-store')
@@ -107,28 +130,28 @@ class DirectProtocol(unittest.TestCase):
 
     def test_link_paths_and_redirects(self):
         with self.host():
-            for path in ('/T/', '/t/', '/T/pair/extra', '/t/A3K9M7/'):
+            # Malformed share links: empty token or a further path segment -> 404.
+            for path in ('/T/', '/t/', '/T/pair/extra', '/t/xxxx/'):
                 self.call(path, status=404)
-            for path in ('/T/A3K9M7', '/t/A3K9M7'):
-                self.assertIsNotNone(self.call(path, status=302)[2])
-            for path in ('/T/pair', '/T/EXPIRED', '/t/123456', '/T/000000', '/t/AAAAAA', '/T/BBBBBB'):
+            # Any well-formed link only 302-redirects to "/"; it never issues a
+            # session cookie. The token part is not validated on the link route.
+            for path in ('/T/pair', '/T/EXPIRED', '/t/123456', '/T/000000',
+                         '/t/AAAAAA', '/T/BBBBBB', f'/T/{SECRET}', f'/t/{SECRET}'):
                 self.assertIsNone(self.call(path, status=302)[2])
-            self.call('/T/A3K9M7', status=429)
             self.assertIsNone(self.call('/T/pair?id=test', status=302)[2])
-            self.call('/api/auth', CODE, status=429)
 
     def test_grant_limit_and_revocation(self):
         with self.host():
-            active = self.call('/api/auth', CODE)[2]
+            active = self.call('/api/auth', code_body())[2]
             sid = self.call('/api/offer', OFFER, cookie=active)[1]['sessionID']
-            oldest = self.call('/api/auth', CODE)[2]
+            oldest = self.call('/api/auth', code_body())[2]
             trusted, _ = self.decide(self.request(True), b'y', True)
             for _ in range(61):
-                self.call('/api/auth', CODE)
+                self.call('/api/auth', code_body())
             subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
-            self.call('/api/auth', CODE)
+            self.call('/api/auth', code_body())
             self.call('/api/device', cookie=oldest)
-            newest = self.call('/api/auth', CODE)[2]
+            newest = self.call('/api/auth', code_body())[2]
             self.call('/api/device', cookie=oldest, status=401)
             self.call('/api/device', cookie=newest)
             self.call('/api/sessions/' + sid + '/stats', cookie=active)
@@ -175,7 +198,7 @@ class DirectProtocol(unittest.TestCase):
         for mode in ('on', 'direct'):
             with self.host(mode):
                 trusted, cookie = self.decide(self.request(True), b'y', True)
-                other = self.call('/api/auth', CODE)[2]
+                other = self.call('/api/auth', code_body())[2]
                 keep = self.call('/api/offer', OFFER, cookie=other)[1]['sessionID']
                 self.call('/api/offer', OFFER, tls=True, cookie=cookie)
                 subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
@@ -192,7 +215,7 @@ class DirectProtocol(unittest.TestCase):
             with self.host('direct'):
                 trusted, cookie = self.decide(self.request(True), b'y', True)
                 self.call('/api/offer', OFFER, tls=True, cookie=cookie)
-                self.env.pop('TAILREMOTE_HOST_PORT')
+                self.env.pop('EGREMOTE_HOST_PORT')
                 settings = {'directNetwork': {'port': self.direct}}
                 (self.root / 'settings.json').write_text(json.dumps(settings))
                 subprocess.run([CLI, 'direct', 'revoke', trusted['credentialId']], env=self.env, check=True)
@@ -208,8 +231,8 @@ class DirectProtocol(unittest.TestCase):
 
     def test_viewer_takeover_across_grants(self):
         with self.host():
-            a = self.call('/api/auth', CODE)[2]
-            b = self.call('/api/auth', CODE)[2]
+            a = self.call('/api/auth', code_body())[2]
+            b = self.call('/api/auth', code_body())[2]
             self.assertNotEqual(a, b)
 
             def offer(cookie, client):
@@ -234,7 +257,7 @@ class DirectProtocol(unittest.TestCase):
 
     def test_once(self):
         with self.host():
-            _, _, other = self.call('/api/auth', CODE)
+            _, _, other = self.call('/api/auth', code_body())
             data, cookie = self.decide(self.request(False), b'o', False)
             self.assertEqual(data, {'ok': True, 'scope': 'once'})
             self.assertFalse(list(self.root.glob('trusted-*')))
@@ -258,7 +281,7 @@ class DirectProtocol(unittest.TestCase):
 
     def test_deny_closes_only_direct_sessions_from_peer(self):
         with self.host():
-            cookie = self.call('/api/auth', CODE)[2]
+            cookie = self.call('/api/auth', code_body())[2]
             self.call('/api/offer', OFFER, cookie=cookie)
             other = self.call('/api/offer', OFFER, cookie=cookie, source='127.0.0.2')[1]['sessionID']
             tail = self.call('/api/offer', OFFER, tailnet=True)[1]['sessionID']
@@ -267,10 +290,11 @@ class DirectProtocol(unittest.TestCase):
 
     def test_deny(self):
         with self.host():
-            _, _, session = self.call('/api/auth', CODE)
+            _, _, session = self.call('/api/auth', code_body())
             handle = self.request(False)
-            for _ in range(5):
+            for _ in range(4):
                 self.call('/api/auth', {}, status=401)
+            self.call('/api/auth', {}, status=429)  # 5th failure locks ~30 s
             self.call('/api/pair-result', handle, status=429)
             self.proc.stdin.write(b'n')
             self.proc.stdin.flush()
@@ -279,16 +303,16 @@ class DirectProtocol(unittest.TestCase):
                     break
                 time.sleep(.01)
             self.call('/api/pair-result', handle, status=403)
-            self.call('/api/auth', CODE, status=403)
+            self.call('/api/auth', code_body(), status=403)
             for i in range(2, 72):
                 self.call('/api/auth', {}, source=f'127.0.0.{i}', status=401)
             for path, body in [('/api/auth-info', None), ('/api/pair-request', DEVICE),
-                               ('/api/auth', CODE), ('/t/A3K9M7', None), ('/api/device', None)]:
+                               ('/api/auth', code_body()), ('/t/xxxx', None), ('/api/device', None)]:
                 self.call(path, body, tls=True, cookie=session, status=403)
-            self.call('/api/auth', CODE, source='127.0.0.2')
+            self.call('/api/auth', code_body(), source='127.0.0.2')
             self.call('/api/device', tailnet=True)
         with self.host():
-            self.call('/api/auth', CODE)
+            self.call('/api/auth', code_body())
 
     def test_tailnet_ice(self):
         for mode in ('off', 'on'):
@@ -309,9 +333,15 @@ class DirectProtocol(unittest.TestCase):
             for name in ('iPad\nIP: guest', 'iPad\x00hidden'):
                 self.call('/api/pair-request', dict(DEVICE, name=name), status=400)
             self.decide(self.request(False), b'x', False, 409)
-            for _ in range(5):
+            for _ in range(4):
                 self.call('/api/auth', {}, status=401)
-            self.call('/api/auth', CODE, status=429)
+            self.call('/api/auth', {}, status=429)  # 5th failure, first-level lock ~30 s
+            self.assertGreaterEqual(self.last_retry_after, 29)
+            self.assertLessEqual(self.last_retry_after, 30)
+            # Locked: even a valid TOTP code is rejected and does not reset the lock.
+            self.call('/api/auth', code_body(), status=429)
+            self.assertGreaterEqual(self.last_retry_after, 29)
+            self.assertLessEqual(self.last_retry_after, 30)
             self.call('/api/pair-request', DEVICE, status=429)
             self.call('/api/pair-result', {}, status=429)
 

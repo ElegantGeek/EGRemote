@@ -513,6 +513,44 @@ body.view-mode {
 #full[data-fullscreen='true'] .icon-exit {
   display: block;
 }
+#toolbar #powerButton {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#toolbar #powerButton::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to top, rgba(239, 68, 68, 0.82), rgba(239, 68, 68, 0.5));
+  opacity: 0;
+  transform: scaleY(var(--hold, 0));
+  transform-origin: center bottom;
+  transition: opacity 0.1s ease;
+  pointer-events: none;
+}
+#toolbar #powerButton > * {
+  position: relative;
+  z-index: 1;
+}
+#toolbar #powerButton.holding::before {
+  opacity: 1;
+}
+#toolbar #powerButton.holding {
+  color: #fff;
+}
+#toolbar #powerButton.armed {
+  background: rgba(239, 68, 68, 0.82);
+  color: #fff;
+}
+#toolbar #powerButton.armed::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
 #toolbar #pinBarButton,
 #toolbar #updateButton {
   width: 30px;
@@ -1991,7 +2029,6 @@ body:not(.touch-mode) .touch-only {
 #keyBar .keyBarArrows button:active {
   background: rgba(255, 255, 255, 0.16);
 }
-body.touch-mode #full,
 body.touch-mode #toolbar .divider {
   display: none;
 }

@@ -36,7 +36,7 @@ bool generate(mbedtls_pk_context& key, std::string& identity) {
     const std::string algorithm = "\x30\x0a\x06\x08\x2a\x86\x48\xce\x3d\x04\x03\x02";
     const std::string curve = "\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01"
                               "\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07";
-    const auto name = der(0x30, der(0x31, der(0x30, "\x06\x03\x55\x04\x03" + der(0x0c, "TailRemote"))));
+    const auto name = der(0x30, der(0x31, der(0x30, "\x06\x03\x55\x04\x03" + der(0x0c, "EGRemote"))));
     const auto validity = der(0x30, der(0x17, "200101000000Z") + der(0x17, "491231235959Z"));
     const auto spki = der(0x30, curve + der(3, std::string(1, '\0') + std::string((char*)point, n)));
     const auto tbs = der(0x30, "\xa0\x03\x02\x01\x02" + der(2, std::string((char*)serial, sizeof(serial))) +

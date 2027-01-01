@@ -1,10 +1,12 @@
 # Windows host
 
-Install via the single-file `TailRemote-windows-x64-setup.exe` installer (or extract the portable `.zip` and run `TailRemote.exe` in the signed-in desktop session). Install Tailscale, connect it to the tailnet and enable HTTPS (or switch to LAN / VPN mode). The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the HTTPS address shown in the panel on another tailnet device.
+Install via the single-file installer: `EGRemote-<version>-windows-x64-setup.exe` (x64) or `EGRemote-<version>-windows-arm64-setup.exe` (arm64, experimental). Only installers are published — no portable `.zip` is released. Install Tailscale, connect it to the tailnet and enable HTTPS (or switch to LAN / VPN / EasyTier mode). The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the HTTPS address shown in the panel on another tailnet device.
+
+> **Windows arm64 note:** Upstream TailRemote officially ships only Windows x64. The arm64 installer is an EGRemote self-ported build/packaging target and has not been verified on real Windows ARM64 hardware; treat it as experimental.
 
 ## Command-line build
 
-Use PowerShell, CMake 3.24+, Visual Studio 2022 C++ Build Tools with the target architecture and a recent Windows 10/11 SDK. The IDE is optional. The build script verifies downloaded SDKs and headers and writes intermediate files under LocalAppData/TailRemoteBuild.
+Use PowerShell, CMake 3.24+, Visual Studio 2022 C++ Build Tools with the target architecture and a recent Windows 10/11 SDK. The IDE is optional. The build script verifies downloaded SDKs and headers and writes intermediate files under LocalAppData/EGRemoteBuild.
 
 ```powershell
 .\windows\build.ps1 -Architecture x64
@@ -20,9 +22,9 @@ Pass `-UnitTests` (or `-Tests`) when building to compile the Windows CTest unit 
 
 ```powershell
 .\windows\build.ps1 -Architecture x64 -UnitTests
-ctest --test-dir "$env:LOCALAPPDATA\TailRemoteBuild\build-x64" -C Release --output-on-failure
+ctest --test-dir "$env:LOCALAPPDATA\EGRemoteBuild\build-x64" -C Release --output-on-failure
 ```
 
-Pass `-HttpTests` to build `tailremote-http-test.exe` for the raw TCP HTTP contract suite in `tests/windows/test_http_contract.py`.
+Pass `-HttpTests` to build `egremote-http-test.exe` for the raw TCP HTTP contract suite in `tests/windows/test_http_contract.py`.
 
 To run the native Win32 panel UI smoke test in an interactive Windows session, run `tests/gui/windows_ui_smoke.ps1`.

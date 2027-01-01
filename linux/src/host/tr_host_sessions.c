@@ -519,7 +519,7 @@ static void compute_virtual_pixels(int logical_w, int logical_h, bool hidpi,
 
 static bool is_virtual_display_id(tr_host_t *host, const char *id) {
     if (!id || !id[0]) return false;
-    if (strcmp(id, "virtual") == 0 || strcmp(id, "TAILREMOTE") == 0 ||
+    if (strcmp(id, "virtual") == 0 || strcmp(id, "EGREMOTE") == 0 ||
         strcmp(id, "VIRTUAL-1") == 0) return true;
     pthread_mutex_lock(&host->mu);
     bool match_headless = host->vdisp.name[0] && strcmp(id, host->vdisp.name) == 0;
@@ -564,7 +564,7 @@ static void apply_virtual_display_request(tr_host_t *host, tailhttp_conn_t *conn
     const tr_display_t *display = find_output(displays, count, out_name);
     tr_display_t synth = {.width = pw, .height = ph, .scale = scale, .refresh_hz = refresh, .headless = true};
     if (!display) {
-        snprintf(synth.id, sizeof(synth.id), "%s", out_name[0] ? out_name : "TAILREMOTE");
+        snprintf(synth.id, sizeof(synth.id), "%s", out_name[0] ? out_name : "EGREMOTE");
         display = &synth;
     }
     bool reconnect = false;

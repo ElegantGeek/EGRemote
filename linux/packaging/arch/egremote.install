@@ -1,0 +1,9 @@
+post_install() {
+    printf '==> Enable the user service with: systemctl --user enable --now egremote-host.service\n'
+    printf '==> If a host firewall is active, allow EGRemote traffic: tcp:7443 (Tailscale Serve), tcp:7444 (Direct mode) + ephemeral WebRTC UDP.\n'
+}
+
+post_upgrade() {
+    printf '==> Reload and restart the user service with: systemctl --user daemon-reload && systemctl --user restart egremote-host.service\n'
+    printf '==> If auto-start was enabled on an earlier version, refresh symlinks with: systemctl --user reenable egremote-host.service\n'
+}

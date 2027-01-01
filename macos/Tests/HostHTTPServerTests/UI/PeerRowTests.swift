@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 private final class PeerWindow: NSWindow {
     var pointer = NSPoint.zero

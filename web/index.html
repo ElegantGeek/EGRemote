@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#09090b" />
     <meta name="apple-itunes-app" content="app-id=6843180609" />
-    <title>TailRemote</title>
+    <title>EGRemote</title>
     <link rel="manifest" href="/viewer.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
@@ -138,7 +138,7 @@
         <div class="connectionCard">
           <div class="connectionBrand">
             <img src="/icon.svg" alt="" width="24" height="24" />
-            <span>TailRemote</span>
+            <span>EGRemote</span>
           </div>
           <div class="connectionBadge" aria-hidden="true">
             <div class="spinner"></div>
@@ -154,12 +154,12 @@
           <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <div class="authCode" role="group" aria-labelledby="connectionTitle">
-              <input id="authToken" type="text" aria-label="1 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit2" type="text" aria-label="2 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit3" type="text" aria-label="3 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit4" type="text" aria-label="4 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit5" type="text" aria-label="5 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
-              <input id="authDigit6" type="text" aria-label="6 / 6" aria-describedby="connectionTitle authError" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="one-time-code" inputmode="text" required />
+              <input id="authToken" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="1 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
+              <input id="authDigit2" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="2 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
+              <input id="authDigit3" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="3 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
+              <input id="authDigit4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="4 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
+              <input id="authDigit5" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="5 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
+              <input id="authDigit6" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="6 / 6" aria-describedby="connectionTitle authError" autocorrect="off" spellcheck="false" autocomplete="one-time-code" required />
             </div>
             <p id="authError" class="authError" role="alert" hidden></p>
           </form>
@@ -242,7 +242,7 @@
           </svg>
         </button>
         <span class="divider" aria-hidden="true"></span>
-        <button id="full" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
+        <button id="full" aria-pressed="false" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
           <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
           </svg>
@@ -250,6 +250,14 @@
             <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
+        </button>
+        <span class="divider" aria-hidden="true"></span>
+        <button id="powerButton" aria-label="Hold to shut down the remote computer" data-i18n-aria="toolbar.powerAria" title="Hold 1.5 seconds to shut down" data-i18n-title="toolbar.powerTitle">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2.25v5.5" />
+            <path d="M10.5 4.05A5 5 0 1 1 5.5 4.05" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.power">Shut down</span>
         </button>
       </nav>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>

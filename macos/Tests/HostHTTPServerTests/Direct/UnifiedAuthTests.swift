@@ -3,7 +3,7 @@ import Foundation
 import Security
 import XCTest
 import os
-@testable import TailRemote
+@testable import EGRemote
 
 private final class TLSProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let spki = OSAllocatedUnfairLock(initialState: "")
@@ -64,7 +64,7 @@ final class UnifiedAuthTests: XCTestCase {
             }
             return .unavailable
         })
-        let config = DirectNetworkConfig(enabled: true, port: preferredPort, token: "A3K9M7")
+        let config = TestTOTP.config(port: preferredPort)
         let controller = await MainActor.run {
             let host = HostController(directDenyList: denyList)
             host.directConfig = config
@@ -120,6 +120,10 @@ final class UnifiedAuthTests: XCTestCase {
         var headers = [String: String]()
         headers["set-cookie"] = http.value(forHTTPHeaderField: "Set-Cookie")
         return WireResponse(status: http.statusCode, headers: headers, body: data)
+    }
+
+    private func totpCode(stepOffset: UInt64 = 0) -> String {
+        Totp.generateCode(secret: TestTOTP.secret, step: Totp.now() + stepOffset) ?? "000000"
     }
 
     func pair(_ decision: PairChoice, tls: Bool = false) async throws -> WireResponse {
@@ -222,7 +226,7 @@ final class UnifiedAuthTests: XCTestCase {
         XCTAssertEqual(trusted.json["scope"] as? String, "persistent")
         let cookie = try trusted.sessionCookie()
         XCTAssertEqual(trusted.headers["set-cookie"], cookie + "; Path=/; HttpOnly; SameSite=Strict")
-        let code = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        let code = try await call("auth", ["method": "code", "code": totpCode()])
         XCTAssertNotEqual(try code.sessionCookie(), cookie)
         await server.stop()
         try await start()
@@ -247,7 +251,7 @@ final class UnifiedAuthTests: XCTestCase {
         let offers = try await [first, second]
         XCTAssertEqual(offers.map(\.status).sorted(), [200, 403])
         let id = try XCTUnwrap(offers.compactMap { $0.json["sessionID"] as? String }.first)
-        let other = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        let other = try await call("auth", ["method": "code", "code": totpCode(stepOffset: 1)])
         let otherDelete = try await call("sessions/\(id)", cookie: other.sessionCookie(), delete: true)
         XCTAssertEqual(otherDelete.status, 403)
         let close = try await call("sessions/\(id)", tls: true, cookie: cookie, delete: true)
@@ -265,12 +269,12 @@ final class UnifiedAuthTests: XCTestCase {
                 for await _ in gate.stream {}
             }
         }
-        let login = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        let login = try await call("auth", ["method": "code", "code": totpCode()])
         var body = try await offer()
         body["clientId"] = "viewer-a"
         let first = try await call("offer", body, cookie: login.sessionCookie())
         XCTAssertEqual(first.status, 200)
-        let other = try await call("auth", ["method": "code", "code": "A3K9M7"])
+        let other = try await call("auth", ["method": "code", "code": totpCode(stepOffset: 1)])
         let second = try await call("offer", body, cookie: other.sessionCookie())
         XCTAssertEqual(second.status, 200)
         let active = await host.media.sessionCount
@@ -288,8 +292,8 @@ final class UnifiedAuthTests: XCTestCase {
         let blocked = try await call("device", cookie: login.sessionCookie())
         XCTAssertEqual(blocked.status, 403)
         try await server.configureDirect(DirectNetworkConfig())
-        try await server.configureDirect(DirectNetworkConfig(enabled: true, port: port, token: "A4K9M7"))
-        let code = try await call("auth", ["method": "code", "code": "A4K9M7"], tls: true)
+        try await server.configureDirect(TestTOTP.config(port: port))
+        let code = try await call("auth", ["method": "code", "code": totpCode()], tls: true)
         XCTAssertEqual(code.status, 403)
         let deniedAgain = try await call("pair-request", client)
         XCTAssertEqual(deniedAgain.status, 403)

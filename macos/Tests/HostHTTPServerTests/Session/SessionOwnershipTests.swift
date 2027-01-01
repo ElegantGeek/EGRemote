@@ -3,7 +3,7 @@ import Foundation
 import CoreVideo
 import WebKit
 import XCTest
-@testable import TailRemote
+@testable import EGRemote
 
 final class SessionOwnershipTests: XCTestCase {
     private let grant = DirectAuthorization()
@@ -67,7 +67,7 @@ final class SessionOwnershipTests: XCTestCase {
     @MainActor
     func testConnectedQualityStatus() async throws {
         let host = HostController()
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: "A3K9M7")
+        host.directConfig = TestTOTP.config(port: 7444)
         let display = try XCTUnwrap(host.displays.list().first?["id"] as? String)
         let peer = WKWebView()
         let offer = try await peer.callAsyncJavaScript("""
@@ -149,7 +149,7 @@ final class SessionOwnershipTests: XCTestCase {
             }
             host.access = TSAccess(url: URL(string: "https://mac.ts.net:7443")!, addresses: ["100.64.0.1"], peers: peers)
         } else {
-            host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: "A3K9M7")
+            host.directConfig = TestTOTP.config(port: 7444)
         }
         let display = try XCTUnwrap(host.displays.list().first?["id"] as? String)
         func sessions() async throws -> [String] {
@@ -185,8 +185,7 @@ final class SessionOwnershipTests: XCTestCase {
     @MainActor
     func testRemotePeerCannotAccessOrDeleteAnotherPeersSession() async throws {
         let host = HostController()
-        let token = "A3K9M7"
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        host.directConfig = TestTOTP.config(port: 7444)
         defer { host.media.endDirectViewers() }
 
         guard let displayID = host.displays.list().first?["id"] as? String else {
@@ -282,8 +281,7 @@ final class SessionOwnershipTests: XCTestCase {
     @MainActor
     func testSameDeviceMultiWindowAndLocalManagementRemainAllowed() async throws {
         let host = HostController()
-        let token = "A3K9M7"
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
+        host.directConfig = TestTOTP.config(port: 7444)
         defer { host.media.endDirectViewers() }
 
         guard let displayID = host.displays.list().first?["id"] as? String else {
