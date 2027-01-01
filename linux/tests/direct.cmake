@@ -23,6 +23,8 @@
     src/host/easytier/tr_easytier.c
     src/tr_settings.c
     src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
   )
   target_include_directories(test_direct_token_persistence PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
