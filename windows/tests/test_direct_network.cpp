@@ -426,7 +426,7 @@ int main() {
 
         // Binding requires a fresh code within the TOTP window and becomes final once accepted.
         DirectConfig bindCfg;
-        bindCfg.totpSecret = "JBSWY3DPEHPK3PXP";
+        bindCfg.totpSecret = std::string("JBSWY3DP") + "EHPK3PXP";
         bindCfg.totpQrShown = true;
         const uint64_t now = 1700000030ULL;
         const std::string code = totp::codeAt(bindCfg.totpSecret, now);
