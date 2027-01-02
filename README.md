@@ -15,7 +15,7 @@
 - 发布标签沿用 egremote-v 加版本号，由 EGR 维护 README/RELEASE 并通过 GitHub Releases 发布
 
 ## 技术栈 / 目录
-- 技术栈：C++20 / Win32（Windows 宿主与面板），C11 / Wayland / OpenGL（Linux 宿主与面板，OpenSSL、PipeWire、libei），Swift / AppKit / VideoToolbox（macOS 宿主与面板），TailRTC / Mbed TLS（WebRTC 与传输），原生 JavaScript 浏览器观看端（9 种语言 i18n），CMake / Ninja / Swift Package Manager / Python 3
+- 技术栈：C++20 / Win32（Windows 宿主与面板）、C11 / Wayland / OpenGL（Linux 宿主与面板，OpenSSL、PipeWire、libei）、Swift / AppKit / VideoToolbox（macOS 宿主与面板）、TailRTC / Mbed TLS（WebRTC 与传输）、原生 JavaScript 浏览器观看端（9 种语言 i18n）、CMake / Ninja / Swift Package Manager / Python 3
 - 关键目录：windows/（host、panel、installer、tests、build.ps1、release.ps1）、linux/（src host/panel/cli、packaging、tests、CMakeLists.txt）、macos/（Sources/EGRemote、Tests、build.sh、release.sh）、web/（浏览器观看端、语言包、全屏与快捷关机）、tailrtc/（传输/编解码库）、shared/、docs/、scripts/、tests/、.github/workflows/（三端构建与发布工作流）
 
 ## 构建与运行
