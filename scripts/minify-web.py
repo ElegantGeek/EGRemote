@@ -401,10 +401,13 @@ def _check_web_dir(web_dir: str) -> int:
         if rc != 0:
             return rc
         if os.path.isdir(os.path.join(web_dir, "i18n")):
-            assert not os.path.exists(os.path.join(full_dir, "i18n")), (
-                "Staged web bundle must not retain external i18n/ directory"
+            assert os.path.isdir(os.path.join(full_dir, "i18n")), (
+                "Staged web bundle must retain the i18n/ locale packs"
             )
             for lang in EXTERNAL_I18N_LOCALES:
+                assert os.path.isfile(os.path.join(full_dir, "i18n", f"{lang}.json")), (
+                    f"Missing bundled i18n pack: {lang}.json"
+                )
                 assert os.path.isfile(os.path.join(export_dir, f"{lang}.json")), (
                     f"Missing exported i18n pack: {lang}.json"
                 )
@@ -573,7 +576,7 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
             return 1
         if export_i18n_dir:
             _export_i18n_packs(packs, export_i18n_dir)
-        shutil.rmtree(i18n_dir)
+        # Keep the locale packs beside index.html so every host serves /i18n locally.
 
     bundled_js = False
     removed_js: set[str] = set()

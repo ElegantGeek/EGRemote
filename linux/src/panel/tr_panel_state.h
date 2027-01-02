@@ -7,7 +7,7 @@
 #include "wol/tr_wol.h"
 
 #ifndef EGREMOTE_VERSION
-#define EGREMOTE_VERSION "2.4.1"
+#define EGREMOTE_VERSION "2.4.2"
 #endif
 
 typedef enum {

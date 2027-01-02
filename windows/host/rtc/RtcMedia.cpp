@@ -531,9 +531,12 @@ VideoPipeline::VideoPipeline(Display display,
                     if (checkThreadInputDesktop().mismatch) return ThreadExit::DesktopSwitch;
                     ++consecutiveErrors;
                     const char* errCode = resolveCaptureErrorCode(isCurrentProcessSessionLocked());
+                    const bool hevcUnavailable = (codec == VideoCodec::H265 &&
+                                                  iterErr.find("No hardware HEVC encoder available") != std::string::npos);
                     std::lock_guard lock(stats->mutex);
                     stats->error = iterErr.empty() ? "Windows capture failed" : iterErr;
-                    stats->errorCode = errCode;
+                    if (hevcUnavailable) stats->errorCode = "hevc-unavailable";
+                    else stats->errorCode = errCode;
                 }
                 if (stop.stop_requested()) return ThreadExit::Stop;
                 if (switchRequested) {

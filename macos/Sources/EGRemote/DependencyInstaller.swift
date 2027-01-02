@@ -401,6 +401,15 @@ final class DependencyInstaller {
             throw InstallerError("EasyTier archive did not contain easytier-core.")
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: core.path)
+        // Normalize to the documented install path so EasyTierManager can find it directly.
+        let canonical = directory.appendingPathComponent("easytier-core")
+        if core.standardizedFileURL != canonical.standardizedFileURL {
+            if FileManager.default.fileExists(atPath: canonical.path) {
+                try FileManager.default.removeItem(at: canonical)
+            }
+            try FileManager.default.copyItem(at: core, to: canonical)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: canonical.path)
+        }
     }
 
     private nonisolated static func locateExecutable(named name: String, in directory: URL) -> URL? {

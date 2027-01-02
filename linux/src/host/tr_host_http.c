@@ -274,6 +274,9 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     bool need_wake = false;
 
     pthread_mutex_lock(&host->mu);
+    const bool secret_changed = want_rotate || !host->direct_token[0] ||
+                                strcmp(host->direct_token, cand_tok) != 0;
+    if (secret_changed) host->last_totp_step = 0;
     snprintf(host->direct_token, sizeof(host->direct_token), "%s", cand_tok);
     host->direct_totp_qr_shown = cand_qr_shown;
     host->direct_totp_bound = cand_bound;

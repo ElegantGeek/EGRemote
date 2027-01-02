@@ -325,6 +325,11 @@ bool Session::answer(const std::string& offer, const std::vector<std::string>& h
         const bool wantMain10 = hdr && display_.hdr && wantH265;
         if (!autoSelect && (requested == "H265" || requested == "HEVC") && !hasHevc) {
             errOut = "Unsupported host codec: " + requested;
+            {
+                std::lock_guard lock(stats->mutex);
+                stats->error = errOut;
+                stats->errorCode = "hevc-unavailable";
+            }
             return false;
         }
         if (!autoSelect && requested != "H264" && requested != "H265" && requested != "HEVC") {
@@ -445,7 +450,7 @@ bool Session::updateStream(std::optional<int> fps, std::optional<int> cap, std::
 bool Session::switchDisplay(Display display, std::optional<int> fps, std::optional<int> cap,
                             std::optional<bool> showCursor,
                             std::optional<std::string> expectedDisplayId, std::optional<bool> dataSaver,
-                            std::optional<PixelSize> previousMode) {
+                            std::optional<PixelSize> previousMode, std::optional<bool> virtualDisplay) {
     std::lock_guard lock(negotiation_);
     if (closed_.load(std::memory_order_acquire) || !rateConfigured_) return false;
     if (expectedDisplayId && display_.id != *expectedDisplayId && display_.id != display.id) return true;
@@ -500,6 +505,7 @@ bool Session::switchDisplay(Display display, std::optional<int> fps, std::option
         std::lock_guard dlock(displayIdMutex_);
         displayId_ = display_.id;
     }
+    if (virtualDisplay) displayVirtual_.store(*virtualDisplay, std::memory_order_release);
     if (textFocus_) textFocus_->cancel();
     input_.release();
     input_.setBounds(display_.bounds);

@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
 import {
-  $, resetRemoteCursor, resolveSlowConnectActions, setTouchCursorShape, syncHdrComposition,
+  $, resetRemoteCursor, resolveHostCaptureCause, resolveSlowConnectActions, setTouchCursorShape, syncHdrComposition,
 } from './overlay.js';
 import { createPresentationWatchdog, createVideoPlaybackController } from './presentation-watchdog.js';
 import { readInboundVideoDiag, summarizeRtcStats } from './rtc-stats.js';
@@ -89,6 +89,31 @@ export function initSession({
   const resetHevcAutoFallback = () => {
     hevcAutoFallback = false;
     hevcTracker.reset();
+  };
+  const fallbackFromHostHevc = () => {
+    if (suppressAutoReconnect || hevcAutoFallback || getPrefs()?.codec !== 'auto') return false;
+    const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
+    if (hostCodecs.length > 0 && !hostCodecs.includes('H264')) return false;
+    hevcAutoFallback = true;
+    hevcTracker.reset();
+    startupRecoveryAttempts = 0;
+    clearAutoReconnect(false);
+    const transfer = getTransfer?.();
+    if (transfer && !transfer.hasActionToast?.()) {
+      transfer.showToast(t('net.switchedH264'), 6000);
+    }
+    connect();
+    return true;
+  };
+  const tryHostHevcFallback = async () => {
+    if (suppressAutoReconnect || hevcAutoFallback || getPrefs()?.codec !== 'auto') return false;
+    try {
+      const status = await api('/api/status');
+      if (resolveHostCaptureCause(status)?.code !== 'hevc-unavailable') return false;
+      return fallbackFromHostHevc();
+    } catch {
+      return false;
+    }
   };
 
   function clearAutoReconnect(resetAttempts = false) {
@@ -554,21 +579,27 @@ export function initSession({
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(() => {
             if (ov()?.hostUpdating || current !== session || pc.connectionState !== 'disconnected') return;
-            scheduleAutoReconnect(t('conn.lost'));
+            void tryHostHevcFallback().then((fellBack) => {
+              if (fellBack || ov()?.hostUpdating || current !== session || pc.connectionState !== 'disconnected') return;
+              scheduleAutoReconnect(t('conn.lost'));
+            });
           }, 1500);
         } else if (pc.connectionState === 'failed') {
           jb.stop();
           presentationWatchdog.stop();
           snapshotRtcStats(pc);
           if (ov()?.hostUpdating) return;
-          if (!scheduleAutoReconnect(t('conn.lost'))) {
-            video.pause();
-            video.srcObject = null;
-            ov()?.showConnection(t('conn.lost'), true, {
-              context: 'WebRTC session',
-              error: `PeerConnection failed (ice=${pc.iceConnectionState || 'unknown'})`,
-            });
-          }
+          void tryHostHevcFallback().then((fellBack) => {
+            if (fellBack || current !== session) return;
+            if (!scheduleAutoReconnect(t('conn.lost'))) {
+              video.pause();
+              video.srcObject = null;
+              ov()?.showConnection(t('conn.lost'), true, {
+                context: 'WebRTC session',
+                error: `PeerConnection failed (ice=${pc.iceConnectionState || 'unknown'})`,
+              });
+            }
+          });
         }
       };
       const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
@@ -653,10 +684,26 @@ export function initSession({
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
-        ov()?.showConnection(t('conn.failed'), true, {
-          context: 'WebRTC signaling',
-          error: error.detail || error.message || `HTTP ${error.status}`,
-        });
+        const detail = error.detail || error.message || `HTTP ${error.status}`;
+        const hevcRejected = /Unsupported host codec:\s*(?:H265|HEVC)/i.test(detail);
+        if (hevcRejected) {
+          const hostCodecs = Array.isArray(host?.codecs) ? host.codecs : [];
+          const canH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
+          ov()?.showConnection(t('conn.hevcUnavailable'), true, {
+            context: 'WebRTC signaling',
+            error: detail,
+            hostErrorCode: 'hevc-unavailable',
+            hostError: detail,
+          });
+          $('fallbackH264Button').hidden = !(canH264 && getPrefs()?.codec !== 'H264');
+          $('dataSaverButton').hidden = true;
+          if (canH264 && getPrefs()?.codec !== 'H264') $('reconnect').hidden = true;
+        } else {
+          ov()?.showConnection(t('conn.failed'), true, {
+            context: 'WebRTC signaling',
+            error: detail,
+          });
+        }
       } else if (!scheduleAutoReconnect(error.detail || error.message)) {
         ov()?.showConnection(t('conn.failed'), true, {
           context: 'WebRTC signaling',
@@ -789,6 +836,7 @@ export function initSession({
     setSuppressAutoReconnect,
     resetStartupRecovery,
     resetHevcAutoFallback,
+    fallbackFromHostHevc,
     claimTab,
     hdrChanged,
     onHdrChange,

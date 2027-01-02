@@ -2,6 +2,7 @@
 #include "HostInternal.h"
 #include "I18n.h"
 #include "Service.h"
+#include "VirtualDisplay.h"
 #include "WinFs.h"
 #include <objbase.h>
 #include <algorithm>
@@ -219,6 +220,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         // Construct Session outside `mutex`.
         std::shared_ptr<Session> session = std::make_shared<Session>(rtc, targetDisplay, fps, cap, showCursor);
+        session->setDisplayVirtualHint(vdd::isVirtualOutput(targetDisplay.name));
         if (!session->valid()) {
             return replyError(res, "TailRTC initialization failed", 400);
         }
@@ -249,7 +251,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 std::lock_guard lock(mutex);
                 if (auto i = sessions.find(key); i != sessions.end()) state.endSession(i);
                 lastSessionError = msg;
-                state.lastSessionErrorCode.clear();
+                state.lastSessionErrorCode =
+                    (msg.find("Unsupported host codec: H265") != std::string::npos ||
+                     msg.find("Unsupported host codec: HEVC") != std::string::npos)
+                        ? "hevc-unavailable"
+                        : "";
                 lastSessionErrorAtMs = GetTickCount64();
             }
             return replyError(res, msg, 400);
@@ -373,7 +379,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             auto d = std::find_if(outputs.begin(), outputs.end(), [&](const auto& disp) { return disp.id == displayID; });
             if (d == outputs.end()) return replyError(res, "Display unavailable", 404);
             const Display targetDisplay = *d;
-            if (!session->switchDisplay(targetDisplay, opts.fps, opts.cap, opts.showCursor, std::nullopt, opts.dataSaver)) {
+            if (!session->switchDisplay(targetDisplay, opts.fps, opts.cap, opts.showCursor, std::nullopt,
+                                        opts.dataSaver, std::nullopt, vdd::isVirtualOutput(targetDisplay.name))) {
                 return replyError(res, session->expired() ? "Session closed" : "Could not switch display",
                                   session->expired() ? 404 : 500);
             }
@@ -386,6 +393,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             std::string sdp, ansErr;
             if (!session->answer(bodyDoc.root().str("sdp"), hostIPs, true, sdp, ansErr, "", "", sessDirect)) {
                 return replyError(res, ansErr, 400);
+            }
+            {
+                std::lock_guard lock(mutex);
+                lastSessionError.clear();
+                state.lastSessionErrorCode.clear();
             }
             auto outDoc = MutJsonDoc::object();
             outDoc.root().set("sdp", sdp);

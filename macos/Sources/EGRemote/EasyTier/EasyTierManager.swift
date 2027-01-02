@@ -31,6 +31,7 @@ final class EasyTierManager {
 
     private var process: Process?
     private var terminationObserver: NSObjectProtocol?
+    private var drainedPipes: [Pipe] = []
 
     var configPath: String? {
         get { UserDefaults.standard.string(forKey: "EasyTierConfigPath") }
@@ -48,6 +49,19 @@ final class EasyTierManager {
     static func resolveBinary() -> String? {
         for path in bundledSearchPaths {
             if FileManager.default.isExecutableFile(atPath: path) { return path }
+        }
+        // One-click archives may keep easytier-core in a nested architecture folder.
+        if let enumerator = FileManager.default.enumerator(
+            at: installDirectoryURL,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for case let item as URL in enumerator {
+                if item.lastPathComponent == "easytier-core",
+                   FileManager.default.isExecutableFile(atPath: item.path) {
+                    return item.path
+                }
+            }
         }
         // PATH lookup via `which easytier-core`.
         let which = Process()
@@ -82,7 +96,23 @@ final class EasyTierManager {
         onChange?()
     }
 
+    private func drain(_ pipe: Pipe) {
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            if handle.availableData.isEmpty {
+                handle.readabilityHandler = nil
+            }
+        }
+    }
+
+    private func stopDrainingPipes() {
+        for pipe in drainedPipes {
+            pipe.fileHandleForReading.readabilityHandler = nil
+        }
+        drainedPipes.removeAll()
+    }
+
     func start() {
+        stopDrainingPipes()
         guard let binary = detectedBinary ?? Self.resolveBinary() else {
             state = .notInstalled
             onChange?()
@@ -109,6 +139,7 @@ final class EasyTierManager {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.stopDrainingPipes()
                 self.process = nil
                 let code = proc.terminationStatus
                 self.lastExitCode = code
@@ -119,9 +150,13 @@ final class EasyTierManager {
         do {
             try proc.run()
             process = proc
+            drainedPipes = [stdout, stderr]
+            drain(stdout)
+            drain(stderr)
             state = .running
             lastExitCode = nil
         } catch {
+            stopDrainingPipes()
             process = nil
             state = .failed(1)
             lastExitCode = 1
@@ -132,6 +167,7 @@ final class EasyTierManager {
     func stop() {
         guard let proc = process else { return }
         proc.terminate()
+        stopDrainingPipes()
         process = nil
         state = .stopped
         onChange?()
@@ -141,6 +177,7 @@ final class EasyTierManager {
         if let terminationObserver {
             NotificationCenter.default.removeObserver(terminationObserver)
         }
+        stopDrainingPipes()
         process?.terminate()
     }
 }

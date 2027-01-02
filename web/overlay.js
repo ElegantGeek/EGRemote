@@ -115,12 +115,14 @@ export function resolveSlowConnectActions({
   codecPref = 'auto',
   dataSaver = false,
   canH264 = true,
+  hostErrorCode = '',
 } = {}) {
   const iceReady = ice === 'connected' || ice === 'completed';
   const decodeStalled = iceReady && pkts > 0 && decoded === 0;
+  const hostHevcUnavailable = iceReady && hostErrorCode === 'hevc-unavailable';
   const isHevc = /h265|hevc/i.test(codecMime || '') || (!codecMime && codecPref === 'H265');
   const alreadyH264 = codecPref === 'H264' || /h264/i.test(codecMime || '');
-  const showFallbackH264 = Boolean(decodeStalled && isHevc && canH264 && !alreadyH264);
+  const showFallbackH264 = Boolean(((decodeStalled && isHevc) || hostHevcUnavailable) && canH264 && !alreadyH264);
   return {
     showDataSaver: !dataSaver && !showFallbackH264,
     showFallbackH264,
@@ -139,12 +141,27 @@ export function shouldProbeHostCaptureCause(aiDiag) {
 }
 
 export function resolveHostCaptureCause(status) {
+  const sessionRows = Array.isArray(status?.sessions) ? status.sessions : [];
+  const hevcRow = sessionRows.find((row) =>
+    row && (row.errorCode === 'hevc-unavailable' ||
+      (typeof row.error === 'string' && /No hardware HEVC encoder available/i.test(row.error))));
+  const lastError = typeof status?.lastSessionError === 'string' ? status.lastSessionError : '';
+  const hevcUnavailable = status?.lastSessionErrorCode === 'hevc-unavailable' ||
+    /No hardware HEVC encoder available/i.test(lastError) || Boolean(hevcRow);
+  if (hevcUnavailable) {
+    return {
+      code: 'hevc-unavailable',
+      message: t('conn.hevcUnavailable'),
+      canFallbackH264: true,
+      rawError: hevcRow?.error || lastError || 'No hardware HEVC encoder available',
+    };
+  }
   if (status?.lastSessionErrorCode === 'session-locked') {
     return {
       code: 'session-locked',
       message: t('conn.sessionLocked'),
       canUnlock: status.canUnlock === true,
-      rawError: typeof status.lastSessionError === 'string' ? status.lastSessionError : '',
+      rawError: lastError,
     };
   }
   return null;
@@ -519,7 +536,7 @@ export function initOverlay({
         const host = getHost();
         const parts = [
           /^(H\.?265|HEVC)$/.test(name) ? (curSession.hdr ? 'H.265 HDR' : 'H.265') : name,
-          host && !host.supportsQualityMode ? 'TailVision off' : null,
+          host && !host.supportsQualityMode ? t('hud.tailVisionOff') : null,
           fps !== null ? fps + ' fps' : null,
           rtt !== null ? rtt + ' ms' : null,
           relayLabel,
@@ -613,9 +630,10 @@ export function initOverlay({
         void probeHostCaptureCause(true).then((cause) => {
           if (seq !== connectionShowSeq || hostUpdating || $('connection').hidden || !$('connection').classList.contains('failed')) return;
           if (!cause) return;
+          if (cause.code === 'hevc-unavailable' && session?.fallbackFromHostHevc?.()) return;
           $('connectionTitle').textContent = cause.message;
           $('dataSaverButton').hidden = true;
-          $('fallbackH264Button').hidden = true;
+          $('fallbackH264Button').hidden = cause.code !== 'hevc-unavailable';
           $('reconnect').hidden = false;
           if (cause.code === 'session-locked') showLocked(cause.canUnlock);
           if (lastAIDiag === aiDiag) {
@@ -689,19 +707,21 @@ export function initOverlay({
         if (isStale()) return;
       }
       const sub = $('connectionSub');
+      let hostCause = null;
       if (ice !== 'connected' && ice !== 'completed') {
         sub.textContent = t('conn.diagIce');
       } else if (pkts === 0) {
-        const cause = await probeHostCaptureCause();
+        hostCause = await probeHostCaptureCause();
         if (isStale()) return;
-        if (cause) {
-          sub.textContent = cause.message;
+        if (hostCause?.code === 'hevc-unavailable' && session?.fallbackFromHostHevc?.()) return;
+        if (hostCause && hostCause.code !== 'hevc-unavailable') {
+          sub.textContent = hostCause.message;
           sub.hidden = false;
           $('dataSaverButton').hidden = true;
           $('fallbackH264Button').hidden = true;
           return;
         }
-        sub.textContent = t('conn.diagNoVideo');
+        sub.textContent = hostCause ? hostCause.message : t('conn.diagNoVideo');
       } else {
         sub.textContent = t('conn.diagDecode');
       }
@@ -719,11 +739,20 @@ export function initOverlay({
             codecPref: prefs.codec,
             dataSaver: prefs.dataSaver,
             canH264,
+            hostErrorCode: hostCause?.code || '',
           })
         : { showDataSaver: false, showFallbackH264: false };
       $('dataSaverButton').hidden = !actions.showDataSaver;
       $('fallbackH264Button').hidden = !actions.showFallbackH264;
-      if (actions.showFallbackH264) {
+      if (actions.showFallbackH264 && hostCause?.code === 'hevc-unavailable') {
+        lastAIDiag = {
+          context: 'WebRTC video stream',
+          error: hostCause.rawError || 'No hardware HEVC encoder available',
+          hostErrorCode: hostCause.code,
+          hostError: hostCause.rawError,
+        };
+        $('copyForAI').hidden = false;
+      } else if (actions.showFallbackH264) {
         lastAIDiag = { context: 'WebRTC video stream', error: 'HEVC video received but no frames decoded' };
         $('copyForAI').hidden = false;
       }

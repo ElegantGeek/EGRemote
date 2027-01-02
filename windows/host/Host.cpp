@@ -333,6 +333,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     auto applyDirectConfigLocked = [&](const DirectConfig& next, bool persist, std::string* applyErr = nullptr,
                                        std::vector<std::shared_ptr<Session>>* revoked = nullptr) -> bool {
         auto publishLocked = [&] {
+            if (next.totpSecret != directCfg.totpSecret) state.auth.lastTotpStep = 0;
             if (revoked && ((!next.enabled && directCfg.enabled) || next.totpSecret != directCfg.totpSecret)) {
                 state.auth.resetSessions();
                 for (auto it = sessions.begin(); it != sessions.end();) {
@@ -559,6 +560,12 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             bool hasSessions = false;
             if (++ticks % 5 == 0) {
                 std::vector<std::shared_ptr<Session>> expired;
+                struct ActiveDisplaySnapshot {
+                    std::shared_ptr<Session> session;
+                    std::string displayId;
+                    bool virtualDisplay = false;
+                };
+                std::vector<ActiveDisplaySnapshot> activeDisplays;
                 bool shouldRestore = false;
                 {
                     std::lock_guard lock(mutex);
@@ -570,6 +577,9 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                             expired.push_back(std::move(it->second.session));
                             it = state.endSession(it);
                         } else {
+                            activeDisplays.push_back({it->second.session,
+                                                      it->second.session->currentDisplayId(),
+                                                      it->second.session->currentDisplayIsVirtual()});
                             ++it;
                         }
                     }
@@ -579,6 +589,36 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                         if (!idleSince) idleSince=now;
                         if (now-*idleSince >= std::chrono::seconds(3)) {
                             shouldRestore = true;
+                        }
+                    }
+                }
+                // Follow display topology changes: migrate live sessions when their
+                // display ID disappears (e.g. the virtual display was recreated).
+                if (!activeDisplays.empty()) {
+                    const auto outputs = state.available();
+                    if (!outputs.empty()) {
+                        for (const auto& item : activeDisplays) {
+                            const bool stillPresent = std::any_of(outputs.begin(), outputs.end(),
+                                [&](const Display& d) { return d.id == item.displayId; });
+                            if (stillPresent) continue;
+                            const Display* replacement = nullptr;
+                            if (item.virtualDisplay) {
+                                for (const auto& d : outputs) {
+                                    if (vdd::isVirtualOutput(d.name)) { replacement = &d; break; }
+                                }
+                            }
+                            if (!replacement) {
+                                for (const auto& d : outputs) {
+                                    if (d.primary) { replacement = &d; break; }
+                                }
+                            }
+                            if (!replacement) replacement = &outputs.front();
+                            const Display next = *replacement;
+                            if (item.session->switchDisplay(next, std::nullopt, std::nullopt, std::nullopt,
+                                                           item.displayId, std::nullopt, std::nullopt,
+                                                           vdd::isVirtualOutput(next.name))) {
+                                item.session->displayChanged();
+                            }
                         }
                     }
                 }

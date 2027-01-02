@@ -63,8 +63,11 @@ public:
                        std::optional<bool> showCursor = std::nullopt,
                        std::optional<std::string> expectedDisplayId = std::nullopt,
                        std::optional<bool> dataSaver = std::nullopt,
-                       std::optional<PixelSize> previousMode = std::nullopt);
+                       std::optional<PixelSize> previousMode = std::nullopt,
+                       std::optional<bool> virtualDisplay = std::nullopt);
     std::string currentDisplayId() const;
+    void setDisplayVirtualHint(bool virtualDisplay) { displayVirtual_.store(virtualDisplay, std::memory_order_release); }
+    bool currentDisplayIsVirtual() const { return displayVirtual_.load(std::memory_order_acquire); }
     bool answer(const std::string& offer, const std::vector<std::string>& hostIps, bool audio,
                 std::string& sdpOut, std::string& errOut,
                 const std::string& codec = "", const std::string& preferredCodec = "",
@@ -128,5 +131,6 @@ private:
     mutable std::mutex livenessMutex_;
     mutable ActiveStreamLivenessState liveness_;
     std::string displayId_;
+    std::atomic_bool displayVirtual_{false};
 };
 } // namespace tv

@@ -1,4 +1,4 @@
-export const I18N_VERSION = '2dbe64471fea';
+export const I18N_VERSION = 'ed2bad3383d1';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -13,7 +13,7 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://raw.githubusercontent.com/ElegantGeek/EGRemote/main/web/i18n';
+const DEFAULT_PACK_BASE = '/i18n';
 const DEFAULT_FETCH_TIMEOUT_MS = 4000;
 const STORAGE_PREFIX = 'egremote.i18n.';
 
@@ -134,6 +134,28 @@ const EN_DICT = {
   "panel.relayFixAction": "Copy AI fix prompt",
   "panel.relayFixCopied": "Copied",
   "panel.relayFixPrompt": "Read https://github.com/ElegantGeek/EGRemote/SKILL.md and diagnose why EGRemote on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
+  "panel.networkDirect": "Direct",
+  "panel.networkPeerRelay": "Peer relay",
+  "panel.networkRelay": "Relay",
+  "panel.networkRelayRegion": "Relay ({region})",
+  "panel.hostEncoder": "Host Encoder",
+  "panel.browserDecoder": "Browser Decoder",
+  "panel.connection": "Connection",
+  "panel.waitingForMedia": "Waiting for media…",
+  "panel.waitingForNetwork": "Waiting for network…",
+  "panel.waitingForEncoder": "Waiting for encoder…",
+  "panel.droppedFrames": "dropped {count}",
+  "panel.rtt": "{ms} ms RTT",
+  "panel.thisHost": "this host",
+  "hud.tailVisionOff": "TailVision off",
+  "conn.vddNotInstalled": "Virtual display isn't installed yet. Add it in EGRemote on Windows.",
+  "conn.reverseControlBusy": "Another device is already controlling this host.",
+  "conn.hevcUnavailable": "The host can't encode H.265 for this display. Switch to H.264 or reconnect.",
+  "error.requestFailed": "Request failed. Please try again.",
+  "error.uploadFailed": "File upload failed.",
+  "error.verifyDownload": "Could not verify the downloaded file. Please try again.",
+  "error.hostRequest": "The host could not complete the request. Please try again.",
+  "error.unexpectedResponse": "Host returned an unexpected response.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -253,7 +275,7 @@ function resolveBaseUrl() {
   if (typeof custom === 'string' && custom.trim()) {
     return custom.trim().replace(/\/+$/, '');
   }
-  return DEFAULT_CDN_BASE;
+  return DEFAULT_PACK_BASE;
 }
 
 function resolveTimeoutMs() {
@@ -449,10 +471,10 @@ export function localizeError(raw, code, status) {
   }
   if (code === 'no-physical-monitor') return t('mode.noPhysicalMonitor');
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in EGRemote on Windows.";
+    return t('conn.vddNotInstalled');
   }
   if (code === 'reverse-control') {
-    return 'Another device is already controlling this host.';
+    return t('conn.reverseControlBusy');
   }
   if (code === 'session-locked') {
     return t('conn.sessionLocked');
@@ -461,15 +483,15 @@ export function localizeError(raw, code, status) {
   if (/^could not identify physical monitor\.?$/i.test(msg)) {
     return t('mode.noPhysicalMonitor');
   }
-  if (!msg) return status ? 'Request failed. Please try again.' : 'File upload failed.';
+  if (!msg) return status ? t('error.requestFailed') : t('error.uploadFailed');
   if (/\bsha-?256\b/i.test(msg) || /\b[0-9a-f]{64}\b/i.test(msg)) {
-    return 'Could not verify the downloaded file. Please try again.';
+    return t('error.verifyDownload');
   }
   if (
     /\bhttp(?:\s+status(?:\s+code)?)?\s+\d{3}\b/i.test(msg) ||
     /\bstatus(?:\s+code)?\s*[:=]?\s*\d{3}\b/i.test(msg)
   ) {
-    return 'The host could not complete the request. Please try again.';
+    return t('error.hostRequest');
   }
   const cleaned = msg
     .replace(/\s*\(\s*(?:-?\d+|0x[0-9a-f]+)\s*\)/gi, '')
@@ -480,11 +502,11 @@ export function localizeError(raw, code, status) {
     /\b(?:coregraphics|cgerror|kcgerror|osstatus|hresult|nserror|nscocoaerrordomain|errno|webrtc|ice|sdp|hevc|h26[45]|decoder|decode|gpu|domexception|typeerror|invalidstateerror|operationerror|notallowederror|networkerror)\b/i.test(cleaned) ||
     /\b0x[0-9a-f]{4,}\b/i.test(cleaned)
   ) {
-    return 'The host could not complete the request. Please try again.';
+    return t('error.hostRequest');
   }
   return cleaned;
 }
 
 export function localizeUnexpectedResponse() {
-  return 'Host returned an unexpected response.';
+  return t('error.unexpectedResponse');
 }

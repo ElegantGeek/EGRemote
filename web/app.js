@@ -60,8 +60,8 @@ const DEFAULTS = {
 
 startViewer();
 
-function startViewer() {
-  initLanguage();
+async function startViewer() {
+  await initLanguage();
   const codecQuery = new URLSearchParams(location.search).get('codec')?.toLowerCase();
   const debugCodec = codecQuery === 'h264' ? 'H264' : codecQuery === 'h265' ? 'H265' : 'auto';
   document.body.classList.add('view-mode');
@@ -574,7 +574,13 @@ function startViewer() {
         const status = await api('/api/status');
         if (getCurrent() !== activeSession || !isSelectionCurrent(gen)) return;
         host = status;
-        const next = display ? status.displays.find((d) => d.id === display.id) : null;
+        const activeRow = Array.isArray(status.sessions)
+          ? status.sessions.find((row) => row && row.id === activeSession.id)
+          : null;
+        const hostNext = activeRow?.displayId
+          ? status.displays.find((d) => d.id === activeRow.displayId)
+          : null;
+        const next = hostNext || (display ? status.displays.find((d) => d.id === display.id) : null);
         if (next) {
           await selectDisplay(next, false, beginSelection(), false);
         } else {

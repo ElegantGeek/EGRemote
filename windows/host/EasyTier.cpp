@@ -126,6 +126,7 @@ Status snapshot() {
     Manager& m = manager();
     std::lock_guard lock(m.mu);
     const std::wstring exePath = resolveExeWide();
+    if (m.configPath.empty()) m.configPath = readPersistedConfig();
     Status s;
     s.exePath = exePath.empty() ? std::string() : i18n::toUtf8(exePath);
     s.installed = !s.exePath.empty();

@@ -523,12 +523,18 @@ actor HostHTTPServer {
         if path == "/" || path.hasPrefix("/display/") {
             return ("index.html", "text/html; charset=utf-8")
         }
+        if path.hasPrefix("/i18n/") {
+            let file = String(path.dropFirst("/i18n/".count))
+            guard !file.isEmpty, !file.contains("/"), file.hasSuffix(".json") else { return nil }
+            return ("i18n/" + file, "application/json; charset=utf-8")
+        }
         // The bundle ships flat, read-only web assets.
         let file = String(path.dropFirst())
         guard !file.contains("/") else { return nil }
         switch (file as NSString).pathExtension {
         case "js": return (file, "text/javascript")
         case "css": return (file, "text/css")
+        case "json": return (file, "application/json; charset=utf-8")
         case "svg": return (file, "image/svg+xml")
         case "webmanifest": return (file, "application/manifest+json")
         case "png": return (file, "image/png")

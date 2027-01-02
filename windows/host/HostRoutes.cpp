@@ -366,6 +366,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 .set("fps", d.fps)
                 .set("framesEncoded", d.framesEncoded);
             item.set("displayId", d.displayId);
+            if (!d.error.empty()) item.set("error", d.error);
+            if (!d.errorCode.empty()) item.set("errorCode", d.errorCode);
             for (const auto& output : outputs) {
                 if (output.id != d.displayId) continue;
                 item.set("sourceWidth", int(output.bounds.right - output.bounds.left))

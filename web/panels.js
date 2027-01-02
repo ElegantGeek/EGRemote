@@ -572,7 +572,7 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
   };
   const fillAuth = (text, index) => {
     editAuth();
-    const code = text.trim().replace(/\D/g, '');
+    const code = text.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length > 6) {
       resetCode(true);
       return;
@@ -591,7 +591,6 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
     cell.addEventListener('compositionend', () => { authComposing = false; fillAuth(cell.value, index); });
     cell.oninput = event => {
       if (!authComposing && !event.isComposing) fillAuth(event.data || cell.value, index);
-      if (cell.value && index < 5) authCells[index + 1].focus();
     };
     cell.onpaste = event => {
       event.preventDefault();
