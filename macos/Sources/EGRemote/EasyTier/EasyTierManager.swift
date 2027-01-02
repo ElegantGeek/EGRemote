@@ -111,7 +111,15 @@ final class EasyTierManager {
         drainedPipes.removeAll()
     }
 
+    private func clearTerminationObserver() {
+        if let terminationObserver {
+            NotificationCenter.default.removeObserver(terminationObserver)
+            self.terminationObserver = nil
+        }
+    }
+
     func start() {
+        clearTerminationObserver()
         stopDrainingPipes()
         guard let binary = detectedBinary ?? Self.resolveBinary() else {
             state = .notInstalled
@@ -138,7 +146,8 @@ final class EasyTierManager {
             forName: Process.didTerminateNotification, object: proc, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.process === proc else { return }
+                self.clearTerminationObserver()
                 self.stopDrainingPipes()
                 self.process = nil
                 let code = proc.terminationStatus
@@ -156,6 +165,7 @@ final class EasyTierManager {
             state = .running
             lastExitCode = nil
         } catch {
+            clearTerminationObserver()
             stopDrainingPipes()
             process = nil
             state = .failed(1)
@@ -166,9 +176,11 @@ final class EasyTierManager {
 
     func stop() {
         guard let proc = process else { return }
+        clearTerminationObserver()
         proc.terminate()
         stopDrainingPipes()
         process = nil
+        lastExitCode = nil
         state = .stopped
         onChange?()
     }

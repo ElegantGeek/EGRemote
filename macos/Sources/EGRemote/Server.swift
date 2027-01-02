@@ -284,7 +284,6 @@ actor HostHTTPServer {
 
         if !config.enabled {
             auth.reset()
-            lastTotpStep = 0
             directConfig = config
             clearAllAuthFailures()
             await stopDirect()

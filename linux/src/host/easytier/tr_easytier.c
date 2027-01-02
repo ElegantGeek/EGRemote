@@ -230,6 +230,16 @@ bool tr_easytier_start(const char *config_path, char *err, size_t err_cap) {
     return true;
 }
 
+static bool wait_for_pid_exit(pid_t pid, int attempts, useconds_t delay_us) {
+    for (int i = 0; i < attempts; ++i) {
+        int status = 0;
+        pid_t r = waitpid(pid, &status, WNOHANG);
+        if (r == pid || (r < 0 && errno == ECHILD)) return true;
+        usleep(delay_us);
+    }
+    return false;
+}
+
 bool tr_easytier_stop(char *err, size_t err_cap) {
     if (err_cap > 0) err[0] = '\0';
     pthread_mutex_lock(&g_et.mu);
@@ -241,25 +251,38 @@ bool tr_easytier_stop(char *err, size_t err_cap) {
         return false;
     }
 
-    if (kill(g_et.pid, SIGTERM) != 0) {
+    const pid_t pid = g_et.pid;
+    if (kill(pid, SIGTERM) != 0 && errno != ESRCH) {
         set_error_locked(&g_et, "Failed to signal the EasyTier process.");
         snprintf(err, err_cap, "%s", g_et.error);
         pthread_mutex_unlock(&g_et.mu);
         return false;
     }
 
-    /* Wait briefly for a graceful exit; leave it tracked if it lingers. */
-    for (int i = 0; i < 20; ++i) {
-        int status = 0;
-        pid_t r = waitpid(g_et.pid, &status, WNOHANG);
-        if (r == g_et.pid) {
-            g_et.has_exit_code = true;
-            g_et.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-            g_et.pid = 0;
-            break;
+    /* Give the core a short grace period, then force-kill it so "stop"
+       cannot report success while the process is still running. */
+    bool exited = wait_for_pid_exit(pid, 20, 100 * 1000);
+    if (!exited) {
+        if (kill(pid, SIGKILL) != 0 && errno != ESRCH) {
+            set_error_locked(&g_et, "Failed to stop the EasyTier process.");
+            snprintf(err, err_cap, "%s", g_et.error);
+            pthread_mutex_unlock(&g_et.mu);
+            return false;
         }
-        usleep(100 * 1000);
+        exited = wait_for_pid_exit(pid, 20, 50 * 1000);
     }
+    if (!exited) {
+        set_error_locked(&g_et, "EasyTier did not stop.");
+        snprintf(err, err_cap, "%s", g_et.error);
+        pthread_mutex_unlock(&g_et.mu);
+        return false;
+    }
+
+    /* Intentional stop is not an abnormal exit; do not show "Stopped (exit 1)"
+       in the host panel after pressing Stop. */
+    g_et.pid = 0;
+    g_et.has_exit_code = false;
+    g_et.exit_code = -1;
     g_et.error[0] = '\0';
     pthread_mutex_unlock(&g_et.mu);
     return true;

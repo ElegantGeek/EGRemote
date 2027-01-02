@@ -15,6 +15,7 @@ namespace {
 constexpr const wchar_t* kExeName = L"easytier-core.exe";
 
 struct Manager {
+    std::mutex opMu; // Serializes start/stop/shutdown lifecycle operations.
     std::mutex mu;
     std::wstring configPath; // Wide persisted TOML path
     PROCESS_INFORMATION pi{};
@@ -86,11 +87,12 @@ void closeProcessHandles(Manager& m) {
     m.pi = PROCESS_INFORMATION{};
 }
 
-void monitorThread(Manager& m) {
-    WaitForSingleObject(m.pi.hProcess, INFINITE);
+void monitorThread(Manager& m, HANDLE process) {
+    WaitForSingleObject(process, INFINITE);
     DWORD code = 0;
-    GetExitCodeProcess(m.pi.hProcess, &code);
+    GetExitCodeProcess(process, &code);
     std::lock_guard lock(m.mu);
+    if (m.pi.hProcess != process) return;
     m.running = false;
     m.hasExitCode = true;
     m.exitCode = static_cast<int>(code);
@@ -161,29 +163,44 @@ bool setConfigPath(const std::string& utf8ConfigPath, std::string* error) {
 
 bool start(std::string* error) {
     Manager& m = manager();
-    std::lock_guard lock(m.mu);
-    if (m.running) {
-        if (error) *error = "EasyTier core is already running.";
-        return false;
+    std::lock_guard op(m.opMu);
+    {
+        std::lock_guard lock(m.mu);
+        if (m.running) {
+            if (error) *error = "EasyTier core is already running.";
+            return false;
+        }
+    }
+    // A previous child may have exited on its own. Finish its monitor thread
+    // before replacing the process handles.
+    if (m.monitor.joinable()) m.monitor.join();
+    {
+        std::lock_guard lock(m.mu);
+        closeProcessHandles(m);
     }
     const std::wstring exePath = resolveExeWide();
     if (exePath.empty()) {
         if (error) *error = "easytier-core.exe was not found on this machine.";
         return false;
     }
-    if (m.configPath.empty()) m.configPath = readPersistedConfig();
-    if (m.configPath.empty()) {
+    std::wstring configPath;
+    {
+        std::lock_guard lock(m.mu);
+        if (m.configPath.empty()) m.configPath = readPersistedConfig();
+        configPath = m.configPath;
+    }
+    if (configPath.empty()) {
         if (error) *error = "No EasyTier TOML config has been selected.";
         return false;
     }
-    if (!isRegularFile(m.configPath)) {
+    if (!isRegularFile(configPath)) {
         if (error) *error = "The selected EasyTier config file no longer exists.";
         return false;
     }
 
     // Command line: "<exe>" -c "<toml>". CreateProcessW mutates the command line
     // buffer, so build it as a standalone writable wstring.
-    std::wstring cmd = L"\"" + exePath + L"\" -c \"" + m.configPath + L"\"";
+    std::wstring cmd = L"\"" + exePath + L"\" -c \"" + configPath + L"\"";
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(L'\0');
 
@@ -195,52 +212,68 @@ bool start(std::string* error) {
                                     nullptr, nullptr, &si, &pi);
     if (!created) {
         const DWORD code = GetLastError();
+        std::lock_guard lock(m.mu);
         m.lastError = errorText(code);
         if (error) *error = m.lastError;
         return false;
     }
+    std::lock_guard lock(m.mu);
     m.pi = pi;
     m.running = true;
     m.hasExitCode = false;
     m.exitCode = 0;
     m.lastError.clear();
-    if (m.monitor.joinable()) m.monitor.join();
-    m.monitor = std::thread(monitorThread, std::ref(m));
+    m.monitor = std::thread(monitorThread, std::ref(m), pi.hProcess);
     return true;
 }
 
 bool stop(std::string* error) {
     Manager& m = manager();
+    std::lock_guard op(m.opMu);
+    bool wasRunning = false;
     {
         std::lock_guard lock(m.mu);
-        if (!m.running) {
-            if (error) error->clear();
-            return true;
-        }
-        if (m.pi.hProcess) {
+        wasRunning = m.running;
+        if (wasRunning && m.pi.hProcess) {
             TerminateProcess(m.pi.hProcess, 1);
-            WaitForSingleObject(m.pi.hProcess, 5000);
+            if (WaitForSingleObject(m.pi.hProcess, 5000) != WAIT_OBJECT_0) {
+                m.lastError = "EasyTier did not stop.";
+                if (error) *error = m.lastError;
+                return false;
+            }
         }
-        m.running = false;
-        m.hasExitCode = true;
-        m.exitCode = 1;
     }
     if (m.monitor.joinable()) m.monitor.join();
-    std::lock_guard lock(m.mu);
-    closeProcessHandles(m);
+    {
+        std::lock_guard lock(m.mu);
+        closeProcessHandles(m);
+        if (wasRunning) {
+            m.running = false;
+            m.hasExitCode = false;
+            m.exitCode = -1;
+        }
+    }
+    if (error) error->clear();
     return true;
 }
 
 void shutdownAll() {
     Manager& m = manager();
+    std::lock_guard op(m.opMu);
+    bool wasRunning = false;
     {
         std::lock_guard lock(m.mu);
-        if (m.running && m.pi.hProcess) TerminateProcess(m.pi.hProcess, 1);
+        wasRunning = m.running;
+        if (wasRunning && m.pi.hProcess) TerminateProcess(m.pi.hProcess, 1);
     }
     if (m.monitor.joinable()) m.monitor.join();
     std::lock_guard lock(m.mu);
     closeProcessHandles(m);
-    m.running = false;
+    if (wasRunning) {
+        m.running = false;
+        m.hasExitCode = false;
+        m.exitCode = -1;
+    }
 }
 
 } // namespace tv::easytier
