@@ -9,6 +9,7 @@
 #include "Power.h"
 #include "EasyTier.h"
 #include "WinFs.h"
+#include "SettingsStore.h"
 #include <objbase.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -248,6 +249,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         const auto cachedPeers =
             (!isDirect && !localLans.empty()) ? wol::loadCachedPeers() : decltype(wol::loadCachedPeers()){};
         const std::string skippedVer = hostLocal ? skippedUpdateVersion() : std::string{};
+        const bool useProxy = hostLocal ? tv::settings::useSystemProxy() : true;
         const auto updateSnap = updaterMgr.snapshot();
         const auto instSnap = installers.snapshot();
         // After a Tailscale install completes, re-probe the CLI once on this local status
@@ -453,6 +455,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         if (hostLocal) {
             payload.set("skippedUpdateVersion", skippedVer);
+            payload.set("useSystemProxy", useProxy);
         }
         return doc;
     };

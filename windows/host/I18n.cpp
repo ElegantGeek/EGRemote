@@ -197,7 +197,10 @@ constexpr char kEnBlob[] =
     "Please try again.\0"
     "Downloading…\0"
     "Verifying…\0"
-    "Installing…\0";
+    "Installing…\0"
+    "System proxy\0"
+    "Use the system proxy when downloading installers and updates.\0"
+    "Could not update the proxy setting. Check the host and try again.\0";
 
 #include "I18nLocales.inc"
 

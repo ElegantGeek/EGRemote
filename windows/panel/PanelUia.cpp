@@ -16,13 +16,13 @@ std::vector<int> visibleInteractiveIds() {
         if (idx < peers.size() && peerHasAction(peers[idx]))
             ids.push_back(id);
     }
-    ids.insert(ids.end(), {FooterVersion, RemoteUnlock, Login});
+    ids.insert(ids.end(), {FooterVersion, SystemProxy, RemoteUnlock, Login});
     std::erase_if(ids, [](int id) { return id < 0 || id >= int(controls.size()) || !controls[id].visible; });
     return ids;
 }
 
 bool isToggleId(int id) {
-    return id == Login || id == RemoteUnlock || id == DirToggle;
+    return id == Login || id == RemoteUnlock || id == SystemProxy || id == DirToggle;
 }
 
 bool isEditId(int id) { return id == DirTotpCodeEdit; }
@@ -63,6 +63,7 @@ std::wstring automationIdFor(int id) {
     case DirPortPill:   return L"DirPortPill";
     case DirAddrCombo:  return L"DirAddrCombo";
     case FooterVersion: return L"FooterVersion";
+    case SystemProxy:   return L"SystemProxy";
     case RemoteUnlock:  return L"RemoteUnlock";
     case Login:         return L"Login";
     case WinMinBtn:     return L"WinMinBtn";
@@ -464,6 +465,7 @@ public:
         int id = resolveId();
         if (id < 0) return UIA_E_ELEMENTNOTAVAILABLE;
         bool on = (id == Login)        ? model.login
+                : (id == SystemProxy)  ? model.useSystemProxy
                 : (id == RemoteUnlock) ? model.remoteUnlock
                                        : model.directEnabled;
         *pRetVal = on ? ToggleState_On : ToggleState_Off;

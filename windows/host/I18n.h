@@ -189,6 +189,11 @@ enum class Key {
     StageVerifying,
     StageInstalling,
 
+    // Download settings
+    DownloadProxyLabel,
+    DownloadProxyTooltip,
+    ErrUpdateProxy,
+
     Count
 };
 

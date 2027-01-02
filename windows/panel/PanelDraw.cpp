@@ -342,8 +342,8 @@ static void drawControl(int id) {
             auto *tf = fmtMono ? fmtMono.Get() : fmtSmall.Get();
             drawText(controls[FooterVersion].text, tf, pxf(6.0f), 0.0f, float(bw) - pxf(12.0f), float(bh), hot ? ink : muted);
         }
-    } else if (id == Login || id == RemoteUnlock) {
-        bool checked = id == Login ? model.login : model.remoteUnlock;
+    } else if (id == Login || id == RemoteUnlock || id == SystemProxy) {
+        bool checked = id == Login ? model.login : id == SystemProxy ? model.useSystemProxy : model.remoteUnlock;
         float cbSize = pxf(15.0f);
         float cbY = (float(bh) - cbSize) * 0.5f;
         drawCheckbox(pxf(2.0f), cbY, cbSize, checked, hot, enabled);
@@ -846,7 +846,7 @@ void paint() {
         float pillX = segX + 2.0f + tabAnim * (kSegTabW + kSegGap);
         fillRoundRect(pxf(pillX), pxf(13), pxf(kSegTabW), pxf(22), pxf(6),
                       segSelected, line, highContrast ? 1.f : darkMode ? .85f : .45f);
-        for (int id : {StatusLabel, TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
+        for (int id : {StatusLabel, TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, FooterVersion, SystemProxy, RemoteUnlock, Login})
             drawControl(id);
         const HRESULT endHr = rt->EndDraw();
         if (SUCCEEDED(endHr)) {

@@ -498,19 +498,22 @@ void layout() {
     int loginW = std::clamp(int(std::ceil(measureTextWidth(controls[Login].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
     int unlockW =
         std::clamp(int(std::ceil(measureTextWidth(controls[RemoteUnlock].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
+    int proxyW = std::clamp(int(std::ceil(measureTextWidth(controls[SystemProxy].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
     int gap = 16;
     int loginX = width - 20 - loginW;
     int unlockX = loginX - gap - unlockW;
+    int proxyX = unlockX - gap - proxyW;
     const bool footerIconMode = dialogs.updateApplyBusy || model.updateState != "idle";
     int verW = footerIconMode
         ? 26
         : std::clamp(int(std::ceil(measureTextWidth(controls[FooterVersion].text, fmtMono ? fmtMono.Get() : fmtSmall.Get()) / scaleF)) + 16,
-                     48, std::max(48, unlockX - 32));
+                     48, std::max(48, proxyX - 32));
     put(FooterVersion, 20, height - 35, verW, 24);
+    put(SystemProxy, proxyX, height - 35, proxyW, 24);
     put(RemoteUnlock, unlockX, height - 35, unlockW, 24);
     put(Login, loginX, height - 35, loginW, 24);
 
-    for (int id : {RemoteUnlock, DirPortPill, DirResetBtn, FooterVersion}) {
+    for (int id : {SystemProxy, RemoteUnlock, DirPortPill, DirResetBtn, FooterVersion}) {
         TOOLINFOW tool{sizeof tool};
         tool.hwnd = window;
         tool.uId = id;
@@ -550,6 +553,7 @@ struct RenderCache {
     std::wstring footerTooltip;
     bool login = false;
     bool remoteUnlock = false;
+    bool systemProxy = true;
     bool fastPoll = false;
     size_t peerCount = 0;
     bool tsAiCopied = false;
@@ -594,12 +598,14 @@ void render(bool forceLayout) {
         set(TsOpenConsole, T(tv::i18n::Key::TailscaleOpenConsole));
         set(TsGetTailscale, T(tv::i18n::Key::TailscaleGetTailscale));
         set(PeersTitle, T(tv::i18n::Key::SectionMyDevices));
+        set(SystemProxy, T(tv::i18n::Key::DownloadProxyLabel));
         set(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockLabel));
         set(Login, T(tv::i18n::Key::LaunchAtLoginLabel));
         set(NoInterface, T(tv::i18n::Key::DirectStatusNoInterface));
         set(EtTitle, T(tv::i18n::Key::EtCardTitle));
         set(EtBrowseBtn, T(tv::i18n::Key::EtBrowse));
         set(EtGuide, T(tv::i18n::Key::EtDownloadLink));
+        updateTooltipText(SystemProxy, T(tv::i18n::Key::DownloadProxyTooltip));
         updateTooltipText(RemoteUnlock, T(tv::i18n::Key::RemoteUnlockTooltip));
         updateTooltipText(DirPortPill, T(tv::i18n::Key::DirectPortTooltip));
         updateTooltipText(DirResetBtn, T(tv::i18n::Key::DirectRotateTooltip));
@@ -943,10 +949,15 @@ void render(bool forceLayout) {
     }
 
     enableIfChanged(Login, model.reachable && !settingsBusy);
+    enableIfChanged(SystemProxy, model.reachable && !settingsBusy);
     enableIfChanged(RemoteUnlock, !serviceBusy);
     if (!c.initialized || model.login != c.login) {
         c.login = model.login;
         invalidateControl(Login);
+    }
+    if (!c.initialized || model.useSystemProxy != c.systemProxy) {
+        c.systemProxy = model.useSystemProxy;
+        invalidateControl(SystemProxy);
     }
     if (!c.initialized || model.remoteUnlock != c.remoteUnlock) {
         c.remoteUnlock = model.remoteUnlock;
@@ -1009,6 +1020,9 @@ void apply(Snapshot next) {
         beginDiscovery();
     if (model.writeFailed)
         MessageBoxW(window, T(tv::i18n::Key::ErrUpdateLogin).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
+                    MB_ICONWARNING);
+    if (model.proxyWriteFailed)
+        MessageBoxW(window, T(tv::i18n::Key::ErrUpdateProxy).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
                     MB_ICONWARNING);
 }
 

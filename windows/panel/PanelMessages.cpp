@@ -330,7 +330,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         if (!window || !IsWindow(w) || !result)
             return 0;
         apply(std::move(*result));
-        if (pending)
+        if (pending || pendingProxy)
             refresh();
         return 0;
     }

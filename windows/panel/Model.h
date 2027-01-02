@@ -32,6 +32,8 @@ struct Snapshot {
     std::wstring name, networkError, url;
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
+    bool useSystemProxy = true;
+    bool proxyWriteFailed = false;
     bool directEnabled = false;
     bool directTotpBound = false;
     bool directTotpQrShown = false;
@@ -135,18 +137,22 @@ inline tv::JsonDoc request(const tv::http::Connection &connection, const wchar_t
 }
 inline void parseEasyTier(Snapshot& s, tv::JsonVal e);
 inline void parseInstaller(tv::JsonVal v, std::string& state, double& progress, std::wstring& error);
-inline Snapshot fetch(std::optional<bool> setting) {
+inline Snapshot fetch(std::optional<bool> setting, std::optional<bool> proxySetting = std::nullopt) {
     Snapshot s;
     s.writeFailed = setting.has_value();
+    s.proxyWriteFailed = proxySetting.has_value();
     s.remoteUnlock = serviceInstalled();
     auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 4000);
     if (!conn)
         return s;
-    if (setting) {
+    if (setting || proxySetting) {
         auto body = tv::MutJsonDoc::object();
-        body.root().set("launchAtLogin", *setting);
-        if (request(conn, L"/api/settings", body.dump()))
-            s.writeFailed = false;
+        if (setting) body.root().set("launchAtLogin", *setting);
+        if (proxySetting) body.root().set("useSystemProxy", *proxySetting);
+        if (request(conn, L"/api/settings", body.dump())) {
+            if (setting) s.writeFailed = false;
+            if (proxySetting) s.proxyWriteFailed = false;
+        }
     }
     auto statusDoc = request(conn, L"/api/status");
     if (!statusDoc)
@@ -166,6 +172,7 @@ inline Snapshot fetch(std::optional<bool> setting) {
     });
     s.login = status.boolean("launchAtLogin", false);
     s.remoteUnlock = status.boolean("remoteUnlock", s.remoteUnlock);
+    s.useSystemProxy = status.boolean("useSystemProxy", true);
     if (auto d = status["direct"]; d.isObject()) {
         s.directEnabled = d.boolean("enabled", false);
         s.directTotpBound = d.boolean("totpBound", false);

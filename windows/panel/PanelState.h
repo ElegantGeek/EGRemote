@@ -52,6 +52,7 @@ extern LARGE_INTEGER animLastQpc, animQpcFreq;
 extern bool tsCopied, directCopied, tsAiCopied, dirAiCopied;
 extern bool hasFetched;
 extern std::optional<bool> pending;
+extern std::optional<bool> pendingProxy;
 extern bool discovering, stalePeers;
 extern std::vector<Peer> peers;
 extern tv::FlatMap<std::wstring, ULONGLONG> connectingPeers;

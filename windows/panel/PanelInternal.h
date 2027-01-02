@@ -95,6 +95,7 @@ enum ID {
     EtInstallRetry = 58,
     EtInstallOfficial = 59,
     EtInstallStatus = 60,
+    SystemProxy = 61,
     StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
     PeersTitle, EmptyLabel, FirstPeer
 };

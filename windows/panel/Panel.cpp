@@ -35,6 +35,7 @@ LARGE_INTEGER animLastQpc{}, animQpcFreq{};
 bool tsCopied = false, directCopied = false, tsAiCopied = false, dirAiCopied = false;
 bool hasFetched = false;
 std::optional<bool> pending;
+std::optional<bool> pendingProxy;
 bool discovering = false, stalePeers = false;
 std::vector<Peer> peers;
 tv::FlatMap<std::wstring, ULONGLONG> connectingPeers;
@@ -64,7 +65,7 @@ static std::vector<int> focusOrder() {
         if (idx < peers.size() && peerHasAction(peers[idx]))
             order.push_back(id);
     }
-    order.insert(order.end(), {FooterVersion, RemoteUnlock, Login});
+    order.insert(order.end(), {FooterVersion, SystemProxy, RemoteUnlock, Login});
     return order;
 }
 
@@ -187,7 +188,7 @@ static LRESULT onCreate(HWND w) {
     DwmExtendFrameIntoClientArea(w, &margins);
     tooltipHwnd = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP,
                                   0, 0, 0, 0, w, nullptr, GetModuleHandleW(nullptr), nullptr);
-    for (int id : {int(RemoteUnlock), int(DirPortPill), int(DirResetBtn), int(FooterVersion), int(kPeerNameTooltipId)}) {
+    for (int id : {int(SystemProxy), int(RemoteUnlock), int(DirPortPill), int(DirResetBtn), int(FooterVersion), int(kPeerNameTooltipId)}) {
         TOOLINFOW tool{sizeof tool};
         tool.uFlags = TTF_SUBCLASS;
         tool.hwnd = w;
@@ -499,7 +500,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         auto limits = (MINMAXINFO *)b;
         int frameX = GetSystemMetricsForDpi(SM_CXFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
         int frameY = GetSystemMetricsForDpi(SM_CYFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-        limits->ptMinTrackSize = {MulDiv(400, dpi, 96) + frameX * 2, MulDiv(315, dpi, 96) + frameY};
+        limits->ptMinTrackSize = {MulDiv(460, dpi, 96) + frameX * 2, MulDiv(315, dpi, 96) + frameY};
         return 0;
     }
     case WM_DPICHANGED: {

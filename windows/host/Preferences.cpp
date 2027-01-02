@@ -132,11 +132,15 @@ bool saveSettings(JsonVal settings, std::string* err) {
         markLoginItemConfigured();
     }
     auto skippedVal = settings["skippedUpdateVersion"];
-    if (skippedVal.isString()) {
+    auto proxyVal = settings["useSystemProxy"];
+    if (skippedVal.isString() || proxyVal.isBool()) {
         if (!settings::update([&](MutJsonVal root) {
-            auto v = skippedVal.str();
-            if (v.empty()) root.erase("skippedUpdateVersion");
-            else root.set("skippedUpdateVersion", v);
+            if (skippedVal.isString()) {
+                auto v = skippedVal.str();
+                if (v.empty()) root.erase("skippedUpdateVersion");
+                else root.set("skippedUpdateVersion", v);
+            }
+            if (proxyVal.isBool()) root.set("useSystemProxy", proxyVal.boolean());
         }, err)) {
             return false;
         }

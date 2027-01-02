@@ -180,11 +180,14 @@ void refresh() {
         return;
     busy = true;
     auto change = pending;
+    auto proxyChange = pendingProxy;
     pending.reset();
+    pendingProxy.reset();
     HWND owner = window;
-    std::thread([owner, change] {
-        auto result = std::make_unique<Snapshot>(fetch(change));
-        if (PostMessageW(owner, fetched, change.has_value(), (LPARAM)result.get()))
+    std::thread([owner, change, proxyChange] {
+        auto result = std::make_unique<Snapshot>(fetch(change, proxyChange));
+        if (PostMessageW(owner, fetched, (change.has_value() || proxyChange.has_value()) ? 1 : 0,
+                         (LPARAM)result.get()))
             result.release();
     }).detach();
 }
@@ -753,6 +756,13 @@ void activate(int id) {
         return;
     case Login: {
         pending = !model.login;
+        settingsBusy = true;
+        render();
+        refresh();
+        return;
+    }
+    case SystemProxy: {
+        pendingProxy = !model.useSystemProxy;
         settingsBusy = true;
         render();
         refresh();

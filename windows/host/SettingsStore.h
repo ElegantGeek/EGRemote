@@ -17,6 +17,7 @@ std::string loadOrCreateDeviceId(const std::wstring& pathOverride = {});
 
 // Thread-safe read of %LOCALAPPDATA%\EGRemote\settings.json (returns {} on missing/corrupt).
 JsonDoc read();
+bool useSystemProxy();
 bool preserveServiceUser();
 bool restoreServiceUserAccess();
 

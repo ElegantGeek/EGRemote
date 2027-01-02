@@ -1,7 +1,9 @@
 #include "HttpClient.h"
+#include "SettingsStore.h"
 #include "WinFs.h"
 #include <windows.h>
 #include <winhttp.h>
+#include <wtsapi32.h>
 #include <memory>
 
 namespace tv::http {
@@ -52,6 +54,116 @@ HttpHandle openSession(const wchar_t* userAgent) {
     return HttpHandle(h, WinHttpCloseHandle);
 }
 
+struct UserHive {
+    HKEY key = HKEY_CURRENT_USER;
+    bool owned = false;
+    ~UserHive() { if (owned && key) RegCloseKey(key); }
+};
+
+UserHive openActiveUserHive() {
+    UserHive out{};
+    DWORD sessionId = WTSGetActiveConsoleSessionId();
+    if (sessionId == 0xFFFFFFFF) return out;
+    HANDLE tok = nullptr;
+    if (!WTSQueryUserToken(sessionId, &tok)) return out;
+    if (ImpersonateLoggedOnUser(tok)) {
+        HKEY userKey = nullptr;
+        if (RegOpenCurrentUser(KEY_QUERY_VALUE, &userKey) == ERROR_SUCCESS && userKey) {
+            out.key = userKey;
+            out.owned = true;
+        }
+        RevertToSelf();
+    }
+    CloseHandle(tok);
+    return out;
+}
+
+constexpr wchar_t kInternetSettings[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+
+std::wstring readInternetString(HKEY root, const wchar_t* field) {
+    DWORD bytes = 0;
+    if (RegGetValueW(root, kInternetSettings, field, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS ||
+        bytes < sizeof(wchar_t) || bytes > 65536) {
+        return {};
+    }
+    std::wstring value(bytes / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(root, kInternetSettings, field, RRF_RT_REG_SZ, nullptr, value.data(), &bytes) != ERROR_SUCCESS) {
+        return {};
+    }
+    value.resize(wcsnlen(value.c_str(), value.size()));
+    return value;
+}
+
+DWORD readInternetDword(HKEY root, const wchar_t* field) {
+    DWORD value = 0, bytes = sizeof(value);
+    if (RegGetValueW(root, kInternetSettings, field, RRF_RT_REG_DWORD, nullptr, &value, &bytes) != ERROR_SUCCESS) {
+        return 0;
+    }
+    return value;
+}
+
+// Applies the active desktop user's Internet Options proxy to this WinHTTP session when
+// the "use system proxy" download setting is enabled. The host process may run as SYSTEM,
+// so read the active console user's hive rather than relying on the process token.
+void applySystemProxy(HINTERNET session, const std::wstring& url,
+                      std::wstring& proxyHold, std::wstring& bypassHold) {
+    if (!session || url.empty() || !tv::settings::useSystemProxy()) return;
+    auto hive = openActiveUserHive();
+    const bool enabled = readInternetDword(hive.key, L"ProxyEnable") != 0;
+    std::wstring server = enabled ? readInternetString(hive.key, L"ProxyServer") : std::wstring{};
+    if (!server.empty()) {
+        proxyHold = std::move(server);
+        bypassHold = readInternetString(hive.key, L"ProxyOverride");
+        WINHTTP_PROXY_INFO info{};
+        info.dwAccessType = WINHTTP_ACCESS_TYPE_NAMED_PROXY;
+        info.lpszProxy = proxyHold.data();
+        info.lpszProxyBypass = bypassHold.empty() ? nullptr : bypassHold.data();
+        if (!WinHttpSetOption(session, WINHTTP_OPTION_PROXY, &info, sizeof(info))) {
+            info.lpszProxyBypass = nullptr;
+            WinHttpSetOption(session, WINHTTP_OPTION_PROXY, &info, sizeof(info));
+        }
+        return;
+    }
+    std::wstring pacUrl = readInternetString(hive.key, L"AutoConfigURL");
+    const bool autoDetect = readInternetDword(hive.key, L"AutoDetect") != 0;
+    if (pacUrl.empty() && !autoDetect) return;
+    WINHTTP_AUTOPROXY_OPTIONS options{};
+    if (!pacUrl.empty()) {
+        options.dwFlags = WINHTTP_AUTOPROXY_CONFIG_URL;
+        options.lpszAutoConfigUrl = pacUrl.c_str();
+    } else {
+        options.dwFlags = WINHTTP_AUTOPROXY_AUTO_DETECT;
+        options.dwAutoDetectFlags = WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A;
+    }
+    options.fAutoLogonIfChallenged = TRUE;
+    WINHTTP_PROXY_INFO info{};
+    if (WinHttpGetProxyForUrl(session, url.c_str(), &options, &info)) {
+        if (info.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY && info.lpszProxy && info.lpszProxy[0]) {
+            if (info.lpszProxy) proxyHold = info.lpszProxy;
+            if (info.lpszProxyBypass) bypassHold = info.lpszProxyBypass;
+            WINHTTP_PROXY_INFO applied = info;
+            applied.lpszProxy = proxyHold.data();
+            applied.lpszProxyBypass = bypassHold.empty() ? nullptr : bypassHold.data();
+            WinHttpSetOption(session, WINHTTP_OPTION_PROXY, &applied, sizeof(applied));
+        }
+        if (info.lpszProxy) GlobalFree(info.lpszProxy);
+        if (info.lpszProxyBypass) GlobalFree(info.lpszProxyBypass);
+    }
+}
+
+HttpHandle openDownloadSession(const wchar_t* userAgent, const std::wstring& url,
+                               std::wstring& proxyHold, std::wstring& bypassHold) {
+    HttpHandle h(WinHttpOpen(userAgent, WINHTTP_ACCESS_TYPE_NO_PROXY,
+                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0),
+                 WinHttpCloseHandle);
+    if (!h) {
+        h.reset(WinHttpOpen(userAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    }
+    if (h) applySystemProxy(h.get(), url, proxyHold, bypassHold);
+    return h;
+}
+
 bool openGetRequest(const std::wstring& url,
                     const wchar_t* userAgent,
                     const wchar_t* extraHeaders,
@@ -66,7 +178,8 @@ bool openGetRequest(const std::wstring& url,
         error = "Invalid URL";
         return false;
     }
-    sessionOut = openSession(userAgent);
+    std::wstring proxyHold, bypassHold;
+    sessionOut = openDownloadSession(userAgent, url, proxyHold, bypassHold);
     if (!sessionOut) {
         error = "WinHTTP init failed";
         return false;

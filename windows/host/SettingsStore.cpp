@@ -447,6 +447,12 @@ JsonDoc read() {
     return JsonDoc::parse("{}");
 }
 
+bool useSystemProxy() {
+    auto doc = read();
+    if (auto v = doc["useSystemProxy"]; v.isBool()) return v.boolean();
+    return true;
+}
+
 bool writeAtomicNoReparse(const std::wstring& path, std::string_view payload, const char* label, std::string* err) {
     std::wstring tmp;
     HANDLE f = INVALID_HANDLE_VALUE;
