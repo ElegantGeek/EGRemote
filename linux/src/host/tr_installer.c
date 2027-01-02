@@ -242,14 +242,6 @@ static const char *json_str_or_empty(const tr_jv_t *obj, const char *key) {
     return s ? s : "";
 }
 
-static void extract_json_error(const char *body, char *err, size_t err_cap) {
-    if (!err || err_cap == 0) return;
-    tr_jv_t *root = body ? tr_json_parse(body, strlen(body)) : NULL;
-    const char *msg = root ? json_str_or_empty(root, "message") : "";
-    if (msg[0]) snprintf(err, err_cap, "%s", msg);
-    tr_json_free(root);
-}
-
 static bool parse_sha256sums(const char *text, const char *filename, char out[65]) {
     if (!text || !filename || !filename[0]) return false;
     const char *line = text;
@@ -352,7 +344,7 @@ static bool extract_github_release_tag(const char *html, char *out, size_t cap) 
     if (title) {
         const char *start = title + strlen("<title>Release ");
         const char *end = start;
-        while (*end && *end != ' ' && *end != '<' && *end != '\n' && *end != '\r' && *end != 0xC2) end++;
+        while (*end && *end != ' ' && *end != '<' && *end != '\n' && *end != '\r') end++;
         size_t len = (size_t)(end - start);
         if (len > 1 && len < cap) {
             memcpy(out, start, len);
