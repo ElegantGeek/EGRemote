@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 #ifndef EGREMOTE_VERSION
-#define EGREMOTE_VERSION "2.3.0"
+#define EGREMOTE_VERSION "2.4.0"
 #endif
 
 static const char *const k_service_name = "egremote-host.service";

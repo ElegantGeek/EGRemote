@@ -5,6 +5,15 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
 
+## v2.4.0 (2027-01-02)
+
+### Highlights
+- One-click dependency installers: Tailscale and EasyTier can now be installed directly from the panel on Windows, macOS, and Linux without visiting download pages manually. Clicking "Get Tailscale" / "Get EasyTier" switches the button into a loading control with a progress bar and percentage below it; failures show "Install failed", the reason, a Retry button, and an Official Site button; successful installs refresh automatically without restarting the host.
+- Official download sources: Tailscale uses the official architecture MSI metadata (with latest-exe fallback) and Authenticode verification on Windows, the official `Tailscale-latest-macos.pkg` with signature check and admin installer on macOS, and the official `install.sh` on Linux; EasyTier resolves the latest official GitHub release (API with `releases/latest` HTML fallback), verifies `SHA256SUMS`, and installs per-user on every platform.
+- Native downloaders: Windows reuses the WinHTTP streaming downloader, macOS uses URLSession download tasks with progress, and Linux uses the system libcurl loaded dynamically. Downloads are retried on transient Linux failures and progress reporting is throttled.
+- Fixes: EasyTier is re-detected immediately after installation on all platforms (fixing Windows showing "not installed" even when configured), stale macOS progress callbacks can no longer roll the UI back to downloading, GitHub HTML fallback parsing skips the `*name` route template, and Tailscale status is re-probed once after installation.
+- Version metadata: Windows/macOS/Linux version fields, installer defaults, README/RELEASE and the installer workflow are bumped to 2.4.0.
+
 ## v2.3.0 (2027-01-01)
 
 ### Highlights

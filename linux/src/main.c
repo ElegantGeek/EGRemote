@@ -27,7 +27,7 @@
 #include <unistd.h>
 
 #ifndef EGREMOTE_VERSION
-#define EGREMOTE_VERSION "2.3.0"
+#define EGREMOTE_VERSION "2.4.0"
 #endif
 
 static volatile sig_atomic_t g_stop = 0;
