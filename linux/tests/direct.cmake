@@ -21,6 +21,8 @@
     ${TR_DIRECT_SOURCES}
     src/host/tr_host.c
     src/host/easytier/tr_easytier.c
+    src/host/tr_installer.c
+    src/util/tr_curl.c
     src/tr_settings.c
     src/tr_json.c
     src/tr_proc.c
