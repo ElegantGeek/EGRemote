@@ -138,23 +138,25 @@ struct TsLinkLayout {
     int linkX = 88;
     int linkYOffset = 36;
     int linkW = 0;
-    int linkH = 18;
     int hintW = 0;
     int hintH = 18;
+    int linkH = 18;
 };
 
-static TsLinkLayout computeTsLinkLayout() {
+static TsLinkLayout computeLinkLayout(int hintId, int linkId) {
     TsLinkLayout out{};
     float scaleF = float(dpi * textScale) / 9600.0f;
-    if (!isTailscaleNotInstalled() || !fmtRegular || scaleF <= 0.0f)
+    if (!fmtRegular || scaleF <= 0.0f)
         return out;
+    const std::wstring &hint = controls[hintId].text;
+    const std::wstring &link = controls[linkId].text;
     int rightEdge = tsVisibleRightEdgeDip();
     int availDip = std::max(24, rightEdge - 88);
-    int prefixDip = int(std::ceil(measureTextWidth(controls[HintLabel].text, fmtRegular.Get()) / scaleF));
-    int prefixSpaceDip = int(std::ceil(measureTextWidth(controls[HintLabel].text + L" ", fmtRegular.Get()) / scaleF));
+    int prefixDip = int(std::ceil(measureTextWidth(hint, fmtRegular.Get()) / scaleF));
+    int prefixSpaceDip = int(std::ceil(measureTextWidth(hint + L" ", fmtRegular.Get()) / scaleF));
     if (prefixSpaceDip <= prefixDip)
         prefixSpaceDip = prefixDip + 4;
-    int linkDip = std::max(24, int(std::ceil(measureTextWidth(controls[TsGetTailscale].text, fmtRegular.Get()) / scaleF))) + 2;
+    int linkDip = std::max(24, int(std::ceil(measureTextWidth(link, fmtRegular.Get()) / scaleF))) + 2;
     if (prefixSpaceDip + linkDip <= availDip) {
         out.wrapped = false;
         out.hintW = prefixDip + 2;
@@ -167,7 +169,7 @@ static TsLinkLayout computeTsLinkLayout() {
         out.wrapped = true;
         out.hintW = availDip;
         if (prefixDip > availDip) {
-            float wrappedHintH = measureWrappedTextHeight(controls[HintLabel].text, fmtRegular.Get(), pxf(float(availDip))) / scaleF;
+            float wrappedHintH = measureWrappedTextHeight(hint, fmtRegular.Get(), pxf(float(availDip))) / scaleF;
             out.hintH = std::max(18, int(std::ceil(wrappedHintH)) + 2);
         } else {
             out.hintH = 18;
@@ -177,7 +179,7 @@ static TsLinkLayout computeTsLinkLayout() {
         int linkMaxW = std::max(24, rightEdge - out.linkX);
         out.linkW = std::min(linkDip, linkMaxW);
         if (linkDip > linkMaxW) {
-            float wrappedH = measureWrappedTextHeight(controls[TsGetTailscale].text, fmtRegular.Get(), pxf(float(linkMaxW))) / scaleF;
+            float wrappedH = measureWrappedTextHeight(link, fmtRegular.Get(), pxf(float(linkMaxW))) / scaleF;
             out.linkH = std::max(18, int(std::ceil(wrappedH)) + 2);
         } else {
             out.linkH = 18;
@@ -186,47 +188,16 @@ static TsLinkLayout computeTsLinkLayout() {
     return out;
 }
 
+static TsLinkLayout computeTsLinkLayout() {
+    if (!isTailscaleNotInstalled())
+        return {};
+    return computeLinkLayout(HintLabel, TsGetTailscale);
+}
+
 static TsLinkLayout computeEtLinkLayout() {
-    TsLinkLayout out{};
-    float scaleF = float(dpi * textScale) / 9600.0f;
-    if (model.etInstalled || !fmtRegular || scaleF <= 0.0f)
-        return out;
-    int rightEdge = tsVisibleRightEdgeDip();
-    int availDip = std::max(24, rightEdge - 88);
-    int prefixDip = int(std::ceil(measureTextWidth(controls[EtSubtitle].text, fmtRegular.Get()) / scaleF));
-    int prefixSpaceDip = int(std::ceil(measureTextWidth(controls[EtSubtitle].text + L" ", fmtRegular.Get()) / scaleF));
-    if (prefixSpaceDip <= prefixDip)
-        prefixSpaceDip = prefixDip + 4;
-    int linkDip = std::max(24, int(std::ceil(measureTextWidth(controls[EtGuide].text, fmtRegular.Get()) / scaleF))) + 2;
-    if (prefixSpaceDip + linkDip <= availDip) {
-        out.wrapped = false;
-        out.hintW = prefixDip + 2;
-        out.hintH = 18;
-        out.linkX = 88 + prefixSpaceDip;
-        out.linkYOffset = 36;
-        out.linkW = linkDip;
-        out.linkH = 18;
-    } else {
-        out.wrapped = true;
-        out.hintW = availDip;
-        if (prefixDip > availDip) {
-            float wrappedHintH = measureWrappedTextHeight(controls[EtSubtitle].text, fmtRegular.Get(), pxf(float(availDip))) / scaleF;
-            out.hintH = std::max(18, int(std::ceil(wrappedHintH)) + 2);
-        } else {
-            out.hintH = 18;
-        }
-        out.linkX = (88 + linkDip <= rightEdge) ? 88 : 36;
-        out.linkYOffset = 36 + out.hintH + 2;
-        int linkMaxW = std::max(24, rightEdge - out.linkX);
-        out.linkW = std::min(linkDip, linkMaxW);
-        if (linkDip > linkMaxW) {
-            float wrappedH = measureWrappedTextHeight(controls[EtGuide].text, fmtRegular.Get(), pxf(float(linkMaxW))) / scaleF;
-            out.linkH = std::max(18, int(std::ceil(wrappedH)) + 2);
-        } else {
-            out.linkH = 18;
-        }
-    }
-    return out;
+    if (model.etInstalled)
+        return {};
+    return computeLinkLayout(EtSubtitle, EtGuide);
 }
 
 bool isTailscaleUnexpectedError() {
@@ -354,7 +325,7 @@ void layout() {
     height = std::max(380, MulDiv(r.bottom, 9600, dpi * textScale));
     scrollY = std::clamp(scrollY, 0, maxContentScroll());
 
-    // Fixed header: Left status | Center segmented Tailscale/LAN/EasyTier tabs | Right minimize & close
+    // Fixed header: Left status | Center segmented Tailscale/EasyTier/LAN-VPN tabs | Right minimize & close
     constexpr int kSegW = 296, kSegH = 26, kSegTabW = 96, kSegGap = 2;
     constexpr int statusX = 16;
     int segX = (width - kSegW) / 2;
@@ -363,8 +334,8 @@ void layout() {
     int statePillW = std::clamp(int(std::ceil(stateTw)) + 34, 68, std::min(compact() ? 104 : 124, maxStateW));
     put(StatusLabel, statusX, 12, statePillW, 25);
     put(TabTailscale, segX + 2, 13, kSegTabW, kSegH - 4);
-    put(TabDirect, segX + 2 + (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
-    put(TabEasyTier, segX + 2 + 2 * (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
+    put(TabEasyTier, segX + 2 + (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
+    put(TabDirect, segX + 2 + 2 * (kSegTabW + kSegGap), 13, kSegTabW, kSegH - 4);
     put(WinMinBtn, width - 82, 8, 36, 32);
     put(WinCloseBtn, width - 44, 8, 36, 32);
 

@@ -55,7 +55,7 @@ int width = 520, height = 434;
 std::optional<QrCode> qr;
 
 static std::vector<int> focusOrder() {
-    std::vector<int> order{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
+    std::vector<int> order{TabTailscale, TabEasyTier, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
                            TsGetTailscale, TsInstallRetry, TsInstallOfficial, TsCopyAiBtn, DirPortPill,
                            DirToggle, DirCopyAiBtn, DirAddrCombo,
                            DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn,

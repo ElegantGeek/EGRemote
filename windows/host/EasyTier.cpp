@@ -1,6 +1,7 @@
 #include "EasyTier.h"
 #include "I18n.h"
 #include "SettingsStore.h"
+#include "UserFolders.h"
 #include <windows.h>
 #include <atomic>
 #include <mutex>
@@ -16,7 +17,6 @@ constexpr const wchar_t* kExeName = L"easytier-core.exe";
 struct Manager {
     std::mutex mu;
     std::wstring configPath; // Wide persisted TOML path
-    std::wstring exePath;    // Wide resolved exe path
     PROCESS_INFORMATION pi{};
     std::thread monitor;
     bool running = false;
@@ -44,30 +44,39 @@ bool isRegularFile(const std::wstring& path) {
 }
 
 std::wstring resolveExeWide() {
-    // 1. PATH lookup.
-    wchar_t found[MAX_PATH]{};
-    DWORD n = SearchPathW(nullptr, kExeName, nullptr, ARRAYSIZE(found), found, nullptr);
-    if (n > 0 && n < ARRAYSIZE(found)) return std::wstring(found, n);
-
-    // 2. Common install roots (per-machine and per-user).
-    const std::wstring roots[] = {
-        envPath(L"ProgramW6432"),
-        envPath(L"ProgramFiles"),
-        envPath(L"ProgramFiles(x86)"),
-        envPath(L"LOCALAPPDATA") + L"\\Programs",
-    };
+    // Live probe on every call, matching Tailscale's resolveTailscaleExe(): no
+    // cached path, so an uninstall or one-click install is reflected on the
+    // very next status poll without a rescan hook.
+    const std::wstring userLocal = activeUserLocalAppData();
+    const std::wstring processLocal = envPath(L"LOCALAPPDATA");
+    std::vector<std::wstring> roots;
+    if (!userLocal.empty()) {
+        roots.push_back(userLocal + L"\\Programs");
+        roots.push_back(userLocal);
+    }
+    for (const wchar_t* name : {L"ProgramW6432", L"ProgramFiles", L"ProgramFiles(x86)"}) {
+        const std::wstring root = envPath(name);
+        if (!root.empty()) roots.push_back(root);
+    }
+    // Keep recognizing the per-system-profile copy installed by older builds.
+    if (!processLocal.empty() && _wcsicmp(processLocal.c_str(), userLocal.c_str()) != 0) {
+        roots.push_back(processLocal + L"\\Programs");
+    }
     const wchar_t* subDirs[] = {
         L"EasyTier",
         L"EasyTier\\easytier",
         L"easytier",
     };
     for (const auto& root : roots) {
-        if (root.empty()) continue;
         for (const auto* sub : subDirs) {
             std::wstring candidate = root + L"\\" + sub + L"\\" + kExeName;
             if (isRegularFile(candidate)) return candidate;
         }
     }
+    // PATH fallback for manual/portable installs.
+    wchar_t found[MAX_PATH]{};
+    DWORD n = SearchPathW(nullptr, kExeName, nullptr, ARRAYSIZE(found), found, nullptr);
+    if (n > 0 && n < ARRAYSIZE(found)) return std::wstring(found, n);
     return {};
 }
 
@@ -113,28 +122,12 @@ std::wstring readPersistedConfig() {
 
 } // namespace
 
-std::string findExecutable() {
-    std::lock_guard lock(manager().mu);
-    if (manager().exePath.empty()) manager().exePath = resolveExeWide();
-    return manager().exePath.empty() ? std::string() : i18n::toUtf8(manager().exePath);
-}
-
-void rescan() {
-    Manager& m = manager();
-    std::lock_guard lock(m.mu);
-    m.exePath = resolveExeWide();
-}
-
 Status snapshot() {
     Manager& m = manager();
     std::lock_guard lock(m.mu);
-    // Re-resolve when nothing was cached or the previously resolved exe no longer
-    // exists. This covers a one-click install finishing between polls.
-    if (m.exePath.empty() || !isRegularFile(m.exePath)) {
-        m.exePath = resolveExeWide();
-    }
+    const std::wstring exePath = resolveExeWide();
     Status s;
-    s.exePath = m.exePath.empty() ? std::string() : i18n::toUtf8(m.exePath);
+    s.exePath = exePath.empty() ? std::string() : i18n::toUtf8(exePath);
     s.installed = !s.exePath.empty();
     s.configPath = m.configPath.empty() ? std::string() : i18n::toUtf8(m.configPath);
     s.running = m.running;
@@ -172,8 +165,8 @@ bool start(std::string* error) {
         if (error) *error = "EasyTier core is already running.";
         return false;
     }
-    if (m.exePath.empty()) m.exePath = resolveExeWide();
-    if (m.exePath.empty()) {
+    const std::wstring exePath = resolveExeWide();
+    if (exePath.empty()) {
         if (error) *error = "easytier-core.exe was not found on this machine.";
         return false;
     }
@@ -189,7 +182,7 @@ bool start(std::string* error) {
 
     // Command line: "<exe>" -c "<toml>". CreateProcessW mutates the command line
     // buffer, so build it as a standalone writable wstring.
-    std::wstring cmd = L"\"" + m.exePath + L"\" -c \"" + m.configPath + L"\"";
+    std::wstring cmd = L"\"" + exePath + L"\" -c \"" + m.configPath + L"\"";
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(L'\0');
 
@@ -197,7 +190,7 @@ bool start(std::string* error) {
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     const DWORD flags = CREATE_NO_WINDOW;
-    BOOL created = CreateProcessW(m.exePath.c_str(), buf.data(), nullptr, nullptr, FALSE, flags,
+    BOOL created = CreateProcessW(exePath.c_str(), buf.data(), nullptr, nullptr, FALSE, flags,
                                     nullptr, nullptr, &si, &pi);
     if (!created) {
         const DWORD code = GetLastError();

@@ -37,5 +37,5 @@ Linux：ctest --test-dir build-linux --output-on-failure；macOS：swift test（
 1) 在目标机器安装对应平台安装器并启动宿主。2) Tailscale 模式使用 Tailnet HTTPS 地址；Direct 模式在面板查看 LAN/VPN 地址（默认 7444），在面板 TOTP 区块扫描绑定二维码或复制 TOTP 链接，输入 6 位验证码完成绑定后登录；已绑定时可二次确认重置 TOTP。3) EasyTier 模式在 EasyTier 一级页面检测/安装官方 easytier-core、导入 TOML 配置并启停。4) 浏览器观看端顶栏依次为钉住、关机、全屏、显示器等按钮；点击关机按钮弹出确认弹窗，确认后立即正常关机；手机触屏支持全屏按钮，桌面端可远程控制、剪贴板与文件传输。5) 三端只发布安装器，Windows ARM64 为自移植实验目标。
 
 ## 版本与发布
-- 当前版本：2.4.0
+- 当前版本：2.4.1
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/EGRemote/releases

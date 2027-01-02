@@ -87,9 +87,9 @@ extern bool etInstallBusy;
 extern int width, height;
 extern std::optional<QrCode> qr;
 
-// 0 = Tailscale, 1 = Direct, 2 = EasyTier (segment control order)
+// 0 = Tailscale, 1 = EasyTier, 2 = Direct (segment control order)
 inline int shareTabIndex() {
-    return shareTab == ShareTab::Direct ? 1 : shareTab == ShareTab::EasyTier ? 2 : 0;
+    return shareTab == ShareTab::EasyTier ? 1 : shareTab == ShareTab::Direct ? 2 : 0;
 }
 
 // Convenience aliases matching Panel.cpp

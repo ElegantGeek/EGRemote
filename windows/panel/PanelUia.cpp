@@ -6,7 +6,7 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
+    std::vector<int> ids{TabTailscale, TabEasyTier, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
                          TsGetTailscale, TsInstallRetry, TsInstallOfficial, TsCopyAiBtn, DirPortPill, DirToggle,
                          DirCopyAiBtn, DirAddrCombo,
                          DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn,

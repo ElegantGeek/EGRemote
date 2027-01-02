@@ -174,12 +174,12 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     tr_panel_draw_text_box(g, cr, status_txt, pill_x + 19.0, pill_y, pill_w - 24.0, pill_h,
                            &f_pill, pill_fg);
 
-    /* Centered Segmented Tab Control: Tailscale | LAN / VPN | EasyTier */
+    /* Centered Segmented Tab Control: Tailscale | EasyTier | LAN / VPN */
     tr_panel_draw_seg_control_bg(g, cr, l->seg_track, pal);
     struct { tr_rect_t rect; tr_hit_kind_t hit; const char *label; bool active; bool sel; } tabs[3] = {
         { l->tab_tailscale, TR_HIT_TAB_TAILSCALE, "Tailscale", ts_active, st->share_tab == TR_TAB_TAILSCALE },
-        { l->tab_direct,    TR_HIT_TAB_DIRECT,    "LAN / VPN", dn_active, st->share_tab == TR_TAB_DIRECT },
         { l->tab_easytier,  TR_HIT_TAB_EASYTIER,  "EasyTier",  st->et_running, st->share_tab == TR_TAB_EASYTIER },
+        { l->tab_direct,    TR_HIT_TAB_DIRECT,    "LAN / VPN", dn_active, st->share_tab == TR_TAB_DIRECT },
     };
     for (int t = 0; t < 3; ++t) {
         bool selected = tabs[t].sel;

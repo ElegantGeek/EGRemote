@@ -30,15 +30,15 @@ static void drawControl(int id) {
         drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col,
                  DWRITE_TEXT_ALIGNMENT_LEADING, false, wrapHint);
     } else if (id == TabTailscale || id == TabDirect || id == TabEasyTier) {
-        int tabIdx = id == TabTailscale ? 0 : id == TabDirect ? 1 : 2;
+        int tabIdx = id == TabTailscale ? 0 : id == TabEasyTier ? 1 : 2;
         bool selected = shareTabIndex() == tabIdx;
         bool active = tabIdx == 0   ? (!model.url.empty() && model.networkError.empty())
-                      : tabIdx == 1 ? (model.directEnabled && model.directError.empty())
-                                    : model.etRunning;
+                      : tabIdx == 1 ? model.etRunning
+                                    : (model.directEnabled && model.directError.empty());
         if (!selected && hot) {
             fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(6.0f), btnHover, line, 0.0f, 0.0f);
         }
-        std::wstring label = tabIdx == 0 ? L"Tailscale" : tabIdx == 1 ? L"LAN / VPN" : L"EasyTier";
+        std::wstring label = tabIdx == 0 ? L"Tailscale" : tabIdx == 1 ? L"EasyTier" : L"LAN / VPN";
         auto *tf = selected ? fmtTabSemiBold.Get() : fmtTabMedium.Get();
         float tw = measureTextWidth(label, tf);
         float dotD = pxf(6.0f);
@@ -846,7 +846,7 @@ void paint() {
         float pillX = segX + 2.0f + tabAnim * (kSegTabW + kSegGap);
         fillRoundRect(pxf(pillX), pxf(13), pxf(kSegTabW), pxf(22), pxf(6),
                       segSelected, line, highContrast ? 1.f : darkMode ? .85f : .45f);
-        for (int id : {StatusLabel, TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, FooterVersion, SystemProxy, RemoteUnlock, Login})
+        for (int id : {StatusLabel, TabTailscale, TabEasyTier, TabDirect, WinMinBtn, WinCloseBtn, FooterVersion, SystemProxy, RemoteUnlock, Login})
             drawControl(id);
         const HRESULT endHr = rt->EndDraw();
         if (SUCCEEDED(endHr)) {

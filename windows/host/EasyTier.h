@@ -16,16 +16,8 @@ struct Status {
     std::string error;            // Last failure detail (UTF-8), empty when none
 };
 
-// Locate easytier-core.exe: PATH first, then common per-machine / per-user
-// install directories. Returns an absolute path (UTF-8) or empty string.
-std::string findExecutable();
-
-// Drop the cached exe path and re-resolve it. Called after a one-click install
-// completes so the host leaves the "not installed" state without a restart.
-void rescan();
-
-// Read the current snapshot (thread-safe). Re-resolves the exe when the cached
-// path is missing, so a newly installed core is detected on the next poll.
+// Read the current snapshot (thread-safe). Resolves easytier-core.exe live on
+// every call, so an install or uninstall is reflected on the next poll.
 Status snapshot();
 
 // Validate that `utf8ConfigPath` points to an existing regular file, persist it

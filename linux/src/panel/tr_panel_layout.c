@@ -284,8 +284,8 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     double seg_y = oy + 10.0;
     l->seg_track = (tr_rect_t){ seg_x, seg_y, seg_w, seg_h };
     l->tab_tailscale = (tr_rect_t){ seg_x + 2.0, seg_y + 2.0, 88.0, seg_h - 4.0 };
-    l->tab_direct = (tr_rect_t){ seg_x + 92.0, seg_y + 2.0, 88.0, seg_h - 4.0 };
-    l->tab_easytier = (tr_rect_t){ seg_x + 182.0, seg_y + 2.0, 92.0, seg_h - 4.0 };
+    l->tab_easytier = (tr_rect_t){ seg_x + 92.0, seg_y + 2.0, 88.0, seg_h - 4.0 };
+    l->tab_direct = (tr_rect_t){ seg_x + 182.0, seg_y + 2.0, 92.0, seg_h - 4.0 };
 
     if (st && st->server_decorations) {
         l->close_btn = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
@@ -774,8 +774,8 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
         return false;
     }
     TARGET(TR_HIT_TAB_TAILSCALE, l->tab_tailscale, false, -1);
-    TARGET(TR_HIT_TAB_DIRECT, l->tab_direct, false, -1);
     TARGET(TR_HIT_TAB_EASYTIER, l->tab_easytier, false, -1);
+    TARGET(TR_HIT_TAB_DIRECT, l->tab_direct, false, -1);
     if (st->share_tab == TR_TAB_TAILSCALE) {
         if (tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
             if (tr_install_ui_error(&st->ts_install)) {

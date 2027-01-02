@@ -2,7 +2,7 @@
 #include "HttpClient.h"
 #include "Json.h"
 #include "WinFs.h"
-#include "EasyTier.h"
+#include "UserFolders.h"
 #include "I18n.h"
 #include "updater/Updater.h"
 #include <windows.h>
@@ -195,16 +195,6 @@ void setStatus(std::lock_guard<std::mutex>&, InstallerStatus& slot, InstallerSta
     slot.state = state;
     slot.progress = std::clamp(progress, 0.0, 1.0);
     slot.error = std::move(error);
-}
-
-std::wstring localAppDataDir() {
-    PWSTR folder = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &folder)) && folder) {
-        std::wstring out(folder);
-        CoTaskMemFree(folder);
-        return out;
-    }
-    return {};
 }
 
 std::wstring stagingDir(const wchar_t* label) {
@@ -575,7 +565,7 @@ void runEasyTier(std::weak_ptr<Manager::Impl> weak) {
         return;
     }
 
-    const std::wstring localApp = localAppDataDir();
+    const std::wstring localApp = activeUserLocalAppData();
     if (localApp.empty()) {
         fs::removeAll(workDir);
         fail(impl->easytier, "Could not resolve the user LocalAppData folder.");
@@ -615,9 +605,6 @@ void runEasyTier(std::weak_ptr<Manager::Impl> weak) {
     }
 
     fs::removeAll(workDir);
-    // Re-resolve immediately so the panel leaves the "not installed" state without a
-    // host restart.
-    easytier::rescan();
 
     std::lock_guard lock(impl->mu);
     setStatus(lock, impl->easytier, InstallerState::Done, 1.0, {});

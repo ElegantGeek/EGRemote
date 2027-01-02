@@ -5,6 +5,14 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 EGRemote is a fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton, kept under AGPL-3.0. Sections below `v2.6.1` and earlier are inherited upstream history and retain their original wording and release dates; the EGRemote-specific changes start here.
 
+## v2.4.1 (2027-01-02)
+
+### Highlights
+- Windows EasyTier detection now mirrors Tailscale's live probe: the executable is resolved on every status read instead of cached with a separate rescan hook, so uninstalling or installing is reflected on the next poll without stale state.
+- EasyTier's Windows installer now targets the logged-in user's default per-user directory (`%LOCALAPPDATA%\Programs\EasyTier`) instead of the SYSTEM service profile, while detection still recognizes machine-wide and legacy SYSTEM-profile installs.
+- Tab order is now Tailscale → EasyTier → LAN / VPN on Windows, macOS, and Linux, including Windows layout, hit/focus order, UIA tree, pill animation, and tab status dots.
+- Removed duplicated uninstalled-link layout code in the Windows panel.
+
 ## v2.4.0 (2027-01-02)
 
 ### Highlights
