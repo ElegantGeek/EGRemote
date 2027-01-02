@@ -77,6 +77,9 @@ extension HostController {
             "direct": directStatusPayload(),
             "lan": localLANs.map(\.dictionary)
         ]
+        if req.local && !req.direct {
+            status["installers"] = installer.payload()
+        }
         if TailRTCSession.tailVisionEnabled { status["supportsQualityMode"] = true }
         if let deviceId = Self.localDeviceID {
             status["deviceId"] = deviceId

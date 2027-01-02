@@ -234,6 +234,8 @@ typedef enum {
     TR_HIT_ET_TOGGLE,
     TR_HIT_ET_IMPORT,
     TR_HIT_ET_DOWNLOAD,
+    TR_HIT_INST_RETRY,
+    TR_HIT_INST_SITE,
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
     TR_HIT_LAUNCH_LOGIN,
@@ -291,6 +293,13 @@ typedef struct {
     tr_rect_t et_download;
     double et_link_prefix_w;
     double et_link_text_h;
+    /* One-click installer controls (Tailscale + EasyTier share idle/error) */
+    tr_rect_t inst_retry_btn;
+    tr_rect_t inst_site_btn;
+    tr_rect_t inst_progress_track;
+    tr_rect_t inst_status_btn;
+    double inst_text_x;
+    double inst_text_w;
 
     double peers_title_y;
     tr_rect_t peers_card;
@@ -374,6 +383,8 @@ void tr_panel_draw_dot_label(const tr_gfx_t *g, cairo_t *cr,
                              tr_rgba_t dot_col, tr_rgba_t text_col,
                              const char *text, const tr_text_style_t *style);
 tr_hit_kind_t tr_panel_tailscale_action(const tr_panel_state_t *st);
+bool tr_install_ui_active(const tr_install_ui_t *inst);
+bool tr_install_ui_error(const tr_install_ui_t *inst);
 
 void tr_panel_draw_secondary_btn(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r,
                                  const char *label, bool disabled, bool hot, bool pressed,

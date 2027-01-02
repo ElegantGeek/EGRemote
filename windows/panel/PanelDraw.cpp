@@ -92,9 +92,36 @@ static void drawControl(int id) {
         drawText(name, fmtSemiBold.Get(), startX, 0.0f, tw + pxf(2.0f), float(bh), fg);
         drawArrowUpRight(startX + tw + gap + arrowW * 0.5f, float(bh) * 0.5f, fg);
     } else if (id == TsGetTailscale) {
-        COLORREF fg = (hot || pressed) ? theme.accentHover : accent;
-        drawText(controls[id].text, fmtRegular.Get(), 0.0f, 0.0f, float(bw), float(bh), fg,
-                 DWRITE_TEXT_ALIGNMENT_LEADING, hot || pressed, bh > px(22));
+        if (installerActive(model.tsInstState)) {
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), bg, line, 1.0f, 1.0f);
+            drawText(controls[id].text, fmtSemiBold.Get(), pxf(4.0f), 0.0f, float(bw) - pxf(8.0f),
+                     float(bh), muted, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            COLORREF fg = (hot || pressed) ? theme.accentHover : accent;
+            drawText(controls[id].text, fmtRegular.Get(), 0.0f, 0.0f, float(bw), float(bh), fg,
+                     DWRITE_TEXT_ALIGNMENT_LEADING, hot || pressed, bh > px(22));
+        }
+    } else if (id == TsInstallRetry || id == TsInstallOfficial || id == EtInstallRetry ||
+               id == EtInstallOfficial) {
+        COLORREF fill = !enabled ? bg : pressed ? tint : hot ? btnHover : card;
+        COLORREF edge = !enabled ? line : hot ? muted : line;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+        drawText(controls[id].text, fmtSemiBold.Get(), 0.0f, 0.0f, float(bw), float(bh),
+                 enabled ? ink : muted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    } else if (id == TsInstallStatus || id == EtInstallStatus) {
+        const bool active = id == TsInstallStatus ? installerActive(model.tsInstState)
+                                                  : installerActive(model.etInstState);
+        if (active) {
+            drawText(controls[id].text, fmtSmall.Get(), 0.0f, 0.0f, float(bw), pxf(18.0f), muted);
+            const float barY = pxf(20.0f), barH = pxf(6.0f);
+            fillRoundRect(0.0f, barY, float(bw), barH, barH * 0.5f, segTrack, segTrack, 0.0f, 0.0f);
+            const float progress = id == TsInstallStatus ? model.tsInstProgress : model.etInstProgress;
+            const float fillW = std::max(barH, float(bw) * std::clamp(progress, 0.0f, 1.0f));
+            fillRoundRect(0.0f, barY, fillW, barH, barH * 0.5f, accent, accent, 0.0f, 0.0f);
+        } else {
+            drawText(controls[id].text, fmtSmall.Get(), 0.0f, 0.0f, float(bw), float(bh), warnOrange,
+                     DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
+        }
     } else if (id == TsCopyAiBtn || id == DirCopyAiBtn) {
         const bool isCopied = (id == TsCopyAiBtn) ? tsAiCopied : dirAiCopied;
         COLORREF fill = isCopied ? goodPill
@@ -242,9 +269,15 @@ static void drawControl(int id) {
                      DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     } else if (id == EtGuide) {
-        COLORREF fg = (hot || pressed) ? theme.accentHover : accent;
-        drawText(controls[EtGuide].text, fmtRegular.Get(), 0.0f, 0.0f, float(bw), float(bh), fg,
-                 DWRITE_TEXT_ALIGNMENT_LEADING, hot || pressed, bh > px(22));
+        if (installerActive(model.etInstState)) {
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), bg, line, 1.0f, 1.0f);
+            drawText(controls[EtGuide].text, fmtSemiBold.Get(), pxf(4.0f), 0.0f, float(bw) - pxf(8.0f),
+                     float(bh), muted, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            COLORREF fg = (hot || pressed) ? theme.accentHover : accent;
+            drawText(controls[EtGuide].text, fmtRegular.Get(), 0.0f, 0.0f, float(bw), float(bh), fg,
+                     DWRITE_TEXT_ALIGNMENT_LEADING, hot || pressed, bh > px(22));
+        }
     } else if (id == StatusLabel) {
         auto text = controls[StatusLabel].text;
         float tw = measureTextWidth(text, fmtSemiBold.Get());
@@ -762,11 +795,13 @@ void paint() {
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82)-scrollY), float(client.right),
                                             pxf(82 + cardH)-scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
-        for (int id : {HostLabel, HintLabel, Copy, QR, TsOpenConsole, TsGetTailscale, TsCopyAiBtn, DirectTitle, DirToggle,
+        for (int id : {HostLabel, HintLabel, Copy, QR, TsOpenConsole, TsGetTailscale, TsInstallRetry,
+                       TsInstallOfficial, TsInstallStatus, TsCopyAiBtn, DirectTitle, DirToggle,
                        DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirQrBtn,
                        DirTotpTitle, DirTotpSubtitle, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirTotpError,
                        DirTotpQrBtn, DirTotpBoundNote, DirResetBtn,
-                       EtTitle, EtSubtitle, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide, EtError})
+                       EtTitle, EtSubtitle, EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide, EtInstallRetry,
+                       EtInstallOfficial, EtInstallStatus, EtError})
             drawControl(id);
         rt->PopAxisAlignedClip();
         drawControl(PeersTitle);

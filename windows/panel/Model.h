@@ -53,6 +53,13 @@ struct Snapshot {
     std::string etExePath;
     std::string etConfigPath;
     std::wstring etError;
+    // One-click installer state (mirrors /api/status `installers`).
+    std::string tsInstState = "idle";
+    double tsInstProgress = 0.0;
+    std::wstring tsInstError;
+    std::string etInstState = "idle";
+    double etInstProgress = 0.0;
+    std::wstring etInstError;
 };
 inline uint16_t apiPort() {
     static const uint16_t cached = []() -> uint16_t {
@@ -127,6 +134,7 @@ inline tv::JsonDoc request(const tv::http::Connection &connection, const wchar_t
     return doc;
 }
 inline void parseEasyTier(Snapshot& s, tv::JsonVal e);
+inline void parseInstaller(tv::JsonVal v, std::string& state, double& progress, std::wstring& error);
 inline Snapshot fetch(std::optional<bool> setting) {
     Snapshot s;
     s.writeFailed = setting.has_value();
@@ -182,8 +190,19 @@ inline Snapshot fetch(std::optional<bool> setting) {
         s.updateProgress = u.num("progress", 0.0);
     }
     parseEasyTier(s, status["easytier"]);
+    if (auto inst = status["installers"]; inst.isObject()) {
+        parseInstaller(inst["tailscale"], s.tsInstState, s.tsInstProgress, s.tsInstError);
+        parseInstaller(inst["easytier"], s.etInstState, s.etInstProgress, s.etInstError);
+    }
     s.reachable = true;
     return s;
+}
+inline void parseInstaller(tv::JsonVal v, std::string& state, double& progress, std::wstring& error) {
+    if (!v.isObject()) return;
+    state = v.str("state", "idle");
+    double p = v.num("progress", 0.0);
+    progress = (p < 0.0) ? 0.0 : (p > 1.0) ? 1.0 : p;
+    error = wide(v.str("error"));
 }
 inline void parseEasyTier(Snapshot& s, tv::JsonVal e) {
     if (!e.isObject()) return;
@@ -342,4 +361,13 @@ inline bool easytierSetConfig(const std::string& utf8Path) {
 }
 inline bool easytierStart() { return easytierPost(L"/api/easytier/start"); }
 inline bool easytierStop() { return easytierPost(L"/api/easytier/stop"); }
+// One-click install a component. `target` is "tailscale" or "easytier".
+inline bool installComponent(const std::string& target) {
+    auto conn = tv::http::connectDirect(L"127.0.0.1", apiPort(), 2000, 2000, 2000, 8000);
+    if (!conn) return false;
+    auto bodyDoc = tv::MutJsonDoc::object();
+    bodyDoc.root().set("target", target);
+    auto doc = request(conn, L"/api/install", bodyDoc.dump());
+    return doc.isObject() && doc.root().boolean("ok", false);
+}
 } // namespace panel

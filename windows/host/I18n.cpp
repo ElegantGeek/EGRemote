@@ -184,7 +184,20 @@ constexpr char kEnBlob[] =
     "Virtual Display Error\0"
     "Could not set up virtual display: {error}\0"
     "Direct network couldn’t start on this port.\0"
-    "Tailscale connection hit an unexpected issue.\0";
+    "Tailscale connection hit an unexpected issue.\0"
+    "Getting Tailscale…\0"
+    "Verifying Tailscale…\0"
+    "Installing Tailscale…\0"
+    "Getting EasyTier…\0"
+    "Verifying EasyTier…\0"
+    "Installing EasyTier…\0"
+    "Install failed\0"
+    "Retry\0"
+    "Official Site\0"
+    "Please try again.\0"
+    "Downloading…\0"
+    "Verifying…\0"
+    "Installing…\0";
 
 #include "I18nLocales.inc"
 
@@ -196,7 +209,7 @@ struct LocaleBlob {
 
 constexpr std::array<LocaleBlob, kLangCount> kBlobs = {{
     {kEnBlob, static_cast<uint16_t>(sizeof(kEnBlob) - 1), static_cast<uint16_t>(kKeyCount)},
-    {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
+    {kZhHansBlob, static_cast<uint16_t>(sizeof(kZhHansBlob) - 1), static_cast<uint16_t>(kKeyCount)},
     {kZhHantBlob, static_cast<uint16_t>(sizeof(kZhHantBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kJaBlob, static_cast<uint16_t>(sizeof(kJaBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},
     {kKoBlob, static_cast<uint16_t>(sizeof(kKoBlob) - 1), static_cast<uint16_t>(kLocalizedCount)},

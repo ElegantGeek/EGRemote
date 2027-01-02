@@ -219,6 +219,8 @@ final class TSAccessTUNTests: XCTestCase {
                 easyTierRunning: false,
                 easyTierExitCode: nil,
                 easyTierConfigPath: nil,
+                installerTailscale: DependencyInstaller.Snapshot(target: .tailscale, state: .idle, progress: 0, error: nil),
+                installerEasyTier: DependencyInstaller.Snapshot(target: .easytier, state: .idle, progress: 0, error: nil),
                 shareTab: .tailscale,
                 aiCopiedTarget: nil,
                 updaterState: .idle,

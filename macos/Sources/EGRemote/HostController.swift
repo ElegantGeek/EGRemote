@@ -16,6 +16,7 @@ final class HostController {
     let transfer = PlatformTransfer()
     let dropProbe = DropTargetProbe()
     var nativeFileDrag = NativeFileDrag()
+    let installer = DependencyInstaller()
 
     let directDenyList: DirectDenyList
 
@@ -359,6 +360,15 @@ final class HostController {
                 var payload: [String: Any] = ["ok": checkError == nil, "update": AppUpdater.shared.remoteStatusPayload()]
                 if let checkError { payload["error"] = checkError }
                 response = payload
+            case ("POST", "/api/install"):
+                guard req.local && !req.direct else { throw PlatformError("Local access required.", status: 403) }
+                let installBody = try JSONObject.decode(req.body)
+                guard let installRaw = try JSONObject.optString(installBody, "target"),
+                      let installTarget = DependencyInstaller.Target(rawValue: installRaw) else {
+                    throw PlatformError("Unknown install target.", status: 400)
+                }
+                installer.install(installTarget)
+                response = ["ok": true, "target": installTarget.rawValue]
             case ("POST", "/api/direct"):
                 let parsed = try parseDirectPost(req)
                 if let verifyCode = parsed.verifyTotp {

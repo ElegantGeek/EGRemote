@@ -61,6 +61,17 @@ static bool resolve_binary(char *out, size_t cap) {
         int n = snprintf(out, cap, "%s/.local/bin/%s", home, ET_BINARY_NAME);
         if (n > 0 && (size_t)n < cap && file_is_executable(out)) return true;
     }
+    const char *xdg_data = getenv("XDG_DATA_HOME");
+    char managed[PATH_MAX];
+    int mn = -1;
+    if (xdg_data && xdg_data[0]) {
+        mn = snprintf(managed, sizeof(managed), "%s/egremote/easytier/%s", xdg_data, ET_BINARY_NAME);
+    } else if (home && home[0]) {
+        mn = snprintf(managed, sizeof(managed), "%s/.local/share/egremote/easytier/%s", home, ET_BINARY_NAME);
+    }
+    if (mn > 0 && (size_t)mn < sizeof(managed) && file_is_executable(managed)) {
+        if (snprintf(out, cap, "%s", managed) < (int)cap) return true;
+    }
     out[0] = '\0';
     return false;
 }
@@ -98,6 +109,18 @@ void tr_easytier_init(void) {
     pthread_mutex_unlock(&g_et.mu);
 }
 
+void tr_easytier_rescan(void) {
+    pthread_mutex_lock(&g_et.mu);
+    char bin[512] = {0};
+    if (resolve_binary(bin, sizeof(bin))) {
+        snprintf(g_et.binary, sizeof(g_et.binary), "%s", bin);
+        if (g_et.error[0]) g_et.error[0] = '\0';
+    } else if (g_et.pid <= 0) {
+        g_et.binary[0] = '\0';
+    }
+    pthread_mutex_unlock(&g_et.mu);
+}
+
 void tr_easytier_shutdown(void) {
     pthread_mutex_lock(&g_et.mu);
     if (g_et.pid > 0) {
@@ -113,6 +136,12 @@ void tr_easytier_snapshot(tr_easytier_status_t *out) {
     memset(out, 0, sizeof(*out));
     pthread_mutex_lock(&g_et.mu);
     reap_locked(&g_et);
+    if (!g_et.binary[0]) {
+        char bin[512] = {0};
+        if (resolve_binary(bin, sizeof(bin))) {
+            snprintf(g_et.binary, sizeof(g_et.binary), "%s", bin);
+        }
+    }
     out->installed = g_et.binary[0] != '\0';
     out->running = g_et.pid > 0;
     out->pid = g_et.pid;

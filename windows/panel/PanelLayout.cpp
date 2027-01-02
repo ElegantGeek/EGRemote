@@ -96,6 +96,29 @@ static bool isTailscaleNotInstalled() {
             model.networkError == L"Install Tailscale for Windows");
 }
 
+static bool tsInstActive() { return installerActive(model.tsInstState); }
+static bool tsInstError() { return installerError(model.tsInstState); }
+static bool etInstActive() { return installerActive(model.etInstState); }
+static bool etInstError() { return installerError(model.etInstState); }
+
+static std::wstring stageLabel(const std::string &state, tv::i18n::Key downloading,
+                              tv::i18n::Key verifying, tv::i18n::Key installing) {
+    if (state == "verifying") return T(verifying);
+    if (state == "installing") return T(installing);
+    return T(downloading);
+}
+
+static std::wstring installerStatusText(bool active, const std::string &state, double progress,
+                                       const std::wstring &error, tv::i18n::Key stageDl,
+                                       tv::i18n::Key stageVer, tv::i18n::Key stageInst) {
+    if (active) {
+        const int pct = int(std::clamp(progress, 0.0, 1.0) * 100.0 + 0.5);
+        return stageLabel(state, stageDl, stageVer, stageInst) + L"  " + std::to_wstring(pct) + L"%";
+    }
+    const std::wstring err = error.empty() ? T(tv::i18n::Key::InstallTryAgain) : error;
+    return T(tv::i18n::Key::InstallFailedTitle) + L"\n" + err;
+}
+
 static int visibleClientWidthDip() {
     if (window && dpi > 0 && textScale > 0) {
         RECT r{};
@@ -218,6 +241,10 @@ float desiredCardHeight() {
     if (shareTab == ShareTab::Tailscale) {
         if (!model.url.empty())
             return 120.0f;
+        if (tsInstActive())
+            return 108.0f;
+        if (tsInstError())
+            return 118.0f;
         if (isTailscaleNotInstalled()) {
             TsLinkLayout l = computeTsLinkLayout();
             return l.wrapped ? std::max(90.0f, float(l.linkYOffset + l.linkH + 16)) : 72.0f;
@@ -225,6 +252,10 @@ float desiredCardHeight() {
         return (isTailscaleHttpsRequired() || isTailscaleUnexpectedError()) ? 114.0f : 72.0f;
     }
     if (shareTab == ShareTab::EasyTier) {
+        if (etInstActive())
+            return 108.0f;
+        if (etInstError())
+            return 118.0f;
         if (!model.etInstalled) {
             TsLinkLayout l = computeEtLinkLayout();
             return l.wrapped ? std::max(90.0f, float(l.linkYOffset + l.linkH + 16)) : 72.0f;
@@ -355,12 +386,28 @@ void layout() {
                 std::max(116, width - 72));
             putScrollable(id, 36, cardTop + 68, buttonW, 32);
         }
-        if (isTailscaleNotInstalled() && fmtRegular) {
+        if (tsInstActive()) {
+            putScrollable(TsGetTailscale, 88, cardTop + 36, 190, 30);
+            putScrollable(TsInstallStatus, 88, cardTop + 70, width - 124, 28);
+            putScrollable(TsInstallRetry, 0, 0, 0, 0);
+            putScrollable(TsInstallOfficial, 0, 0, 0, 0);
+        } else if (tsInstError()) {
+            putScrollable(TsInstallStatus, 88, cardTop + 36, width - 124, 36);
+            putScrollable(TsInstallRetry, 88, cardTop + 76, 116, 30);
+            putScrollable(TsInstallOfficial, 212, cardTop + 76, 140, 30);
+            putScrollable(TsGetTailscale, 0, 0, 0, 0);
+        } else if (isTailscaleNotInstalled() && fmtRegular) {
             TsLinkLayout l = computeTsLinkLayout();
             putScrollable(HintLabel, 88, cardTop + 36, l.hintW, l.hintH);
             putScrollable(TsGetTailscale, l.linkX, cardTop + l.linkYOffset, l.linkW, l.linkH);
+            putScrollable(TsInstallRetry, 0, 0, 0, 0);
+            putScrollable(TsInstallOfficial, 0, 0, 0, 0);
+            putScrollable(TsInstallStatus, 0, 0, 0, 0);
         } else {
             putScrollable(TsGetTailscale, 0, 0, 0, 0);
+            putScrollable(TsInstallRetry, 0, 0, 0, 0);
+            putScrollable(TsInstallOfficial, 0, 0, 0, 0);
+            putScrollable(TsInstallStatus, 0, 0, 0, 0);
         }
     }
 
@@ -403,10 +450,33 @@ void layout() {
 
     // EasyTier inline card controls (icon tile + title/subtitle aligned with Tailscale)
     putScrollable(EtTitle, 88, cardTop + 14, width - 124, 21);
-    if (!model.etInstalled) {
+    if (etInstActive()) {
+        putScrollable(EtGuide, 88, cardTop + 36, 190, 30);
+        putScrollable(EtInstallStatus, 88, cardTop + 70, width - 124, 28);
+        putScrollable(EtInstallRetry, 0, 0, 0, 0);
+        putScrollable(EtInstallOfficial, 0, 0, 0, 0);
+        putScrollable(EtSubtitle, 0, 0, 0, 0);
+        putScrollable(EtConfigRow, 0, 0, 0, 0);
+        putScrollable(EtBrowseBtn, 0, 0, 0, 0);
+        putScrollable(EtToggleBtn, 0, 0, 0, 0);
+        putScrollable(EtError, 0, 0, 0, 0);
+    } else if (etInstError()) {
+        putScrollable(EtInstallStatus, 88, cardTop + 36, width - 124, 36);
+        putScrollable(EtInstallRetry, 88, cardTop + 76, 116, 30);
+        putScrollable(EtInstallOfficial, 212, cardTop + 76, 140, 30);
+        putScrollable(EtGuide, 0, 0, 0, 0);
+        putScrollable(EtSubtitle, 0, 0, 0, 0);
+        putScrollable(EtConfigRow, 0, 0, 0, 0);
+        putScrollable(EtBrowseBtn, 0, 0, 0, 0);
+        putScrollable(EtToggleBtn, 0, 0, 0, 0);
+        putScrollable(EtError, 0, 0, 0, 0);
+    } else if (!model.etInstalled) {
         TsLinkLayout l = computeEtLinkLayout();
         putScrollable(EtSubtitle, 88, cardTop + 36, l.hintW, l.hintH);
         putScrollable(EtGuide, l.linkX, cardTop + l.linkYOffset, l.linkW, l.linkH);
+        putScrollable(EtInstallRetry, 0, 0, 0, 0);
+        putScrollable(EtInstallOfficial, 0, 0, 0, 0);
+        putScrollable(EtInstallStatus, 0, 0, 0, 0);
         putScrollable(EtConfigRow, 0, 0, 0, 0);
         putScrollable(EtBrowseBtn, 0, 0, 0, 0);
         putScrollable(EtToggleBtn, 0, 0, 0, 0);
@@ -596,15 +666,35 @@ void render(bool forceLayout) {
         needLayout = true;
     }
     showIfChanged(HostLabel, showTs);
-    showIfChanged(HintLabel, showTs);
+    showIfChanged(HintLabel, showTs && !(installerActive(model.tsInstState) || installerError(model.tsInstState)));
     showIfChanged(Copy, showTs && !model.url.empty());
     showIfChanged(QR, showTs && !model.url.empty() && !compact() && qr.has_value());
     enableIfChanged(Copy, !model.url.empty());
     enableIfChanged(QR, !model.url.empty());
     showIfChanged(TsOpenConsole, showTs && httpsReq);
     enableIfChanged(TsOpenConsole, showTs && httpsReq);
-    showIfChanged(TsGetTailscale, showTs && tsNotInstalled);
-    enableIfChanged(TsGetTailscale, showTs && tsNotInstalled);
+    const bool tsInstInFlight = tsInstActive();
+    const bool tsErr = tsInstError();
+    const bool tsInstallVisible = showTs && (tsNotInstalled || tsInstInFlight || tsErr);
+    if (tsInstInFlight) {
+        set(TsGetTailscale, stageLabel(model.tsInstState, tv::i18n::Key::InstallGettingTailscale,
+                                       tv::i18n::Key::InstallVerifyingTailscale,
+                                       tv::i18n::Key::InstallInstallingTailscale));
+    } else {
+        set(TsGetTailscale, T(tv::i18n::Key::TailscaleGetTailscale));
+    }
+    set(TsInstallStatus, installerStatusText(tsInstInFlight, model.tsInstState, model.tsInstProgress,
+                                             model.tsInstError, tv::i18n::Key::StageDownloading,
+                                             tv::i18n::Key::StageVerifying, tv::i18n::Key::StageInstalling));
+    set(TsInstallRetry, T(tv::i18n::Key::InstallRetry));
+    set(TsInstallOfficial, T(tv::i18n::Key::InstallOfficial));
+    showIfChanged(TsGetTailscale, tsInstallVisible && !tsErr);
+    enableIfChanged(TsGetTailscale, tsInstallVisible && !tsInstInFlight);
+    showIfChanged(TsInstallRetry, tsInstallVisible && tsErr);
+    enableIfChanged(TsInstallRetry, tsInstallVisible && tsErr);
+    showIfChanged(TsInstallOfficial, tsInstallVisible && tsErr);
+    enableIfChanged(TsInstallOfficial, tsInstallVisible && tsErr);
+    showIfChanged(TsInstallStatus, tsInstallVisible && (tsInstInFlight || tsErr));
     showIfChanged(TsCopyAiBtn, showTs && tsUnexpected);
     enableIfChanged(TsCopyAiBtn, showTs && tsUnexpected);
 
@@ -717,19 +807,39 @@ void render(bool forceLayout) {
     set(EtToggleBtn, model.etRunning ? T(tv::i18n::Key::EtStop) : T(tv::i18n::Key::EtStart));
     set(EtError, model.etError);
 
+    const bool etInstInFlight = etInstActive();
+    const bool etErr = etInstError();
+    const bool etInstallVisible = showEt && (!model.etInstalled || etInstInFlight || etErr);
+    if (etInstInFlight) {
+        set(EtGuide, stageLabel(model.etInstState, tv::i18n::Key::InstallGettingEasyTier,
+                                tv::i18n::Key::InstallVerifyingEasyTier,
+                                tv::i18n::Key::InstallInstallingEasyTier));
+    } else {
+        set(EtGuide, T(tv::i18n::Key::EtDownloadLink));
+    }
+    set(EtInstallStatus, installerStatusText(etInstInFlight, model.etInstState, model.etInstProgress,
+                                            model.etInstError, tv::i18n::Key::StageDownloading,
+                                            tv::i18n::Key::StageVerifying, tv::i18n::Key::StageInstalling));
+    set(EtInstallRetry, T(tv::i18n::Key::InstallRetry));
+    set(EtInstallOfficial, T(tv::i18n::Key::InstallOfficial));
     showIfChanged(EtTitle, showEt);
-    showIfChanged(EtSubtitle, showEt);
+    showIfChanged(EtSubtitle, showEt && !(installerActive(model.etInstState) || installerError(model.etInstState)));
     showIfChanged(EtConfigRow, showEt && model.etInstalled);
     showIfChanged(EtBrowseBtn, showEt && model.etInstalled);
     showIfChanged(EtToggleBtn, showEt && model.etInstalled);
-    showIfChanged(EtGuide, showEt && !model.etInstalled);
+    showIfChanged(EtGuide, etInstallVisible && !etErr);
+    enableIfChanged(EtGuide, etInstallVisible && !etInstInFlight);
+    showIfChanged(EtInstallRetry, etInstallVisible && etErr);
+    enableIfChanged(EtInstallRetry, etInstallVisible && etErr);
+    showIfChanged(EtInstallOfficial, etInstallVisible && etErr);
+    enableIfChanged(EtInstallOfficial, etInstallVisible && etErr);
+    showIfChanged(EtInstallStatus, etInstallVisible && (etInstInFlight || etErr));
     showIfChanged(EtError, showEt && model.etInstalled && !model.etError.empty());
 
     enableIfChanged(EtConfigRow, showEt && model.etInstalled && model.reachable && !etBusy);
     enableIfChanged(EtBrowseBtn, showEt && model.etInstalled && model.reachable && !etBusy);
     enableIfChanged(EtToggleBtn, showEt && model.etInstalled && model.reachable && !etBusy &&
                                    (model.etRunning || etHasConfig));
-    enableIfChanged(EtGuide, showEt);
 
     if (model.etInstalled != c.etInstalled || model.etRunning != c.etRunning ||
         model.etHasExitCode != c.etHasExitCode || model.etConfigPath != c.etConfigPath ||
@@ -843,7 +953,9 @@ void render(bool forceLayout) {
         invalidateControl(RemoteUnlock);
     }
 
-    const bool wantFastPoll = model.reachable && model.url.empty() && model.networkError.empty();
+    const bool installInFlight = tsInstActive() || etInstActive();
+    const bool wantFastPoll = model.reachable &&
+                              (installInFlight || (model.url.empty() && model.networkError.empty()));
     if (wantFastPoll != c.fastPoll) {
         c.fastPoll = wantFastPoll;
         SetTimer(window, 1, c.fastPoll ? 300 : 2000, nullptr);

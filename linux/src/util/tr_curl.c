@@ -1,10 +1,14 @@
 #include "util/tr_curl.h"
 
 #include <dlfcn.h>
+#include <errno.h>
+#include <limits.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static pthread_once_t g_curl_once = PTHREAD_ONCE_INIT;
 static tr_curl_api_t g_curl_api;
@@ -39,6 +43,7 @@ static void curl_init_once(void) {
               load_curl_sym(h, &api.easy_perform, "curl_easy_perform") &&
               load_curl_sym(h, &api.easy_getinfo, "curl_easy_getinfo") &&
               load_curl_sym(h, &api.easy_cleanup, "curl_easy_cleanup") &&
+              load_curl_sym(h, &api.easy_strerror, "curl_easy_strerror") &&
               load_curl_sym(h, &api.slist_append, "curl_slist_append") &&
               load_curl_sym(h, &api.slist_free_all, "curl_slist_free_all") &&
               load_curl_sym(h, &api.multi_init, "curl_multi_init") &&
@@ -236,5 +241,215 @@ bool tr_curl_probe_urls(tr_curl_probe_item_t *items, size_t count,
 
     (void)curl->multi_cleanup(multi);
     free(slots);
+    return true;
+}
+
+/* --------------------------------------------------------------------------
+ * Buffered GET + file download helpers (installer / metadata fetches)
+ * -------------------------------------------------------------------------- */
+
+typedef struct {
+    char *buf;
+    size_t len;
+    size_t cap;
+    size_t max_cap;
+    bool overflow;
+} curl_text_buf_t;
+
+typedef struct {
+    FILE *fp;
+    bool write_failed;
+    tr_curl_progress_fn_t progress;
+    void *userdata;
+    uint64_t last_report;
+    int64_t last_report_ms;
+} curl_file_sink_t;
+
+static size_t curl_text_write_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
+    curl_text_buf_t *b = (curl_text_buf_t *)userdata;
+    size_t n = size * nmemb;
+    if (!b || b->overflow) return n;
+    if (n > b->max_cap || b->len > b->max_cap - n) {
+        b->overflow = true;
+        return 0;
+    }
+    if (b->len + n + 1 > b->cap) {
+        size_t next = b->cap ? b->cap : 16384;
+        while (next < b->len + n + 1) {
+            if (next > b->max_cap / 2) { next = b->max_cap + 1; break; }
+            next *= 2;
+        }
+        if (next > b->max_cap + 1) next = b->max_cap + 1;
+        char *nb = (char *)realloc(b->buf, next);
+        if (!nb) { b->overflow = true; return 0; }
+        b->buf = nb;
+        b->cap = next;
+    }
+    memcpy(b->buf + b->len, ptr, n);
+    b->len += n;
+    b->buf[b->len] = '\0';
+    return n;
+}
+
+static size_t curl_file_write_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
+    curl_file_sink_t *sink = (curl_file_sink_t *)userdata;
+    size_t n = size * nmemb;
+    if (!sink || !sink->fp || sink->write_failed) return 0;
+    if (fwrite(ptr, 1, n, sink->fp) != n) {
+        sink->write_failed = true;
+        return 0;
+    }
+    return n;
+}
+
+static int curl_file_progress_cb(void *userdata, int64_t dltotal, int64_t dlnow,
+                                 int64_t ultotal, int64_t ulnow) {
+    (void)ultotal;
+    (void)ulnow;
+    curl_file_sink_t *sink = (curl_file_sink_t *)userdata;
+    if (!sink || !sink->progress) return 0;
+    int64_t now = curl_now_ms();
+    uint64_t now_u = dlnow > 0 ? (uint64_t)dlnow : 0;
+    uint64_t total_u = dltotal > 0 ? (uint64_t)dltotal : 0;
+    if (now_u != sink->last_report || now - sink->last_report_ms >= 120 || total_u == 0) {
+        sink->last_report = now_u;
+        sink->last_report_ms = now;
+        if (sink->progress(sink->userdata, now_u, total_u) != 0) return 1;
+    }
+    return 0;
+}
+
+static void curl_set_error(const tr_curl_api_t *curl, int code, char *err, size_t err_cap) {
+    if (!err || err_cap == 0) return;
+    const char *msg = (curl && curl->easy_strerror) ? curl->easy_strerror(code) : NULL;
+    snprintf(err, err_cap, "%s", msg && msg[0] ? msg : "Network request failed");
+}
+
+static void curl_apply_common_opts(const tr_curl_api_t *curl, void *easy, const char *url) {
+    (void)curl->easy_setopt(easy, TR_CURLOPT_URL, url);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_FOLLOWLOCATION, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_MAXREDIRS, 10L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_NOSIGNAL, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_FAILONERROR, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_CONNECTTIMEOUT_MS, 15000L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_USERAGENT, "EGRemote");
+}
+
+static void *curl_build_headers(const tr_curl_api_t *curl, const char *const *headers,
+                                size_t header_count) {
+    if (!curl || !headers || header_count == 0) return NULL;
+    void *list = NULL;
+    for (size_t i = 0; i < header_count; ++i) {
+        if (headers[i] && headers[i][0]) {
+            void *next = curl->slist_append(list, headers[i]);
+            if (next) list = next;
+        }
+    }
+    return list;
+}
+
+bool tr_curl_get_text(const char *url, const char *const *headers, size_t header_count,
+                      char **out, char *err, size_t err_cap) {
+    if (out) *out = NULL;
+    if (err && err_cap > 0) err[0] = '\0';
+    if (!url || !url[0] || !out) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Invalid download URL.");
+        return false;
+    }
+    const tr_curl_api_t *curl = tr_curl_get();
+    if (!curl) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "libcurl is unavailable on this system.");
+        return false;
+    }
+    void *easy = curl->easy_init();
+    if (!easy) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Could not initialize the downloader.");
+        return false;
+    }
+    curl_text_buf_t buf = {0};
+    buf.max_cap = 4 * 1024 * 1024;
+    void *hdrs = curl_build_headers(curl, headers, header_count);
+
+    curl_apply_common_opts(curl, easy, url);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_TIMEOUT_MS, 30000L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_NOPROGRESS, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEFUNCTION, curl_text_write_cb);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEDATA, &buf);
+    if (hdrs) (void)curl->easy_setopt(easy, TR_CURLOPT_HTTPHEADER, hdrs);
+
+    int rc = curl->easy_perform(easy);
+    if (hdrs) curl->slist_free_all(hdrs);
+    curl->easy_cleanup(easy);
+
+    if (rc != 0 || buf.overflow || !buf.buf) {
+        if (rc == 0 && buf.overflow) curl_set_error(curl, -1, err, err_cap);
+        else curl_set_error(curl, rc, err, err_cap);
+        if (buf.overflow && err && err_cap > 0) snprintf(err, err_cap, "Response is too large.");
+        free(buf.buf);
+        return false;
+    }
+    *out = buf.buf;
+    return true;
+}
+
+bool tr_curl_download_file(const char *url, const char *dest,
+                           tr_curl_progress_fn_t progress, void *userdata,
+                           char *err, size_t err_cap) {
+    if (err && err_cap > 0) err[0] = '\0';
+    if (!url || !url[0] || !dest || !dest[0]) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Invalid download destination.");
+        return false;
+    }
+    const tr_curl_api_t *curl = tr_curl_get();
+    if (!curl) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "libcurl is unavailable on this system.");
+        return false;
+    }
+    char part[PATH_MAX];
+    if (snprintf(part, sizeof(part), "%s.part", dest) >= (int)sizeof(part)) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Download path is too long.");
+        return false;
+    }
+    FILE *fp = fopen(part, "wb");
+    if (!fp) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Could not create the download file: %s", strerror(errno));
+        return false;
+    }
+    void *easy = curl->easy_init();
+    if (!easy) {
+        fclose(fp);
+        unlink(part);
+        if (err && err_cap > 0) snprintf(err, err_cap, "Could not initialize the downloader.");
+        return false;
+    }
+    curl_file_sink_t sink = {0};
+    sink.fp = fp;
+    sink.progress = progress;
+    sink.userdata = userdata;
+
+    curl_apply_common_opts(curl, easy, url);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_TIMEOUT_MS, 600000L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_NOPROGRESS, 0L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEFUNCTION, curl_file_write_cb);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEDATA, &sink);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_NOPROGRESS, 0L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_XFERINFOFUNCTION, curl_file_progress_cb);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_XFERINFODATA, &sink);
+
+    int rc = curl->easy_perform(easy);
+    curl->easy_cleanup(easy);
+    int close_rc = fclose(fp);
+    if (rc != 0 || sink.write_failed || close_rc != 0) {
+        if (rc == 0) curl_set_error(curl, -1, err, err_cap);
+        else curl_set_error(curl, rc, err, err_cap);
+        if (sink.write_failed && err && err_cap > 0) snprintf(err, err_cap, "Could not write the download to disk.");
+        unlink(part);
+        return false;
+    }
+    if (rename(part, dest) != 0) {
+        if (err && err_cap > 0) snprintf(err, err_cap, "Could not finalize the download.");
+        unlink(part);
+        return false;
+    }
     return true;
 }

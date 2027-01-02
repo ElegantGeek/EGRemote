@@ -49,6 +49,12 @@ typedef struct {
 } tr_panel_peer_t;
 
 typedef struct {
+    int state;          /* 0 idle, 1 downloading, 2 verifying, 3 installing, 4 done, 5 error */
+    double progress;    /* 0.0 .. 1.0 */
+    char error[256];
+} tr_install_ui_t;
+
+typedef struct {
     char hostname[128];
     char url[300];
     char version[64];
@@ -98,6 +104,8 @@ typedef struct {
     int et_exit_code;
     char et_config_path[512];
     char et_error[160];
+    tr_install_ui_t ts_install;
+    tr_install_ui_t et_install;
 
     /* Cached AI CLI detection for One-Click Fix with AI */
     bool has_ai_cli;
@@ -141,6 +149,8 @@ bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_s
                                 char *err_out, size_t err_cap);
 bool tr_panel_post_local_easytier(uint16_t port, const char *path, const char *json_body,
                                   tr_panel_state_t *st, char *err_out, size_t err_cap);
+bool tr_panel_post_local_install(uint16_t port, const char *json_body,
+                                 char *err_out, size_t err_cap);
 void tr_panel_init_state_defaults(tr_panel_state_t *st);
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode,
                                  bool check_update);

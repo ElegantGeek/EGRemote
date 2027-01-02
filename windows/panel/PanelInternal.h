@@ -50,7 +50,8 @@ constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_A
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                triggerManualUpdateCheck = WM_APP + 20,
                triggerSilentUpdateCheck = WM_APP + 21, uiaActivateMsg = WM_APP + 22,
-               wakeDone = WM_APP + 23, etActionDone = WM_APP + 24, totpVerifyDone = WM_APP + 25;
+               wakeDone = WM_APP + 23, etActionDone = WM_APP + 24, totpVerifyDone = WM_APP + 25,
+               installerDone = WM_APP + 26;
 
 enum ID {
     QR = 10,
@@ -88,6 +89,12 @@ enum ID {
     DirTotpError = 52,
     DirTotpQrBtn = 53,
     DirTotpBoundNote = 54,
+    TsInstallRetry = 55,
+    TsInstallOfficial = 56,
+    TsInstallStatus = 57,
+    EtInstallRetry = 58,
+    EtInstallOfficial = 59,
+    EtInstallStatus = 60,
     StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
     PeersTitle, EmptyLabel, FirstPeer
 };

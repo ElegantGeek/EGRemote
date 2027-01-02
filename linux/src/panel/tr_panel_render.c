@@ -36,6 +36,64 @@ static void draw_lock_tile(const tr_gfx_t *g, cairo_t *cr, double x, double y,
     g->stroke(cr);
 }
 
+static void draw_installer_block(const tr_gfx_t *g, cairo_t *cr,
+                                 const tr_layout_t *l, const tr_palette_t *pal,
+                                 const tr_install_ui_t *inst, const char *name,
+                                 const tr_text_style_t *f_hint, const tr_text_style_t *f_pbtn,
+                                 tr_hit_t hovered, tr_hit_t pressed) {
+    if (!inst) return;
+    double x = l->inst_text_x;
+    double w = l->inst_text_w;
+    if (tr_install_ui_error(inst)) {
+        tr_panel_draw_text_box(g, cr, "Install failed", x, l->share_card.y + 36.0,
+                               w, 18.0, f_hint, pal->warning);
+        tr_panel_draw_text_box(g, cr, inst->error[0] ? inst->error : "Please try again.",
+                               x, l->share_card.y + 56.0, w, 16.0, f_hint, pal->fg_muted);
+        bool retry_hot = hovered.kind == TR_HIT_INST_RETRY;
+        bool retry_prs = pressed.kind == TR_HIT_INST_RETRY;
+        tr_panel_draw_secondary_btn(g, cr, l->inst_retry_btn, "Retry", false,
+                                    retry_hot, retry_prs, f_pbtn, pal);
+        bool site_hot = hovered.kind == TR_HIT_INST_SITE;
+        bool site_prs = pressed.kind == TR_HIT_INST_SITE;
+        tr_panel_draw_secondary_btn(g, cr, l->inst_site_btn, "Official Site", false,
+                                    site_hot, site_prs, f_pbtn, pal);
+        return;
+    }
+    if (!tr_install_ui_active(inst)) return;
+
+    const char *phase = "Getting";
+    if (inst->state == 2) phase = "Verifying";
+    else if (inst->state == 3 || inst->state == 4) phase = "Installing";
+    char label[80];
+    snprintf(label, sizeof(label), "%s %s...", phase, name);
+    tr_rect_t btn = l->inst_status_btn;
+    tr_panel_fill_stroke_rounded_rect(g, cr, btn.x, btn.y, btn.w, btn.h, 8.0,
+                                      pal->accent_bg, tr_panel_rgba_with_alpha(pal->accent, 0.35), 1.0);
+    tr_text_style_t f_load = *f_pbtn;
+    f_load.align = TR_PANGO_ALIGN_CENTER;
+    tr_panel_draw_text_box(g, cr, label, btn.x + 10.0, btn.y, btn.w - 20.0, btn.h,
+                           &f_load, pal->accent_icon);
+
+    double pct = inst->progress;
+    if (pct < 0.0) pct = 0.0;
+    if (pct > 1.0) pct = 1.0;
+    tr_rect_t track = l->inst_progress_track;
+    tr_panel_fill_stroke_rounded_rect(g, cr, track.x, track.y, track.w, track.h, track.h * 0.5,
+                                      pal->seg_track, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+    double fill_w = track.w * pct;
+    if (fill_w > 0.5) {
+        if (fill_w < track.h) fill_w = track.h;
+        tr_panel_fill_stroke_rounded_rect(g, cr, track.x, track.y, fill_w, track.h, track.h * 0.5,
+                                          pal->accent, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+    }
+    char pct_txt[16];
+    snprintf(pct_txt, sizeof(pct_txt), "%d%%", (int)(pct * 100.0 + 0.5));
+    tr_text_style_t f_pct = *f_hint;
+    f_pct.align = TR_PANGO_ALIGN_RIGHT;
+    tr_panel_draw_text_box(g, cr, pct_txt, track.x + track.w + 8.0, track.y - 6.0,
+                           36.0, 18.0, &f_pct, pal->fg_secondary);
+}
+
 void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scale_y,
                      tr_layout_t *l, const tr_palette_t *pal,
                      const tr_panel_state_t *st, double scroll_y,
@@ -202,6 +260,10 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         const char *hint_txt = friendly_ts_subtitle(st);
         tr_rgba_t hint_col = ts_ready ? pal->fg_secondary : pal->warning;
         if (btn_hit == TR_HIT_GET_TAILSCALE) {
+            if (tr_install_ui_active(&st->ts_install) || tr_install_ui_error(&st->ts_install)) {
+                draw_installer_block(g, cr, l, pal, &st->ts_install, "Tailscale",
+                                     &f_hint, &f_pbtn, hovered, pressed);
+            } else {
             const char *link_txt = "Get Tailscale";
             double prefix_w = l->ts_link_prefix_w > 0.0 ? l->ts_link_prefix_w : (l->copy_btn.x - text_x - 4.0);
             double link_h = l->ts_link_text_h > 0.0 ? l->ts_link_text_h : 15.0;
@@ -218,6 +280,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                 double ul_y = floor(l->copy_btn.y + (l->copy_btn.h + link_h) * 0.5) - 0.5;
                 tr_panel_draw_hline(g, cr, l->copy_btn.x, l->copy_btn.x + l->copy_btn.w - 2.0, ul_y, link_col);
             }
+            }
         } else {
             tr_panel_draw_text_box(g, cr, hint_txt, text_x, l->share_card.y + 37.0,
                                    text_w, 18.0, &f_hint, hint_col);
@@ -227,7 +290,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         }
 
         /* QR Code Badge */
-        if (st->qr_valid) {
+        if (st->qr_valid && l->qr_badge.w > 0.0) {
             tr_panel_draw_qr_badge(g, cr, l->qr_badge, st->qr_buf, st->qr_valid,
                                    hovered.kind == TR_HIT_QR_BADGE, pal);
         }
@@ -462,6 +525,10 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                text_w, 22.0, &f_host, pal->fg);
 
         if (!st->et_installed) {
+            if (tr_install_ui_active(&st->et_install) || tr_install_ui_error(&st->et_install)) {
+                draw_installer_block(g, cr, l, pal, &st->et_install, "EasyTier",
+                                     &f_hint, &f_pbtn, hovered, pressed);
+            } else {
             const char *hint_txt = "EasyTier isn't installed.";
             const char *link_txt = "Get EasyTier";
             double prefix_w = l->et_link_prefix_w > 0.0 ? l->et_link_prefix_w
@@ -480,6 +547,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                 double ul_y = floor(l->et_download.y + (l->et_download.h + link_h) * 0.5) - 0.5;
                 tr_panel_draw_hline(g, cr, l->et_download.x,
                                     l->et_download.x + l->et_download.w - 2.0, ul_y, link_col);
+            }
             }
         } else {
             bool tg_hot = hovered.kind == TR_HIT_ET_TOGGLE;

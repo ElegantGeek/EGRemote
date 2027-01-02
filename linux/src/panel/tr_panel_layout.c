@@ -213,9 +213,24 @@ static double direct_share_card_height(const tr_panel_state_t *st) {
     return 183.0 + (st->direct_totp_bound ? 118.0 : 160.0);
 }
 
+bool tr_install_ui_active(const tr_install_ui_t *inst) {
+    return inst && inst->state >= 1 && inst->state <= 4;
+}
+
+bool tr_install_ui_error(const tr_install_ui_t *inst) {
+    return inst && inst->state == 5;
+}
+
+static double installer_share_height(const tr_install_ui_t *inst, double idle_h) {
+    if (tr_install_ui_active(inst)) return 108.0;
+    if (tr_install_ui_error(inst)) return 128.0;
+    return idle_h;
+}
+
 static double easytier_share_card_height(const tr_panel_state_t *st) {
     if (!st) return 120.0;
-    return st->et_installed ? 136.0 : 72.0;
+    if (!st->et_installed) return installer_share_height(&st->et_install, 72.0);
+    return 136.0;
 }
 
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
@@ -226,7 +241,7 @@ void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h)
     } else if (st && st->share_tab == TR_TAB_EASYTIER) {
         share_h = (int)easytier_share_card_height(st);
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
-        share_h = 72;
+        share_h = (int)installer_share_height(&st->ts_install, 72.0);
     }
     int peers_y = 80 + share_h + 18 + 24;
     int peers_h = 72;
@@ -289,7 +304,7 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     } else if (st && st->share_tab == TR_TAB_EASYTIER) {
         share_h = easytier_share_card_height(st);
     } else if (st && tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
-        share_h = 72.0;
+        share_h = installer_share_height(&st->ts_install, 72.0);
     }
     l->share_card = (tr_rect_t){ ox + m, share_y, cw, share_h };
 
@@ -302,39 +317,47 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     double ai_btn_w = (st && st->has_ai_cli) ? 122.0 : 158.0;
     tr_hit_kind_t ts_action = st ? tr_panel_tailscale_action(st) : TR_HIT_COPY_BTN;
     if (ts_action == TR_HIT_GET_TAILSCALE) {
-        const tr_text_style_t f_hint = {
-            "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END
-        };
         double text_x = l->share_card.x + pad + 52.0;
         double text_w = (l->share_card.x + l->share_card.w - pad) - text_x;
-        double prefix_w = 132.0, prefix_h = 15.0;
-        double gap = 4.0;
-        double link_w = 74.0, link_h = 15.0;
-        if (g && g->image_surface_create && g->create) {
-            cairo_surface_t *surf = g->image_surface_create(TR_CAIRO_FORMAT_ARGB32, 1, 1);
-            if (surf) {
-                cairo_t *cr = g->create(surf);
-                if (cr) {
-                    double prefix_sp_w = 0.0, prefix_sp_h = 0.0;
-                    tr_panel_measure_text(g, cr, "Tailscale isn't installed.", &f_hint, text_w, &prefix_w, &prefix_h);
-                    tr_panel_measure_text(g, cr, "Tailscale isn't installed. ", &f_hint, text_w, &prefix_sp_w, &prefix_sp_h);
-                    gap = (prefix_sp_w > prefix_w + 1.0) ? (prefix_sp_w - prefix_w) : 4.0;
-                    double link_max_w = text_w - prefix_w - gap;
-                    if (link_max_w < 40.0) link_max_w = 40.0;
-                    tr_panel_measure_text(g, cr, "Get Tailscale", &f_hint, link_max_w, &link_w, &link_h);
-                    g->destroy(cr);
+        l->inst_text_x = text_x;
+        l->inst_text_w = text_w;
+        l->ts_link_prefix_w = 0.0;
+        l->ts_link_text_h = 0.0;
+        l->qr_badge = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+        if (tr_install_ui_active(&st->ts_install) || tr_install_ui_error(&st->ts_install)) {
+            l->copy_btn = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+            l->inst_status_btn = (tr_rect_t){ text_x, l->share_card.y + 35.0, text_w < 210.0 ? text_w : 210.0, 28.0 };
+            l->inst_progress_track = (tr_rect_t){ text_x, l->share_card.y + 75.0, text_w - 44.0, 6.0 };
+            l->inst_retry_btn = (tr_rect_t){ text_x, l->share_card.y + 82.0, 76.0, 30.0 };
+            l->inst_site_btn = (tr_rect_t){ text_x + 84.0, l->share_card.y + 82.0, 136.0, 30.0 };
+        } else {
+            const tr_text_style_t f_hint = {
+                "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END
+            };
+            double prefix_w = 132.0, prefix_h = 15.0;
+            double gap = 4.0;
+            double link_w = 74.0, link_h = 15.0;
+            if (g && g->image_surface_create && g->create) {
+                cairo_surface_t *surf = g->image_surface_create(TR_CAIRO_FORMAT_ARGB32, 1, 1);
+                if (surf) {
+                    cairo_t *cr = g->create(surf);
+                    if (cr) {
+                        double prefix_sp_w = 0.0, prefix_sp_h = 0.0;
+                        tr_panel_measure_text(g, cr, "Tailscale isn't installed.", &f_hint, text_w, &prefix_w, &prefix_h);
+                        tr_panel_measure_text(g, cr, "Tailscale isn't installed. ", &f_hint, text_w, &prefix_sp_w, &prefix_sp_h);
+                        gap = (prefix_sp_w > prefix_w + 1.0) ? (prefix_sp_w - prefix_w) : 4.0;
+                        double link_max_w = text_w - prefix_w - gap;
+                        if (link_max_w < 40.0) link_max_w = 40.0;
+                        tr_panel_measure_text(g, cr, "Get Tailscale", &f_hint, link_max_w, &link_w, &link_h);
+                        g->destroy(cr);
+                    }
+                    g->surface_destroy(surf);
                 }
-                g->surface_destroy(surf);
             }
+            l->ts_link_prefix_w = prefix_w;
+            l->ts_link_text_h = link_h;
+            l->copy_btn = (tr_rect_t){ text_x + prefix_w + gap, l->share_card.y + 37.0, link_w + 2.0, 18.0 };
         }
-        l->ts_link_prefix_w = prefix_w;
-        l->ts_link_text_h = link_h;
-        l->copy_btn = (tr_rect_t){
-            text_x + prefix_w + gap,
-            l->share_card.y + 37.0,
-            link_w + 2.0,
-            18.0
-        };
     } else {
         l->copy_btn = (tr_rect_t){
             l->share_card.x + pad,
@@ -420,41 +443,46 @@ void tr_panel_compute_layout(const tr_gfx_t *g, int w, int h, const tr_panel_sta
     l->et_link_prefix_w = 0.0;
     l->et_link_text_h = 0.0;
     if (st && !st->et_installed) {
-        const tr_text_style_t f_hint = {
-            "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END
-        };
         double text_x = l->share_card.x + pad + 52.0;
         double text_w = (l->share_card.x + l->share_card.w - pad) - text_x;
-        double prefix_w = 132.0, prefix_h = 15.0;
-        double gap = 4.0;
-        double link_w = 74.0, link_h = 15.0;
-        if (g && g->image_surface_create && g->create) {
-            cairo_surface_t *surf = g->image_surface_create(TR_CAIRO_FORMAT_ARGB32, 1, 1);
-            if (surf) {
-                cairo_t *cr = g->create(surf);
-                if (cr) {
-                    double prefix_sp_w = 0.0, prefix_sp_h = 0.0;
-                    tr_panel_measure_text(g, cr, "EasyTier isn't installed.", &f_hint, text_w, &prefix_w, &prefix_h);
-                    tr_panel_measure_text(g, cr, "EasyTier isn't installed. ", &f_hint, text_w, &prefix_sp_w, &prefix_sp_h);
-                    gap = (prefix_sp_w > prefix_w + 1.0) ? (prefix_sp_w - prefix_w) : 4.0;
-                    double link_max_w = text_w - prefix_w - gap;
-                    if (link_max_w < 40.0) link_max_w = 40.0;
-                    tr_panel_measure_text(g, cr, "Get EasyTier", &f_hint, link_max_w, &link_w, &link_h);
-                    g->destroy(cr);
-                }
-                g->surface_destroy(surf);
-            }
-        }
-        l->et_link_prefix_w = prefix_w;
-        l->et_link_text_h = link_h;
-        l->et_download = (tr_rect_t){
-            text_x + prefix_w + gap,
-            l->share_card.y + 37.0,
-            link_w + 2.0,
-            18.0
-        };
+        l->inst_text_x = text_x;
+        l->inst_text_w = text_w;
         l->et_toggle = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
         l->et_import = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+        if (tr_install_ui_active(&st->et_install) || tr_install_ui_error(&st->et_install)) {
+            l->et_download = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+            l->inst_status_btn = (tr_rect_t){ text_x, l->share_card.y + 35.0, text_w < 210.0 ? text_w : 210.0, 28.0 };
+            l->inst_progress_track = (tr_rect_t){ text_x, l->share_card.y + 75.0, text_w - 44.0, 6.0 };
+            l->inst_retry_btn = (tr_rect_t){ text_x, l->share_card.y + 82.0, 76.0, 30.0 };
+            l->inst_site_btn = (tr_rect_t){ text_x + 84.0, l->share_card.y + 82.0, 136.0, 30.0 };
+        } else {
+            const tr_text_style_t f_hint = {
+                "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END
+            };
+            double prefix_w = 132.0, prefix_h = 15.0;
+            double gap = 4.0;
+            double link_w = 74.0, link_h = 15.0;
+            if (g && g->image_surface_create && g->create) {
+                cairo_surface_t *surf = g->image_surface_create(TR_CAIRO_FORMAT_ARGB32, 1, 1);
+                if (surf) {
+                    cairo_t *cr = g->create(surf);
+                    if (cr) {
+                        double prefix_sp_w = 0.0, prefix_sp_h = 0.0;
+                        tr_panel_measure_text(g, cr, "EasyTier isn't installed.", &f_hint, text_w, &prefix_w, &prefix_h);
+                        tr_panel_measure_text(g, cr, "EasyTier isn't installed. ", &f_hint, text_w, &prefix_sp_w, &prefix_sp_h);
+                        gap = (prefix_sp_w > prefix_w + 1.0) ? (prefix_sp_w - prefix_w) : 4.0;
+                        double link_max_w = text_w - prefix_w - gap;
+                        if (link_max_w < 40.0) link_max_w = 40.0;
+                        tr_panel_measure_text(g, cr, "Get EasyTier", &f_hint, link_max_w, &link_w, &link_h);
+                        g->destroy(cr);
+                    }
+                    g->surface_destroy(surf);
+                }
+            }
+            l->et_link_prefix_w = prefix_w;
+            l->et_link_text_h = link_h;
+            l->et_download = (tr_rect_t){ text_x + prefix_w + gap, l->share_card.y + 37.0, link_w + 2.0, 18.0 };
+        }
     }
 
     /* 3. Footer Bar (bottom 44px) */
@@ -616,6 +644,15 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
     y += scroll_y;
 
     if (st->share_tab == TR_TAB_TAILSCALE) {
+        const tr_install_ui_t *ts_inst = &st->ts_install;
+        if (tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
+            if (tr_install_ui_error(ts_inst)) {
+                if (rect_contains(l->inst_retry_btn, x, y)) { h.kind = TR_HIT_INST_RETRY; return h; }
+                if (rect_contains(l->inst_site_btn, x, y)) { h.kind = TR_HIT_INST_SITE; return h; }
+                return h;
+            }
+            if (tr_install_ui_active(ts_inst)) return h;
+        }
         if (rect_contains(l->copy_btn, x, y)) {
             h.kind = tr_panel_tailscale_action(st);
             return h;
@@ -670,6 +707,16 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
             }
         }
     } else if (st->share_tab == TR_TAB_EASYTIER) {
+        if (!st->et_installed) {
+            if (tr_install_ui_error(&st->et_install)) {
+                if (rect_contains(l->inst_retry_btn, x, y)) { h.kind = TR_HIT_INST_RETRY; return h; }
+                if (rect_contains(l->inst_site_btn, x, y)) { h.kind = TR_HIT_INST_SITE; return h; }
+                return h;
+            }
+            if (tr_install_ui_active(&st->et_install)) return h;
+            if (rect_contains(l->et_download, x, y)) { h.kind = TR_HIT_ET_DOWNLOAD; return h; }
+            return h;
+        }
         if (st->et_installed && rect_contains(l->et_toggle, x, y)) {
             h.kind = TR_HIT_ET_TOGGLE;
             return h;
@@ -730,8 +777,17 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
     TARGET(TR_HIT_TAB_DIRECT, l->tab_direct, false, -1);
     TARGET(TR_HIT_TAB_EASYTIER, l->tab_easytier, false, -1);
     if (st->share_tab == TR_TAB_TAILSCALE) {
-        TARGET(tr_panel_tailscale_action(st), l->copy_btn, true, -1);
-        if (st->qr_valid) TARGET(TR_HIT_QR_BADGE, l->qr_badge, true, -1);
+        if (tr_panel_tailscale_action(st) == TR_HIT_GET_TAILSCALE) {
+            if (tr_install_ui_error(&st->ts_install)) {
+                TARGET(TR_HIT_INST_RETRY, l->inst_retry_btn, true, -1);
+                TARGET(TR_HIT_INST_SITE, l->inst_site_btn, true, -1);
+            } else if (!tr_install_ui_active(&st->ts_install)) {
+                TARGET(TR_HIT_GET_TAILSCALE, l->copy_btn, true, -1);
+            }
+        } else {
+            TARGET(tr_panel_tailscale_action(st), l->copy_btn, true, -1);
+        }
+        if (st->qr_valid && l->qr_badge.w > 0.0) TARGET(TR_HIT_QR_BADGE, l->qr_badge, true, -1);
     } else if (st->share_tab == TR_TAB_DIRECT) {
         TARGET(TR_HIT_DIRECT_TOGGLE, l->direct_toggle, true, -1);
         TARGET(TR_HIT_DIRECT_PORT, l->direct_port_pill, true, -1);
@@ -753,8 +809,13 @@ bool tr_panel_focus_target(const tr_layout_t *l, const tr_panel_state_t *st, int
         if (st->et_installed) {
             TARGET(TR_HIT_ET_TOGGLE, l->et_toggle, true, -1);
             TARGET(TR_HIT_ET_IMPORT, l->et_import, true, -1);
+            TARGET(TR_HIT_ET_DOWNLOAD, l->et_download, true, -1);
+        } else if (tr_install_ui_error(&st->et_install)) {
+            TARGET(TR_HIT_INST_RETRY, l->inst_retry_btn, true, -1);
+            TARGET(TR_HIT_INST_SITE, l->inst_site_btn, true, -1);
+        } else if (!tr_install_ui_active(&st->et_install)) {
+            TARGET(TR_HIT_ET_DOWNLOAD, l->et_download, true, -1);
         }
-        TARGET(TR_HIT_ET_DOWNLOAD, l->et_download, true, -1);
     }
     for (size_t i = 0; i < st->peer_count; ++i) {
         tr_rect_t row = tr_panel_peer_row_rect(l, i, 0.0);

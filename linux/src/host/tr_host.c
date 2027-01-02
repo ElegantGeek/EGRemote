@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_installer.h"
 #include "direct/tr_totp.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
@@ -421,6 +422,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     host->input = tr_input_create();
     tr_omarchy_read_theme(&host->omarchy);
     tr_easytier_init();
+    tr_installer_init();
     return host;
 }
 
@@ -593,6 +595,7 @@ void tr_host_stop(tr_host_t *host) {
 void tr_host_destroy(tr_host_t *host) {
     if (!host) return;
     tr_host_stop(host);
+    tr_installer_shutdown();
     tr_easytier_shutdown();
     tr_direct_destroy(host);
     if (host->input) tr_input_destroy(host->input);

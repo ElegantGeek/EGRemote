@@ -209,6 +209,11 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         etBusy = false;
         refresh();
         return 0;
+    case installerDone:
+        if (a == 1) etInstallBusy = false;
+        else tsInstallBusy = false;
+        refresh();
+        return 0;
     case wakeDone: {        std::unique_ptr<WakeDonePayload> payload(reinterpret_cast<WakeDonePayload *>(b));
         if (!window || !IsWindow(w) || !payload)
             return 0;

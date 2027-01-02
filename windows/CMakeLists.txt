@@ -153,6 +153,7 @@ add_library(host STATIC
   host/Totp.cpp
   host/Power.cpp
   host/EasyTier.cpp
+  host/Installers.cpp
   host/mdns/DirectMdns.cpp
   host/Firewall.cpp
   host/WakeOnLAN.cpp
@@ -164,7 +165,7 @@ add_library(host STATIC
 )
 target_include_directories(host PRIVATE ${MBEDTLS_INCLUDE_DIR})
 target_compile_definitions(host PRIVATE TAILRTC_DTLS_SERVER_ONLY=1)
-target_link_libraries(host PUBLIC rtc winhttp wtsapi32 userenv wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
+target_link_libraries(host PUBLIC rtc winhttp wtsapi32 userenv wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof shell32 ole32)
 
 add_executable(EGRemote WIN32
   host/Main.cpp

@@ -375,7 +375,31 @@ void resetDirectTotp() {
     sendDirectAction(doc.dump());
 }
 
-static constexpr const wchar_t *kEtReleasesUrl = L"https://github.com/EasyTier/EasyTier/releases";
+static constexpr const wchar_t *kEtOfficialUrl = L"https://easytier.cn/guide/download.html";
+static constexpr const wchar_t *kTsOfficialUrl = L"https://tailscale.com/download/windows";
+
+static void startInstall(const std::string &target) {
+    bool &busy = (target == "easytier") ? etInstallBusy : tsInstallBusy;
+    if (busy)
+        return;
+    busy = true;
+    if (target == "easytier") {
+        model.etInstState = "downloading";
+        model.etInstProgress = 0.0;
+        model.etInstError.clear();
+    } else {
+        model.tsInstState = "downloading";
+        model.tsInstProgress = 0.0;
+        model.tsInstError.clear();
+    }
+    render();
+    HWND owner = window;
+    const WPARAM which = (target == "easytier") ? 1 : 0;
+    std::thread([owner, target, which] {
+        panel::installComponent(target);
+        PostMessageW(owner, installerDone, which, 0);
+    }).detach();
+}
 
 static void pickEtConfig() {
     ComPtr<IFileOpenDialog> dlg;
@@ -597,11 +621,23 @@ void activate(int id) {
         PostMessageW(window, WM_CLOSE, 0, 0);
         return;
     }
-    case TsOpenConsole:
-    case TsGetTailscale: {
-        const wchar_t *url = id == TsGetTailscale ? L"https://tailscale.com/download/windows"
-                                                : L"https://login.tailscale.com/admin/dns";
-        if (!openUrl(url)) {
+    case TsOpenConsole: {
+        if (!openUrl(L"https://login.tailscale.com/admin/dns")) {
+            MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
+                        MB_ICONWARNING);
+        }
+        return;
+    }
+    case TsGetTailscale:
+    case TsInstallRetry: {
+        if (model.tsInstState == "downloading" || model.tsInstState == "verifying" ||
+            model.tsInstState == "installing")
+            return;
+        startInstall("tailscale");
+        return;
+    }
+    case TsInstallOfficial: {
+        if (!openUrl(kTsOfficialUrl)) {
             MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
                         MB_ICONWARNING);
         }
@@ -662,11 +698,20 @@ void activate(int id) {
         etToggle();
         return;
     case EtGuide:
-        if (!openUrl(kEtReleasesUrl)) {
+    case EtInstallRetry: {
+        if (model.etInstState == "downloading" || model.etInstState == "verifying" ||
+            model.etInstState == "installing")
+            return;
+        startInstall("easytier");
+        return;
+    }
+    case EtInstallOfficial: {
+        if (!openUrl(kEtOfficialUrl)) {
             MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),
                         MB_ICONWARNING);
         }
         return;
+    }
     case DirToggle: {
         toggleDirectOptimistic(!model.directEnabled);
         return;

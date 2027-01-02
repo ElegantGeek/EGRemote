@@ -11,9 +11,12 @@ extern "C" {
 
 enum {
     TR_CURL_GLOBAL_DEFAULT            = 3,
+    TR_CURLOPT_NOPROGRESS             = 43,
+    TR_CURLOPT_FAILONERROR            = 45,
     TR_CURLOPT_POST                   = 47,
     TR_CURLOPT_FOLLOWLOCATION         = 52,
     TR_CURLOPT_POSTFIELDSIZE          = 60,
+    TR_CURLOPT_MAXREDIRS              = 68,
     TR_CURLOPT_NOSIGNAL               = 99,
     TR_CURLOPT_TIMEOUT_MS             = 155,
     TR_CURLOPT_CONNECTTIMEOUT_MS      = 156,
@@ -21,9 +24,12 @@ enum {
     TR_CURLOPT_URL                    = 10002,
     TR_CURLOPT_PROXY                  = 10004,
     TR_CURLOPT_POSTFIELDS             = 10015,
+    TR_CURLOPT_USERAGENT              = 10018,
     TR_CURLOPT_HTTPHEADER             = 10023,
+    TR_CURLOPT_XFERINFODATA           = 10057,
     TR_CURLOPT_PRIVATE                = 10103,
     TR_CURLOPT_WRITEFUNCTION          = 20011,
+    TR_CURLOPT_XFERINFOFUNCTION       = 20219,
     TR_CURLINFO_PRIVATE               = 1048597,
     TR_CURLINFO_RESPONSE_CODE         = 2097154,
     TR_CURLINFO_NAMELOOKUP_TIME       = 3145732,
@@ -48,6 +54,7 @@ typedef struct {
     int (*easy_perform)(void *curl);
     int (*easy_getinfo)(void *curl, int info, ...);
     void (*easy_cleanup)(void *curl);
+    const char *(*easy_strerror)(int code);
     void *(*slist_append)(void *list, const char *str);
     void (*slist_free_all)(void *list);
     void *(*multi_init)(void);
@@ -94,6 +101,18 @@ size_t tr_curl_write_buf_cb(char *ptr, size_t size, size_t nmemb, void *userdata
 /* Run concurrent HTTPS GET probes via curl_multi. */
 bool tr_curl_probe_urls(tr_curl_probe_item_t *items, size_t count,
                         const tr_curl_probe_opts_t *opts);
+
+/* Download progress callback: downloaded/total bytes, total may be 0 when unknown. */
+typedef int (*tr_curl_progress_fn_t)(void *userdata, uint64_t downloaded, uint64_t total);
+
+/* Fetch a URL into a NUL-terminated malloc'd buffer. Caller frees *out. */
+bool tr_curl_get_text(const char *url, const char *const *headers, size_t header_count,
+                      char **out, char *err, size_t err_cap);
+
+/* Download a URL to dest (written atomically via dest.part). */
+bool tr_curl_download_file(const char *url, const char *dest,
+                           tr_curl_progress_fn_t progress, void *userdata,
+                           char *err, size_t err_cap);
 
 #ifdef __cplusplus
 }

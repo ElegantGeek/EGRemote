@@ -39,6 +39,8 @@ struct HubState: Equatable {
     let easyTierRunning: Bool
     let easyTierExitCode: Int32?
     let easyTierConfigPath: String?
+    let installerTailscale: DependencyInstaller.Snapshot
+    let installerEasyTier: DependencyInstaller.Snapshot
     let shareTab: HubViewModel.ShareTab
     let aiCopiedTarget: AICopyTarget?
     let updaterState: AppUpdater.State
@@ -287,7 +289,21 @@ final class HubViewModel {
         self.onOpenPeer = onOpenPeer
         self.onPeersUpdated = onPeersUpdated
         self.readRecent = readRecent
-        easyTier.onChange = { [weak self] in self?.syncEasyTier() }
+        easyTier.onChange = { [weak self] in self?.syncEasyTier(refresh: false) }
+        host.installer.onChange = { [weak self] in
+            guard let self else { return }
+            self.notifyChange()
+        }
+        host.installer.onFinished = { [weak self] target in
+            guard let self else { return }
+            switch target {
+            case .tailscale:
+                TSAccess.invalidateCachedExecutable()
+                self.onSyncTailnet { self.refreshLocal() }
+            case .easytier:
+                self.syncEasyTier()
+            }
+        }
         refreshLocal(status: initialStatus)
     }
 
@@ -337,6 +353,8 @@ final class HubViewModel {
             easyTierRunning: easyTierRunning,
             easyTierExitCode: easyTierExitCode,
             easyTierConfigPath: easyTierConfigPath,
+            installerTailscale: host.installer.snapshot(.tailscale),
+            installerEasyTier: host.installer.snapshot(.easytier),
             shareTab: shareTab,
             aiCopiedTarget: aiCopiedTarget,
             updaterState: updater.state,
@@ -567,17 +585,31 @@ final class HubViewModel {
         }
     }
 
-    private func syncEasyTier() {
-        easyTier.refresh()
+    private func syncEasyTier(refresh: Bool = true) {
+        if refresh {
+            // refresh() fires easyTier.onChange synchronously, which re-enters
+            // syncEasyTier(refresh: false) to copy the new fields and notify.
+            easyTier.refresh()
+            return
+        }
         easyTierInstalled = easyTier.detectedBinary != nil
         easyTierRunning = easyTier.state == .running
         easyTierExitCode = easyTier.lastExitCode
         easyTierConfigPath = easyTier.configPath
+        notifyChange()
     }
 
     func selectEasyTierConfig() {
         easyTier.pickConfig()
         syncEasyTier()
+    }
+
+    func installTailscale() {
+        host.installer.install(.tailscale)
+    }
+
+    func installEasyTier() {
+        host.installer.install(.easytier)
     }
 
     func startEasyTier() {

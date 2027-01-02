@@ -48,14 +48,17 @@ bool isPeerConnecting(const std::wstring &dns) {
 int scrollY = 0;
 bool busy = false, settingsBusy = false, serviceBusy = false;
 bool etBusy = false;
+bool tsInstallBusy = false;
+bool etInstallBusy = false;
 int width = 520, height = 434;
 std::optional<QrCode> qr;
 
 static std::vector<int> focusOrder() {
     std::vector<int> order{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
-                           TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
+                           TsGetTailscale, TsInstallRetry, TsInstallOfficial, TsCopyAiBtn, DirPortPill,
+                           DirToggle, DirCopyAiBtn, DirAddrCombo,
                            DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn,
-                           EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide};
+                           EtConfigRow, EtBrowseBtn, EtToggleBtn, EtGuide, EtInstallRetry, EtInstallOfficial};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -153,7 +156,10 @@ void refreshPeerPointerState() {
     if (GetCursorPos(&pt) && ScreenToClient(window, &pt) && GetClientRect(window, &client) && PtInRect(&client, pt)) {
         hovered = hitControl(pt);
         syncPeerNameHover(hitPeerName(pt));
-        bool wantHand = hitPeerRelay(pt) >= 0 || hoveredPeerName >= 0 || hovered == TsGetTailscale;
+        bool wantHand = hitPeerRelay(pt) >= 0 || hoveredPeerName >= 0 ||
+                        hovered == TsGetTailscale || hovered == TsInstallRetry ||
+                        hovered == TsInstallOfficial || hovered == EtInstallRetry ||
+                        hovered == EtInstallOfficial;
         SetCursor(LoadCursorW(nullptr, wantHand ? IDC_HAND : IDC_ARROW));
     } else {
         hovered = 0;

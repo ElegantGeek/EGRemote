@@ -171,6 +171,8 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_power.c
   src/host/easytier/tr_easytier.c
   src/host/tr_host_easytier.c
+  src/host/tr_installer.c
+  src/host/tr_host_installer.c
   src/host/tr_update.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c

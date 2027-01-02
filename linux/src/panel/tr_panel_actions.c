@@ -420,6 +420,26 @@ static void action_et_start(tr_wl_panel_t *p, const char *config_path) {
     tr_panel_relayout(p);
 }
 
+static void action_start_install(tr_wl_panel_t *p, const char *target) {
+    if (!p || !target) return;
+    tr_install_ui_t *ui = (strcmp(target, "tailscale") == 0) ? &p->state.ts_install : &p->state.et_install;
+    if (tr_install_ui_active(ui)) return;
+    uint16_t port = p->state.host_port ? p->state.host_port : TR_TS_DEFAULT_HTTPS_PORT;
+    char body[64];
+    snprintf(body, sizeof(body), "{\"target\":\"%s\"}", target);
+    char err[160] = {0};
+    if (!tr_panel_post_local_install(port, body, err, sizeof(err))) {
+        ui->state = 5;
+        ui->progress = 0.0;
+        snprintf(ui->error, sizeof(ui->error), "%s", err[0] ? err : "Could not start the installer.");
+    } else {
+        ui->state = 1;
+        ui->progress = 0.0;
+        ui->error[0] = '\0';
+    }
+    p->dirty = true;
+}
+
 static void action_et_toggle(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
         tr_panel_show_toast(p, "Start EGRemote host to control EasyTier", 2200);
@@ -853,7 +873,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         tr_panel_action_copy_url(p);
         break;
     case TR_HIT_GET_TAILSCALE:
-        tr_panel_open_default_browser("https://tailscale.com/download/linux");
+        action_start_install(p, "tailscale");
         break;
     case TR_HIT_AI_FIX:
         action_ai_fix(p);
@@ -897,7 +917,19 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         action_et_import(p);
         break;
     case TR_HIT_ET_DOWNLOAD:
-        tr_panel_open_default_browser("https://github.com/EasyTier/EasyTier/releases");
+        if (!p->state.et_installed) {
+            action_start_install(p, "easytier");
+        } else {
+            tr_panel_open_default_browser("https://easytier.cn/guide/download.html");
+        }
+        break;
+    case TR_HIT_INST_RETRY:
+        action_start_install(p, p->state.share_tab == TR_TAB_EASYTIER ? "easytier" : "tailscale");
+        break;
+    case TR_HIT_INST_SITE:
+        tr_panel_open_default_browser(p->state.share_tab == TR_TAB_EASYTIER
+                                          ? "https://easytier.cn/guide/download.html"
+                                          : "https://tailscale.com/download/linux");
         break;
     case TR_HIT_FOOTER_UPDATE:
         if (p->state.update_available && p->state.update_latest[0]) {

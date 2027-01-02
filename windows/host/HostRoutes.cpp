@@ -154,6 +154,12 @@ void writeEasyTierStatus(MutJsonVal out, const easytier::Status& s) {
     if (!s.error.empty()) out.set("error", s.error);
 }
 
+void writeInstallerStatus(MutJsonVal out, const installers::InstallerStatus& s) {
+    out.set("state", installers::stateName(s.state));
+    out.set("progress", std::clamp(s.progress, 0.0, 1.0));
+    out.set("error", s.error);
+}
+
 void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s) {    out.set("current", s.current);
     const char* stateStr = "idle";
     switch (s.phase) {
@@ -188,6 +194,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto& rtc = state.rtc;
     auto& transfer = state.transfer;
     auto& updaterMgr = state.updaterMgr;
+    auto& installers = state.installers;
     auto& sessions = state.sessions;
     auto& directCfg = state.directCfg;
     auto& directError = state.directError;
@@ -242,6 +249,20 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             (!isDirect && !localLans.empty()) ? wol::loadCachedPeers() : decltype(wol::loadCachedPeers()){};
         const std::string skippedVer = hostLocal ? skippedUpdateVersion() : std::string{};
         const auto updateSnap = updaterMgr.snapshot();
+        const auto instSnap = installers.snapshot();
+        // After a Tailscale install completes, re-probe the CLI once on this local status
+        // request so the panel leaves the "not installed" state without a host restart.
+        if (hostLocal && instSnap.tailscale.state == installers::InstallerState::Done &&
+            net.error == "Tailscale isn't installed.") {
+            TailnetResult fresh = readTailnet();
+            std::lock_guard lock2(mutex);
+            if (fresh.ok()) {
+                net = std::move(fresh.net);
+            } else {
+                net.authority.clear();
+                net.error = fresh.error;
+            }
+        }
 
         std::string netAuthority;
         std::string netError;
@@ -380,6 +401,11 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         writeUpdateStatus(payload.addObj("update"), updateSnap);
         writeDirectStatus(payload.addObj("direct"), directCfgSnap, directErrSnap, hostLocal);
         writeEasyTierStatus(payload.addObj("easytier"), easytier::snapshot());
+        if (hostLocal) {
+            auto instObj = payload.addObj("installers");
+            writeInstallerStatus(instObj.addObj("tailscale"), instSnap.tailscale);
+            writeInstallerStatus(instObj.addObj("easytier"), instSnap.easytier);
+        }
         writeLanList(payload.addArr("lan"), localLans);
         if (!cachedPeers.empty()) {
             struct WakeableRow {
@@ -558,6 +584,30 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!easytier::stop(&err)) return replyError(res, err, 500);
         auto out = MutJsonDoc::object();
         out.root().set("ok", true);
+        reply(res, out);
+    });
+    srv.Post("/api/install", [&, isDirect](const Req& r, Res& res) {
+        if (isDirect || !local(r)) return replyError(res, "Local access required.", 403);
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root().isObject()) {
+            return replyError(res, "Invalid JSON body.", 400);
+        }
+        const std::string target = bodyDoc.root().str("target");
+        bool started = false;
+        if (target == "tailscale") {
+            started = installers.startTailscale();
+        } else if (target == "easytier") {
+            started = installers.startEasyTier();
+        } else {
+            return replyError(res, "Unknown install target.", 400);
+        }
+        if (!started) {
+            auto out = MutJsonDoc::object();
+            out.root().set("ok", false).set("error", "Failed to start installer.");
+            return reply(res, out, 500);
+        }
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true).set("target", target);
         reply(res, out);
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {

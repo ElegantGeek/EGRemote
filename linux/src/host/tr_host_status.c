@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_installer.h"
 #include "direct/tr_totp.h"
 #include "capture/drm/tr_capture_hdr_display.h"
 #include "capture/tr_portal_session.h"
@@ -54,6 +55,27 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     }
 
     bool launch_at_login = tr_panel_autostart_is_enabled();
+    /* After the one-click Tailscale installer finishes, re-probe once so the panel
+       leaves the uninstalled state without requiring a host restart. */
+    if (local) {
+        tr_installer_status_t its;
+        tr_installer_status("tailscale", &its);
+        bool was_missing = false;
+        if (its.state == TR_INSTALL_DONE) {
+            pthread_mutex_lock(&host->mu);
+            was_missing = strcmp(host->ts.error, "tailscale CLI not found") == 0;
+            pthread_mutex_unlock(&host->mu);
+        }
+        if (was_missing) {
+            tr_ts_status_t fresh = {0};
+            (void)tr_tailscale_query(&fresh, host->cfg.https_port);
+            pthread_mutex_lock(&host->mu);
+            (void)tr_ts_status_copy(&host->ts, &fresh);
+            pthread_mutex_unlock(&host->mu);
+            tr_ts_status_free(&fresh);
+        }
+    }
+
     tr_jb_t jb;
     tr_jb_init(&jb, 2048);
     tr_jb_obj_begin(&jb);
@@ -197,6 +219,10 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
             if (qr[0]) tr_jb_kv_str(&jb, "qrUrl", qr);
         }
         tr_jb_obj_end(&jb);
+    }
+
+    if (local) {
+        tr_host_write_installers_json(&jb);
     }
 
     if (host->omarchy.detected) {

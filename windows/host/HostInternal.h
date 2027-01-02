@@ -5,6 +5,7 @@
 #include "Tailnet.h"
 #include "transfer/Transfer.h"
 #include "updater/Updater.h"
+#include "Installers.h"
 #include "TailHTTP.h"
 #include "SmallContainers.h"
 #include <atomic>
@@ -62,6 +63,7 @@ struct HostState {
     Rtc rtc;
     Transfer transfer;
     updater::RemoteManager updaterMgr;
+    installers::Manager installers;
     SessionMap sessions;
     SessionMap::iterator endSession(SessionMap::iterator i) {
         if (i->second.direct) auth.end(i->second.owner, i->first);

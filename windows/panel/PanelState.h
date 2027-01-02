@@ -74,9 +74,15 @@ inline bool peerHasAction(const Peer &peer) {
 inline std::wstring peerFeedbackKey(const Peer &p) {
     return !p.dns.empty() ? p.dns : tv::i18n::toWide(p.id);
 }
+inline bool installerActive(const std::string &state) {
+    return state == "downloading" || state == "verifying" || state == "installing";
+}
+inline bool installerError(const std::string &state) { return state == "error"; }
 extern int scrollY;
 extern bool busy, settingsBusy, serviceBusy;
 extern bool etBusy;
+extern bool tsInstallBusy;
+extern bool etInstallBusy;
 extern int width, height;
 extern std::optional<QrCode> qr;
 

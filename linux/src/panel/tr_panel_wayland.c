@@ -678,9 +678,13 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
             tr_panel_start_peer_probe_async(&p);
         }
 
-        /* Harvest async live-state refresh & kick periodic refresh every 4s */
+        /* Harvest async live-state refresh & kick periodic refresh (fast while installing) */
+        bool installer_active = tr_install_ui_active(&p.state.ts_install) ||
+                                tr_install_ui_active(&p.state.et_install);
+        if (installer_active) any_active_timer = true;
         tr_panel_poll_refresh_result(&p);
-        if (!p.hidden && now - p.last_refresh_ms >= 4000) {
+        int64_t refresh_interval = installer_active ? 350 : 4000;
+        if (!p.hidden && now - p.last_refresh_ms >= refresh_interval) {
             if (p.cfg.fuzz_steps > 0) {
                 tr_panel_refresh_live_state(&p.state, p.cfg.host_port, true, false);
                 tr_panel_relayout(&p);

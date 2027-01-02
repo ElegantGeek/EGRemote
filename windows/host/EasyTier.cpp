@@ -119,9 +119,20 @@ std::string findExecutable() {
     return manager().exePath.empty() ? std::string() : i18n::toUtf8(manager().exePath);
 }
 
+void rescan() {
+    Manager& m = manager();
+    std::lock_guard lock(m.mu);
+    m.exePath = resolveExeWide();
+}
+
 Status snapshot() {
     Manager& m = manager();
     std::lock_guard lock(m.mu);
+    // Re-resolve when nothing was cached or the previously resolved exe no longer
+    // exists. This covers a one-click install finishing between polls.
+    if (m.exePath.empty() || !isRegularFile(m.exePath)) {
+        m.exePath = resolveExeWide();
+    }
     Status s;
     s.exePath = m.exePath.empty() ? std::string() : i18n::toUtf8(m.exePath);
     s.installed = !s.exePath.empty();

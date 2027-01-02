@@ -14,7 +14,12 @@ final class EasyTierManager {
         case failed(Int32)
     }
 
+    /// Directory where the one-click installer places `easytier-core`.
+    static let installDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
+        .appendingPathComponent("Library/Application Support/EGRemote/EasyTier", isDirectory: true)
+
     private static let bundledSearchPaths = [
+        "\(installDirectoryURL.path)/easytier-core",
         "/usr/local/bin/easytier-core",
         "/opt/homebrew/bin/easytier-core",
         "\(NSHomeDirectory())/.local/bin/easytier-core"

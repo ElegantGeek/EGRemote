@@ -25,6 +25,9 @@ void tr_easytier_init(void);
 /* Stop any managed child and release module state (called on host destroy). */
 void tr_easytier_shutdown(void);
 
+/* Re-run binary discovery after a one-click install. */
+void tr_easytier_rescan(void);
+
 /* Fill a snapshot of the current state, reaping any exited child. */
 void tr_easytier_snapshot(tr_easytier_status_t *out);
 

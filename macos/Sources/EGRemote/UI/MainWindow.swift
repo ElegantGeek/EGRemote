@@ -240,6 +240,8 @@ final class HubViewController: NSViewController {
     private func bindCallbacks() {
         tailscaleCard.onCopyLink = { [weak self] in self?.model.copyURL() }
         tailscaleCard.onCopyErrorForAI = { [weak self] in self?.model.copyTroubleshootingForAI(.tailscale) }
+        tailscaleCard.onInstall = { [weak self] in self?.model.installTailscale() }
+        tailscaleCard.onRetry = { [weak self] in self?.model.installTailscale() }
 
         directCard.onToggleEnabled = { [weak self] in self?.model.setDirectEnabled($0) }
         directCard.onSelectAddress = { [weak self] in self?.model.selectedDirectAddress = $0 }
@@ -257,6 +259,8 @@ final class HubViewController: NSViewController {
         easyTierCard.onPickConfig = { [weak self] in self?.model.selectEasyTierConfig() }
         easyTierCard.onStart = { [weak self] in self?.model.startEasyTier() }
         easyTierCard.onStop = { [weak self] in self?.model.stopEasyTier() }
+        easyTierCard.onInstall = { [weak self] in self?.model.installEasyTier() }
+        easyTierCard.onRetry = { [weak self] in self?.model.installEasyTier() }
 
         model.onChange = { [weak self] state in self?.render(state) }
 

@@ -7,9 +7,10 @@ namespace {
 
 std::vector<int> visibleInteractiveIds() {
     std::vector<int> ids{TabTailscale, TabDirect, TabEasyTier, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole,
-                         TsGetTailscale, TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo,
+                         TsGetTailscale, TsInstallRetry, TsInstallOfficial, TsCopyAiBtn, DirPortPill, DirToggle,
+                         DirCopyAiBtn, DirAddrCombo,
                          DirCopyBtn, DirTotpCopyBtn, DirTotpCodeEdit, DirTotpVerifyBtn, DirResetBtn, EtConfigRow, EtBrowseBtn,
-                         EtToggleBtn, EtGuide};
+                         EtToggleBtn, EtGuide, EtInstallRetry, EtInstallOfficial};
     for (int id = FirstPeer; id < int(controls.size()); ++id) {
         size_t idx = size_t(id - FirstPeer);
         if (idx < peers.size() && peerHasAction(peers[idx]))
@@ -47,6 +48,10 @@ std::wstring automationIdFor(int id) {
     case Copy:          return L"Copy";
     case TsOpenConsole: return L"TsOpenConsole";
     case TsGetTailscale: return L"TsGetTailscale";
+    case TsInstallRetry: return L"TsInstallRetry";
+    case TsInstallOfficial: return L"TsInstallOfficial";
+    case EtInstallRetry: return L"EtInstallRetry";
+    case EtInstallOfficial: return L"EtInstallOfficial";
     case TsCopyAiBtn:   return L"TsCopyAiBtn";
     case DirCopyAiBtn:  return L"DirCopyAiBtn";
     case DirToggle:     return L"DirToggle";

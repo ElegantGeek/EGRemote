@@ -217,6 +217,154 @@ func configureAICopyButton(_ button: ModernButton, copied: Bool, lang: AppLangua
     )
 }
 
+// MARK: - Dependency Install Section
+
+/// Determinate progress bar used by the Tailscale / EasyTier one-click installer.
+@MainActor
+private final class InstallProgressBar: NSView {
+    private let fillView = ThemedView(style: .fill(.controlAccentColor))
+    private var fillWidth: NSLayoutConstraint!
+
+    var progress: Double = 0 {
+        didSet { layoutFill() }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 3.5
+        layer?.masksToBounds = true
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+        pinSize(height: 7)
+
+        fillView.layer?.cornerRadius = 3.5
+        fillView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(fillView)
+        NSLayoutConstraint.activate([
+            fillView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            fillView.topAnchor.constraint(equalTo: topAnchor),
+            fillView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        fillWidth = fillView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0)
+        fillWidth.isActive = true
+        layoutFill()
+    }
+
+    required convenience init?(coder: NSCoder) { fatalError() }
+
+    private func layoutFill() {
+        let clamped = min(1, max(0, progress))
+        fillWidth.isActive = false
+        fillWidth = fillView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: clamped)
+        fillWidth.isActive = true
+        fillView.isHidden = clamped <= 0.001
+    }
+}
+
+/// Shared install CTA / progress / error block for the two dependency cards.
+@MainActor
+final class DependencyInstallSection: NSView {
+    var onInstall: (() -> Void)?
+    var onRetry: (() -> Void)?
+    var onOpenSite: (() -> Void)?
+
+    private let actionButton = ModernButton(variant: .primary, compact: false)
+    private let progressBar = InstallProgressBar()
+    private let percentLabel = HubTheme.makeLabel("0%", size: 11.5, weight: .medium, monospaced: true, color: .secondaryLabelColor)
+    private let stageLabel = HubTheme.makeLabel("", size: 11.5, color: .secondaryLabelColor)
+    private let errorTitleLabel = HubTheme.makeLabel("", size: 12.5, weight: .semibold, color: .systemOrange)
+    private let errorDetailLabel = HubTheme.makeLabel("", size: 12, color: .systemOrange, singleLine: false)
+    private let retryButton = ModernButton(variant: .secondary, compact: true)
+    private let siteButton = ModernButton(variant: .secondary, compact: true)
+
+    private lazy var progressRow = HubTheme.makeStack([progressBar, percentLabel], orientation: .horizontal, alignment: .centerY, spacing: 8)
+    private lazy var errorRow = HubTheme.makeStack([retryButton, siteButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+
+        progressBar.pinSize(width: 180)
+        percentLabel.setContentHuggingPriority(.required, for: .horizontal)
+        retryButton.configure(title: AppLanguage.shared.t("installer.retry"))
+        siteButton.configure(title: AppLanguage.shared.t("installer.officialSite"))
+        retryButton.onClick = { [weak self] in self?.onRetry?() }
+        siteButton.onClick = { [weak self] in self?.onOpenSite?() }
+
+        let stack = HubTheme.makeStack(
+            [actionButton, progressRow, stageLabel, errorTitleLabel, errorDetailLabel, errorRow],
+            orientation: .vertical,
+            alignment: .leading,
+            spacing: 10
+        )
+        addSubview(stack)
+        stack.pinEdges(to: self)
+    }
+
+    required convenience init?(coder: NSCoder) { fatalError() }
+
+    func update(
+        snapshot: DependencyInstaller.Snapshot,
+        product: String,
+        ctaTitle: String,
+        siteURL: URL?,
+        lang: AppLanguage
+    ) {
+        siteButton.isHidden = siteURL == nil
+        switch snapshot.state {
+        case .idle, .done:
+            actionButton.isHidden = false
+            actionButton.isLoading = false
+            actionButton.isEnabled = true
+            actionButton.configure(title: ctaTitle, leadingSymbol: "arrow.down.circle")
+            actionButton.onClick = { [weak self] in self?.onInstall?() }
+            progressRow.isHidden = true
+            stageLabel.isHidden = true
+            errorTitleLabel.isHidden = true
+            errorDetailLabel.isHidden = true
+            errorRow.isHidden = true
+
+        case .downloading, .verifying, .installing:
+            let phaseKey: String
+            switch snapshot.state {
+            case .downloading: phaseKey = "installer.phase.getting"
+            case .verifying: phaseKey = "installer.phase.verifying"
+            default: phaseKey = "installer.phase.installing"
+            }
+            let phase = lang.t(phaseKey)
+            actionButton.isHidden = false
+            actionButton.isLoading = true
+            actionButton.isEnabled = false
+            actionButton.configure(title: "\(phase) \(product)…")
+            actionButton.onClick = nil
+            let percent = Int((snapshot.progress * 100 + 0.5).rounded(.down))
+            percentLabel.stringValue = "\(min(100, max(0, percent)))%"
+            progressBar.progress = snapshot.progress
+            progressRow.isHidden = false
+            stageLabel.stringValue = "\(phase) \(product)…"
+            stageLabel.isHidden = false
+            errorTitleLabel.isHidden = true
+            errorDetailLabel.isHidden = true
+            errorRow.isHidden = true
+
+        case .error:
+            actionButton.isHidden = true
+            progressRow.isHidden = true
+            stageLabel.isHidden = true
+            errorTitleLabel.isHidden = false
+            errorDetailLabel.isHidden = false
+            errorRow.isHidden = false
+            errorTitleLabel.stringValue = lang.t("installer.failed")
+            errorDetailLabel.stringValue = snapshot.error?.isEmpty == false
+                ? snapshot.error!
+                : lang.t("installer.failedFallback")
+            retryButton.configure(title: lang.t("installer.retry"))
+            siteButton.configure(title: lang.t("installer.officialSite"))
+        }
+    }
+}
+
 // MARK: - Port Editor Popover
 
 final class PortEditorViewController: NSViewController {
@@ -336,12 +484,15 @@ final class TailscaleShareCard {
         get { aiCopyButton.onClick }
         set { aiCopyButton.onClick = newValue }
     }
+    var onInstall: (() -> Void)?
+    var onRetry: (() -> Void)?
 
     private let deviceNameLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
     private let subtitleLabel = InlineLinkLabel(size: 12.5)
     private let tailscaleActionButton = ModernButton(variant: .secondary, compact: true)
     private let aiCopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     private let copyButton = ModernButton(variant: .primary, compact: false)
+    private let installSection = DependencyInstallSection()
     private var qrBadge = QRCodeBadge()
 
     init() {
@@ -361,7 +512,7 @@ final class TailscaleShareCard {
 
         aiCopyButton.isHidden = true
 
-        let leftStack = HubTheme.makeStack([headerRow, tailscaleActionButton, aiCopyButton, copyButton], orientation: .vertical, alignment: .leading, spacing: 12)
+        let leftStack = HubTheme.makeStack([headerRow, tailscaleActionButton, aiCopyButton, copyButton, installSection], orientation: .vertical, alignment: .leading, spacing: 12)
         let spacer = HubTheme.makeSpacer(minWidth: 8, priority: .init(1))
         let mainRow = HubTheme.makeStack([leftStack, spacer, qrBadge.view], orientation: .horizontal, alignment: .centerY, spacing: 14)
         view.addSubview(mainRow)
@@ -374,14 +525,24 @@ final class TailscaleShareCard {
         let showAI = state.networkError.map { !AITroubleshoot.isSimpleTailscalePrerequisite($0) } ?? false
 
         deviceNameLabel.stringValue = state.deviceName
+        installSection.isHidden = !notInstalled
+        installSection.onInstall = { [weak self] in self?.onInstall?() }
+        installSection.onRetry = { [weak self] in self?.onRetry?() }
+        installSection.onOpenSite = {
+            if let url = DependencyInstaller.Target.tailscale.officialSiteURL {
+                NSWorkspace.shared.open(url)
+            }
+        }
         if let error = state.networkError {
             let tunRequired = error == TSAccess.AccessError.tunRequired.errorDescription
-            if notInstalled, let downloadURL = URL(string: "https://tailscale.com/download/mac") {
-                subtitleLabel.setInlineLink(
-                    prefix: lang.t("tailscale.notInstalled"),
-                    prefixColor: .systemOrange,
-                    linkText: lang.t("tailscale.getTailscale"),
-                    url: downloadURL
+            if notInstalled {
+                subtitleLabel.setPlainText(lang.t("tailscale.notInstalled"), color: .systemOrange)
+                installSection.update(
+                    snapshot: state.installerTailscale,
+                    product: "Tailscale",
+                    ctaTitle: lang.t("tailscale.getTailscale"),
+                    siteURL: DependencyInstaller.Target.tailscale.officialSiteURL,
+                    lang: lang
                 )
             } else if httpsRequired {
                 subtitleLabel.setPlainText(lang.t("tailscale.httpsRequired"), color: .systemOrange)
@@ -849,6 +1010,8 @@ final class EasyTierShareCard: NSObject {
     var onPickConfig: (() -> Void)?
     var onStart: (() -> Void)?
     var onStop: (() -> Void)?
+    var onInstall: (() -> Void)?
+    var onRetry: (() -> Void)?
 
     private let iconBadge = IconBadge(
         size: 40,
@@ -865,6 +1028,7 @@ final class EasyTierShareCard: NSObject {
     private let actionButton = ModernButton(variant: .primary, compact: false)
     private let statusLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor)
     private let installLinkLabel = InlineLinkLabel(size: 12.5)
+    private let installSection = DependencyInstallSection()
     private var configRow: NSStackView!
     private var actionRow: NSStackView!
     private var configPicker = HubActionControl()
@@ -899,7 +1063,7 @@ final class EasyTierShareCard: NSObject {
         configRow = HubTheme.makeStack([configPicker, chooseButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
         actionRow = HubTheme.makeStack([actionButton, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 8)
 
-        let rootStack = HubTheme.makeStack([topRow, configRow, actionRow, installLinkLabel], orientation: .vertical, alignment: .width, spacing: 12)
+        let rootStack = HubTheme.makeStack([topRow, configRow, actionRow, installLinkLabel, installSection], orientation: .vertical, alignment: .width, spacing: 12)
         view.addSubview(rootStack)
         rootStack.pinEdges(to: view)
     }
@@ -914,11 +1078,21 @@ final class EasyTierShareCard: NSObject {
         }
 
         if !state.easyTierInstalled {
-            subtitleLabel.setInlineLink(
-                prefix: lang.t("easytier.notInstalled") + " ",
-                prefixColor: .systemOrange,
-                linkText: lang.t("easytier.download"),
-                url: URL(string: "https://github.com/EasyTier/EasyTier/releases")!
+            subtitleLabel.setPlainText(lang.t("easytier.notInstalled"), color: .systemOrange)
+            installSection.isHidden = false
+            installSection.onInstall = { [weak self] in self?.onInstall?() }
+            installSection.onRetry = { [weak self] in self?.onRetry?() }
+            installSection.onOpenSite = {
+                if let url = DependencyInstaller.Target.easytier.officialSiteURL {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            installSection.update(
+                snapshot: state.installerEasyTier,
+                product: "EasyTier",
+                ctaTitle: lang.t("easytier.download"),
+                siteURL: DependencyInstaller.Target.easytier.officialSiteURL,
+                lang: lang
             )
             installLinkLabel.setPlainText("", color: .secondaryLabelColor)
             installLinkLabel.isHidden = true
@@ -932,6 +1106,7 @@ final class EasyTierShareCard: NSObject {
             return
         }
 
+        installSection.isHidden = true
         installLinkLabel.isHidden = true
         configRow.isHidden = false
         actionRow.isHidden = false

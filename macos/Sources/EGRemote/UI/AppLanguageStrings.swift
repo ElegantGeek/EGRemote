@@ -129,6 +129,13 @@ extension AppLanguage {
     easytier.start
     easytier.stop
     easytier.exitCode
+    installer.phase.getting
+    installer.phase.verifying
+    installer.phase.installing
+    installer.failed
+    installer.failedFallback
+    installer.retry
+    installer.officialSite
     """
 
     private static let rawTables: [(String, String)] = [
@@ -216,6 +223,13 @@ extension AppLanguage {
         Start
         Stop
         Exit code {code}
+        Getting
+        Verifying
+        Installing
+        Install failed
+        Please try again.
+        Retry
+        Official Site
         """),
         ("zh-Hans", """
         EGRemote · 仅本地
@@ -301,6 +315,13 @@ extension AppLanguage {
         启动
         停止
         退出码 {code}
+        正在获取
+        正在校验
+        正在安装
+        安装失败
+        请重试。
+        重试
+        官方网站
         """),
         ("zh-Hant", """
         EGRemote · 僅本機
@@ -386,6 +407,13 @@ extension AppLanguage {
         啟動
         停止
         結束碼 {code}
+        正在取得
+        正在驗證
+        正在安裝
+        安裝失敗
+        請再試一次。
+        重試
+        官方網站
         """),
         ("ja", """
         EGRemote · ローカル
@@ -471,6 +499,13 @@ extension AppLanguage {
         開始
         停止
         終了コード {code}
+        取得中
+        検証中
+        インストール中
+        インストール失敗
+        もう一度お試しください。
+        再試行
+        公式サイト
         """),
         ("ko", """
         EGRemote · 로컬
@@ -556,6 +591,13 @@ extension AppLanguage {
         시작
         중지
         종료 코드 {code}
+        받는 중
+        검증 중
+        설치 중
+        설치 실패
+        다시 시도해 주세요.
+        다시 시도
+        공식 사이트
         """),
         ("de", """
         EGRemote · Lokal
@@ -641,6 +683,13 @@ extension AppLanguage {
         Starten
         Stoppen
         Exit-Code {code}
+        Wird geladen
+        Wird überprüft
+        Wird installiert
+        Installation fehlgeschlagen
+        Bitte erneut versuchen.
+        Erneut versuchen
+        Offizielle Website
         """),
         ("fr", """
         EGRemote · Local
@@ -726,6 +775,13 @@ extension AppLanguage {
         Démarrer
         Arrêter
         Code de sortie {code}
+        Récupération
+        Vérification
+        Installation
+        Échec de l’installation
+        Veuillez réessayer.
+        Réessayer
+        Site officiel
         """),
         ("es", """
         EGRemote · Local
@@ -811,6 +867,13 @@ extension AppLanguage {
         Iniciar
         Detener
         Código de salida {code}
+        Obteniendo
+        Verificando
+        Instalando
+        Error de instalación
+        Inténtelo de nuevo.
+        Reintentar
+        Sitio oficial
         """),
         ("pt", """
         EGRemote · Local
@@ -896,6 +959,13 @@ extension AppLanguage {
         Iniciar
         Parar
         Código de saída {code}
+        Obtendo
+        Verificando
+        Instalando
+        Falha na instalação
+        Tente novamente.
+        Tentar novamente
+        Site oficial
         """),
     ]
 }

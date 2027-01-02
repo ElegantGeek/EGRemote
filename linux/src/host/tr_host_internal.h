@@ -250,6 +250,9 @@ void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
 void tr_host_handle_power(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_easytier(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                              bool is_direct_req, bool local);
+void tr_host_write_installers_json(tr_jb_t *jb);
+void tr_host_handle_installer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
+                              bool is_direct_req, bool local);
 
 /* tr_host_peers.c */
 void tr_host_peers_cancel(tr_host_t *host);

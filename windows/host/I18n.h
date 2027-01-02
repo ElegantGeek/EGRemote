@@ -174,6 +174,21 @@ enum class Key {
     AiDirectFailed,
     AiTailscaleFailed,
 
+    // One-click installer UI (Tailscale / EasyTier)
+    InstallGettingTailscale,
+    InstallVerifyingTailscale,
+    InstallInstallingTailscale,
+    InstallGettingEasyTier,
+    InstallVerifyingEasyTier,
+    InstallInstallingEasyTier,
+    InstallFailedTitle,
+    InstallRetry,
+    InstallOfficial,
+    InstallTryAgain,
+    StageDownloading,
+    StageVerifying,
+    StageInstalling,
+
     Count
 };
 

@@ -418,6 +418,38 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st, bool ch
     }
     tr_panel_sync_peer_incoming_flags(st);
 
+    const tr_jv_t *inst = tr_jv_get(root, "installers");
+    if (tr_jv_is_obj(inst)) {
+        const tr_jv_t *its = tr_jv_get(inst, "tailscale");
+        if (tr_jv_is_obj(its)) {
+            const char *is = tr_jv_str(tr_jv_get(its, "state"), "idle");
+            int code = 0;
+            if (strcmp(is, "downloading") == 0) code = 1;
+            else if (strcmp(is, "verifying") == 0) code = 2;
+            else if (strcmp(is, "installing") == 0) code = 3;
+            else if (strcmp(is, "done") == 0) code = 4;
+            else if (strcmp(is, "error") == 0) code = 5;
+            st->ts_install.state = code;
+            st->ts_install.progress = tr_jv_num(tr_jv_get(its, "progress"), 0.0);
+            const char *ie = tr_jv_str(tr_jv_get(its, "error"), "");
+            snprintf(st->ts_install.error, sizeof(st->ts_install.error), "%s", ie ? ie : "");
+        }
+        const tr_jv_t *iet = tr_jv_get(inst, "easytier");
+        if (tr_jv_is_obj(iet)) {
+            const char *is = tr_jv_str(tr_jv_get(iet, "state"), "idle");
+            int code = 0;
+            if (strcmp(is, "downloading") == 0) code = 1;
+            else if (strcmp(is, "verifying") == 0) code = 2;
+            else if (strcmp(is, "installing") == 0) code = 3;
+            else if (strcmp(is, "done") == 0) code = 4;
+            else if (strcmp(is, "error") == 0) code = 5;
+            st->et_install.state = code;
+            st->et_install.progress = tr_jv_num(tr_jv_get(iet, "progress"), 0.0);
+            const char *ie = tr_jv_str(tr_jv_get(iet, "error"), "");
+            snprintf(st->et_install.error, sizeof(st->et_install.error), "%s", ie ? ie : "");
+        }
+    }
+
     const tr_jv_t *dn = tr_jv_get(root, "direct");
     if (tr_jv_is_obj(dn)) {
         st->direct_enabled = tr_jv_bool(tr_jv_get(dn, "enabled"), false);
@@ -527,6 +559,29 @@ bool tr_panel_post_local_easytier(uint16_t port, const char *path, const char *j
     return true;
 }
 
+bool tr_panel_post_local_install(uint16_t port, const char *json_body,
+                                 char *err_out, size_t err_cap) {
+    if (err_out && err_cap > 0) err_out[0] = '\0';
+    if (port == 0) return false;
+    char buf[4096];
+    const char *body = NULL;
+    size_t blen = 0;
+    int status = 0;
+    if (!tr_panel_local_http_request(port, "POST", "/api/install", json_body, 1500,
+                                     buf, sizeof(buf), &body, &blen, &status)) {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not reach the EGRemote host.");
+        return false;
+    }
+    tr_jv_t *root = (body && blen > 0) ? tr_json_parse(body, blen) : NULL;
+    bool ok = (status == 200);
+    if (!ok && err_out && err_cap > 0) {
+        const char *e = tr_jv_is_obj(root) ? tr_jv_str(tr_jv_get(root, "error"), NULL) : NULL;
+        snprintf(err_out, err_cap, "%s", (e && e[0]) ? e : "Could not start the installer.");
+    }
+    tr_json_free(root);
+    return ok;
+}
+
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
                                 char *err_out, size_t err_cap) {
     if (err_out && err_cap > 0) err_out[0] = '\0';
@@ -634,6 +689,8 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     st->et_exit_code = -1;
     st->et_config_path[0] = '\0';
     st->et_error[0] = '\0';
+    memset(&st->ts_install, 0, sizeof(st->ts_install));
+    memset(&st->et_install, 0, sizeof(st->et_install));
     uint16_t p1 = host_port ? host_port : 7442;
     if (!fetch_local_status_port(p1, st, check_update) && p1 != TR_TS_DEFAULT_HTTPS_PORT) {
         (void)fetch_local_status_port(TR_TS_DEFAULT_HTTPS_PORT, st, check_update);
@@ -712,6 +769,14 @@ bool tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         if (dst->et_exit_code != src->et_exit_code) { dst->et_exit_code = src->et_exit_code; changed = true; }
         changed |= copy_str_changed(dst->et_config_path, sizeof(dst->et_config_path), src->et_config_path);
         changed |= copy_str_changed(dst->et_error, sizeof(dst->et_error), src->et_error);
+        if (memcmp(&dst->ts_install, &src->ts_install, sizeof(dst->ts_install)) != 0) {
+            dst->ts_install = src->ts_install;
+            changed = true;
+        }
+        if (memcmp(&dst->et_install, &src->et_install, sizeof(dst->et_install)) != 0) {
+            dst->et_install = src->et_install;
+            changed = true;
+        }
 
         if (dst->incoming_ip_count != src->incoming_ip_count) {
             dst->incoming_ip_count = src->incoming_ip_count;

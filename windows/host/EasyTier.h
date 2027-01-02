@@ -3,9 +3,9 @@
 
 namespace tv::easytier {
 
-// Snapshot of the externally managed EasyTier core process. EGRemote never
-// bundles or downloads easytier-core; it only locates an official install,
-// launches it with an operator-supplied TOML config, and supervises the child.
+// Snapshot of the externally managed EasyTier core process. EGRemote locates an
+// official install (or installs it via the installers module), launches it with
+// an operator-supplied TOML config, and supervises the child.
 struct Status {
     bool installed = false;        // easytier-core.exe was located on this machine
     std::string exePath;           // Resolved absolute exe path (UTF-8), empty when not found
@@ -20,7 +20,12 @@ struct Status {
 // install directories. Returns an absolute path (UTF-8) or empty string.
 std::string findExecutable();
 
-// Read the current snapshot (thread-safe).
+// Drop the cached exe path and re-resolve it. Called after a one-click install
+// completes so the host leaves the "not installed" state without a restart.
+void rescan();
+
+// Read the current snapshot (thread-safe). Re-resolves the exe when the cached
+// path is missing, so a newly installed core is detected on the next poll.
 Status snapshot();
 
 // Validate that `utf8ConfigPath` points to an existing regular file, persist it
