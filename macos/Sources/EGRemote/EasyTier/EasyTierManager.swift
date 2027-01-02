@@ -177,7 +177,9 @@ final class EasyTierManager {
         if let terminationObserver {
             NotificationCenter.default.removeObserver(terminationObserver)
         }
-        stopDrainingPipes()
+        for pipe in drainedPipes {
+            pipe.fileHandleForReading.readabilityHandler = nil
+        }
         process?.terminate()
     }
 }
