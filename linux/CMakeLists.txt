@@ -634,6 +634,8 @@ if(BUILD_TESTING)
     tests/test_peers_auth.c
     ${TR_DIRECT_SOURCES}
     src/host/tr_host_http.c
+    src/host/tr_host_installer.c
+    src/host/tr_installer.c
     src/host/tr_host_peers.c
     src/host/tr_host_status.c
     src/host/tr_power.c
