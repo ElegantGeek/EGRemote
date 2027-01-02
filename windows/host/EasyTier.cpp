@@ -252,6 +252,7 @@ bool stop(std::string* error) {
             m.hasExitCode = false;
             m.exitCode = -1;
         }
+        m.lastError.clear();
     }
     if (error) error->clear();
     return true;
